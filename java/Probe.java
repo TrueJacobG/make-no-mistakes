@@ -21,6 +21,14 @@ public final class Probe {
                 || type == String.class || type.isEnum();
     }
 
+    /** Every enum gets these two from the compiler, so they say nothing about the project. */
+    private static boolean writtenByCompiler(Method method) {
+        Class<?>[] params = method.getParameterTypes();
+        return method.getDeclaringClass().isEnum()
+                && (method.getName().equals("values") && params.length == 0
+                        || method.getName().equals("valueOf") && Arrays.equals(params, new Class<?>[] {String.class}));
+    }
+
     private static Class<?> parameter(String name) throws Exception {
         return switch (name) {
             case "int" -> int.class;
@@ -53,7 +61,7 @@ public final class Probe {
                 Method[] methods = owner.getDeclaredMethods();
                 Arrays.sort(methods, Comparator.comparing(Method::toString));
                 for (Method method : methods) {
-                    if (method.isSynthetic() || method.isBridge()) continue;
+                    if (method.isSynthetic() || method.isBridge() || writtenByCompiler(method)) continue;
                     Class<?>[] params = method.getParameterTypes();
                     Class<?> result = method.getReturnType();
                     if (Modifier.isPublic(owner.getModifiers()) && Modifier.isPublic(method.getModifiers())

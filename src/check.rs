@@ -195,6 +195,37 @@ fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Res
     Ok(sandbox::parse(&raw, &(0..count as i64).collect::<Vec<_>>()))
 }
 
+/// A public class is declared in the file named after it.
+fn files_of(classes: &[&str]) -> BTreeSet<String> {
+    classes
+        .iter()
+        .map(|class| {
+            let outer = class.split('$').next().unwrap_or(class);
+            format!("{}.java", outer.replace('.', "/"))
+        })
+        .collect()
+}
+
+/// Edited main sources with no method compared. Other files can make their module look covered.
+fn unverified_files<'a>(a: &'a Snapshot, b: &'a Snapshot, compared: &[&str]) -> Vec<&'a str> {
+    let files = files_of(compared);
+    a.main
+        .keys()
+        .chain(b.main.keys())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|path| a.main.get(*path) != b.main.get(*path))
+        .filter(|path| {
+            // `module-info` and `package-info` cannot declare methods.
+            snapshot::source_set(path).is_some_and(|(_, _, file)| {
+                let name = file.rsplit('/').next().unwrap_or(file);
+                !matches!(name, "module-info.java" | "package-info.java") && !files.contains(file)
+            })
+        })
+        .map(String::as_str)
+        .collect()
+}
+
 /// Modules whose behavior a clean result would not cover: ones that compile on only one side,
 /// and edited ones with no method compared, whether or not they compiled. A module whose libraries
 /// changed counts as edited.
@@ -209,14 +240,7 @@ fn unverified<'a>(
     let (old, new) = (a.modules(), b.modules());
     // A changed build can change what a module without compiled code would have run against.
     let build_changed = matches!(libraries, [Some(x), Some(y)] if x.inputs != y.inputs);
-    // A public class is declared in the file named after it.
-    let files = compared
-        .iter()
-        .map(|class| {
-            let outer = class.split('$').next().unwrap_or(class);
-            format!("{}.java", outer.replace('.', "/"))
-        })
-        .collect::<Vec<_>>();
+    let files = files_of(compared);
     old.keys()
         .chain(new.keys())
         .copied()
@@ -433,10 +457,17 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         ),
         None => after.uncompiled.iter().map(String::as_str).collect(),
     };
+    let unverified_files =
+        a.map_or_else(Vec::new, |old| unverified_files(old, b, &compared_classes));
     let uncompiled = !before.uncompiled.is_empty() || !after.uncompiled.is_empty();
     let status = if changes > 0 {
         "difference_observed"
-    } else if compared == 0 || failed > 0 || added + removed > 0 || !unverified.is_empty() {
+    } else if compared == 0
+        || failed > 0
+        || added + removed > 0
+        || !unverified.is_empty()
+        || !unverified_files.is_empty()
+    {
         "inconclusive"
     } else {
         "no_difference_observed"
@@ -450,6 +481,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         })),
         "uncompiled_before":names(&before.uncompiled),"uncompiled_after":names(&after.uncompiled),
         "unverified_modules":unverified.iter().map(|m|snapshot::display(m)).collect::<Vec<_>>(),
+        "unverified_files":unverified_files,
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,
         "numeric_hints_limited":hints_limited,
