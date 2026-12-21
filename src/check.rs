@@ -209,8 +209,30 @@ pub fn check(args: &[String]) -> Result<Value> {
         _ => return Err("usage: mnm check [repo] [--base REF]".into()),
     };
     let (a, b, selection) = revisions(repo, base)?;
-    let literals = match &a {
-        Some(old) => snapshot::changed(old, &b),
+    let test_changes = if let Some(old) = &a {
+        old.tests
+            .keys()
+            .chain(b.tests.keys())
+            .filter(|p| old.tests.get(*p) != b.tests.get(*p))
+            .collect::<BTreeSet<_>>()
+    } else {
+        BTreeSet::new()
+    };
+    let mut report = behavior(a.as_ref(), &b)
+        .unwrap_or_else(|e| json!({"status":"inconclusive","reason":e.to_string(),"partial":true}));
+    report["selection"] = json!(selection);
+    report["reference"] = json!(a.as_ref().map(|s| &s.rev));
+    report["candidate"] = json!(b.rev);
+    report["changed_tests"] = json!(test_changes);
+    report["test_review"] = json!("source hints only; project tests not executed");
+    report["test_signals"] = crate::test_signals::review(a.as_ref(), &b);
+    report["intent"] = json!("unresolved");
+    Ok(report)
+}
+
+fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
+    let literals = match a {
+        Some(old) => snapshot::changed(old, b),
         None => b
             .main
             .values()
@@ -225,8 +247,8 @@ pub fn check(args: &[String]) -> Result<Value> {
     let ints = inputs::generate("combined", &literals, true);
     let longs = inputs::generate("combined", &literals, false);
     let image = sandbox::image()?;
-    let after = inventory(&b, &ints, &longs, &literals, &image)?;
-    let before = if let Some(old) = &a {
+    let after = inventory(b, &ints, &longs, &literals, &image)?;
+    let before = if let Some(old) = a {
         inventory(old, &ints, &longs, &literals, &image)?
     } else {
         Inventory::default()
@@ -248,7 +270,7 @@ pub fn check(args: &[String]) -> Result<Value> {
         let operation = right.or(left).ok_or("missing method")?;
         let target = &operation.target;
         let cases = &operation.cases;
-        let mut record = json!({"case_count":cases.rows.len(),"truncated":cases.truncated,"method":key,"tests_before":a.as_ref().map(|s|s.test_links(target)),
+        let mut record = json!({"case_count":cases.rows.len(),"truncated":cases.truncated,"method":key,"tests_before":a.map(|s|s.test_links(target)),
             "tests_after":b.test_links(target)});
         let status = match (left.map(|p| &p.outcomes), right.map(|p| &p.outcomes)) {
             (Some(Err(_)), _) | (_, Some(Err(_))) => {
@@ -312,17 +334,8 @@ pub fn check(args: &[String]) -> Result<Value> {
     } else {
         "no_difference_observed"
     };
-    let test_changes = if let Some(old) = &a {
-        old.tests
-            .keys()
-            .chain(b.tests.keys())
-            .filter(|p| old.tests.get(*p) != b.tests.get(*p))
-            .collect::<BTreeSet<_>>()
-    } else {
-        BTreeSet::new()
-    };
     Ok(json!({
-        "status":status,"selection":selection,"reference":a.as_ref().map(|s|&s.rev),"candidate":b.rev,
+        "status":status,
         "scope":"all eligible static methods in the root Java source set",
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,
@@ -330,8 +343,7 @@ pub fn check(args: &[String]) -> Result<Value> {
         "partial":hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0)||added+removed+failed>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
         "compared":compared,"changed":changes,"failed":failed,"methods":results,
         "unsupported_before":before.skipped,"unsupported_after":after.skipped,
-        "changed_tests":test_changes,"test_review":"heuristic links only; project tests not executed",
-        "intent":"unresolved","repeats_per_side":2
+        "repeats_per_side":2
     }))
 }
 
