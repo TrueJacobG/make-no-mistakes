@@ -13,19 +13,23 @@ cd /tmp
 mkdir buildrun tool
 javac -proc:none -d tool /snapshot/Build.java || exit 32
 cd buildrun
-java -Xmx256m -cp /tmp/tool Build /snapshot/main classes || exit 31
+java -Xmx256m -cp /tmp/tool Build /snapshot classes || exit 31
 javac -proc:none /snapshot/Probe.java -d . || exit 32
 cp=".:$(cat classpath)"
 if [[ "$1" == "@inventory" ]]; then
   cat uncompiled
-  java -Xmx96m -cp "$cp" Probe || exit 33
+  for i in $(cat compiled); do
+    echo "module $i"
+    java -Xmx96m -cp ".:$(cat "classpath-$i")" Probe "classes/$i" || exit 33
+  done
+  echo end
   exit 0
 fi
 if [[ "$1" == "@cases" ]]; then
-  while read -r id owner method kind; do
+  while read -r id module owner method kind; do
     echo "run $id"
     for run in 1 2; do
-      timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "$cp" Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null || { echo failed; break; }
+      timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp ".:$(cat "classpath-$module")" Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null || { echo failed; break; }
     done
     echo done
   done </snapshot/plan

@@ -1,20 +1,30 @@
 use crate::{
-    Result, Snapshot, Target, inputs, sandbox,
+    Result, Snapshot, Target,
+    fetch::{self, Libraries},
+    inputs, sandbox,
     snapshot::{self, git},
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn revisions(repo: &str, base: Option<&str>) -> Result<(Option<Snapshot>, Snapshot, String)> {
+fn revisions(
+    repo: &str,
+    base: Option<&str>,
+    fetching: bool,
+) -> Result<(Option<Snapshot>, Snapshot, String)> {
     let root = git(repo, &["rev-parse", "--show-toplevel"])?;
     let repo = root.trim_end_matches('\n');
     let head = git(repo, &["rev-parse", "--verify", "HEAD"])?;
     let head = head.trim();
     let mut candidate = Snapshot::working(repo, head)?;
     let current = Snapshot::optional(repo, head)?;
-    let edited = current
+    // A fetching build can read any file, so then every local edit counts.
+    let mut edited = current
         .as_ref()
         .is_none_or(|old| old.main != candidate.main || old.tests != candidate.tests);
+    if fetching && !edited {
+        edited = fetch::differs_from_head(repo)?;
+    }
     if !edited {
         candidate.rev = head.to_owned()
     }
@@ -39,7 +49,7 @@ fn revisions(repo: &str, base: Option<&str>) -> Result<(Option<Snapshot>, Snapsh
         }
     }
     if edited {
-        return Ok((current, candidate, "local Java edits vs HEAD".into()));
+        return Ok((current, candidate, "local edits vs HEAD".into()));
     }
     let parents = git(repo, &["rev-list", "--parents", "-1", head])?;
     if let Some(parent) = parents.split_whitespace().nth(1) {
@@ -76,10 +86,14 @@ fn inventory(
     longs: &[i64],
     literals: &[i64],
     image: &str,
+    libraries: Option<&Libraries>,
 ) -> Result<Inventory> {
     let dir = tempfile::tempdir_in(std::env::current_dir()?)?;
     let path = dir.path().join("snapshot");
     s.stage(&path)?;
+    if let Some(libraries) = libraries {
+        libraries.stage(&path, s.modules().into_keys())?;
+    }
     let discovery = sandbox::batch(&path, "@inventory", image)?;
     let mut inventory = Inventory::default();
     let mut plan = String::new();
@@ -89,7 +103,12 @@ fn inventory(
         return Err("incomplete method inventory".into());
     }
     let modules = s.modules().into_keys().collect::<Vec<_>>();
+    let mut current = None;
     for line in discovery.lines().take_while(|line| *line != "end") {
+        if let Some(index) = line.strip_prefix("module ") {
+            current = Some(index.parse::<usize>()?);
+            continue;
+        }
         if let Some(index) = line.strip_prefix("uncompiled ") {
             let module = modules.get(index.parse::<usize>()?);
             inventory
@@ -112,6 +131,7 @@ fn inventory(
             method: method.to_string(),
             kind: cases.signature.clone(),
         };
+        let module = current.ok_or("invalid inventory")?;
         let id = inventory.methods.len();
         if id >= 128 {
             return Err("too many public methods for the pilot".into());
@@ -122,7 +142,10 @@ fn inventory(
             .ok_or("typed plan exceeds 8 MB")?;
         std::fs::write(path.join(format!("cases-{id}")), wire)?;
         execution_order.push(key.clone());
-        plan.push_str(&format!("{id} {class} {method} {}\n", cases.signature));
+        plan.push_str(&format!(
+            "{id} {module} {class} {method} {}\n",
+            cases.signature
+        ));
         if inventory
             .methods
             .insert(
@@ -173,15 +196,19 @@ fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Res
 }
 
 /// Modules whose behavior a clean result would not cover: ones that compile on only one side,
-/// and edited ones with no method compared, whether or not they compiled.
+/// and edited ones with no method compared, whether or not they compiled. A module whose libraries
+/// changed counts as edited.
 fn unverified<'a>(
     a: &'a Snapshot,
     b: &'a Snapshot,
+    libraries: &[Option<Libraries>; 2],
     before: &BTreeSet<String>,
     after: &BTreeSet<String>,
     compared: &[&str],
 ) -> Vec<&'a str> {
     let (old, new) = (a.modules(), b.modules());
+    // A changed build can change what a module without compiled code would have run against.
+    let build_changed = matches!(libraries, [Some(x), Some(y)] if x.inputs != y.inputs);
     // A public class is declared in the file named after it.
     let files = compared
         .iter()
@@ -199,7 +226,11 @@ fn unverified<'a>(
             let covered = new
                 .get(m)
                 .is_some_and(|module| files.iter().any(|f| module.contains_key(f.as_str())));
-            before.contains(*m) != after.contains(*m) || old.get(m) != new.get(m) && !covered
+            let [old_jars, new_jars] = libraries.each_ref().map(|l| l.as_ref().map(|l| l.of(m)));
+            let edited = old.get(m) != new.get(m) || old_jars != new_jars;
+            before.contains(*m) != after.contains(*m)
+                || build_changed && after.contains(*m)
+                || edited && !covered
         })
         .collect()
 }
@@ -246,14 +277,20 @@ fn names(modules: &BTreeSet<String>) -> Vec<&str> {
 }
 
 pub fn check(args: &[String]) -> Result<Value> {
-    let (repo, base) = match args {
+    let fetching = args.iter().any(|a| a == "--fetch");
+    let args = args
+        .iter()
+        .filter(|a| *a != "--fetch")
+        .cloned()
+        .collect::<Vec<_>>();
+    let (repo, base) = match args.as_slice() {
         [] => (".", None),
         [repo] if !repo.starts_with('-') => (repo.as_str(), None),
         [flag, name] if flag == "--base" => (".", Some(name.as_str())),
         [repo, flag, name] if flag == "--base" => (repo.as_str(), Some(name.as_str())),
-        _ => return Err("usage: mnm check [repo] [--base REF]".into()),
+        _ => return Err("usage: mnm check [repo] [--base REF] [--fetch]".into()),
     };
-    let (a, b, selection) = revisions(repo, base)?;
+    let (a, b, selection) = revisions(repo, base, fetching)?;
     let test_changes = if let Some(old) = &a {
         old.tests
             .keys()
@@ -263,7 +300,7 @@ pub fn check(args: &[String]) -> Result<Value> {
     } else {
         BTreeSet::new()
     };
-    let mut report = behavior(a.as_ref(), &b)
+    let mut report = behavior(a.as_ref(), &b, fetching.then_some(repo))
         .unwrap_or_else(|e| json!({"status":"inconclusive","reason":e.to_string(),"partial":true}));
     report["selection"] = json!(selection);
     report["reference"] = json!(a.as_ref().map(|s| &s.rev));
@@ -275,7 +312,7 @@ pub fn check(args: &[String]) -> Result<Value> {
     Ok(report)
 }
 
-fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
+fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Result<Value> {
     let literals = match a {
         Some(old) => snapshot::changed(old, b),
         None => b
@@ -292,9 +329,19 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
     let ints = inputs::generate("combined", &literals, true);
     let longs = inputs::generate("combined", &literals, false);
     let image = sandbox::image()?;
-    let after = inventory(b, &ints, &longs, &literals, &image)?;
+    let root = fetch_from
+        .map(|repo| git(repo, &["rev-parse", "--show-toplevel"]))
+        .transpose()?;
+    let fetch = |s: &Snapshot| {
+        root.as_deref()
+            .map(|root| fetch::fetch(root.trim_end_matches('\n'), &s.rev, &image))
+            .transpose()
+    };
+    let libraries = [a.map(fetch).transpose()?.flatten(), fetch(b)?];
+    let [old_libraries, new_libraries] = libraries.each_ref().map(Option::as_ref);
+    let after = inventory(b, &ints, &longs, &literals, &image, new_libraries)?;
     let before = if let Some(old) = a {
-        inventory(old, &ints, &longs, &literals, &image)?
+        inventory(old, &ints, &longs, &literals, &image, old_libraries)?
     } else {
         Inventory::default()
     };
@@ -379,6 +426,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
         Some(old) => unverified(
             old,
             b,
+            &libraries,
             &before.uncompiled,
             &after.uncompiled,
             &compared_classes,
@@ -396,6 +444,10 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
     Ok(json!({
         "status":status,
         "scope":"all eligible static methods in compiled main Java source sets",
+        "dependencies":fetch_from.map(|_| json!({
+            "jars_before":old_libraries.map(Libraries::count),
+            "jars_after":new_libraries.map(Libraries::count),
+        })),
         "uncompiled_before":names(&before.uncompiled),"uncompiled_after":names(&after.uncompiled),
         "unverified_modules":unverified.iter().map(|m|snapshot::display(m)).collect::<Vec<_>>(),
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,

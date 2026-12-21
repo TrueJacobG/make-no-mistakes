@@ -80,10 +80,11 @@ fn replace_in(path: std::path::PathBuf, from: &str, to: &str) {
     std::fs::write(path, source.replace(from, to)).unwrap();
 }
 
-fn check_in(dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
+fn check_in(dir: &std::path::Path, args: &[&str]) -> (Option<i32>, serde_json::Value) {
     let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
         .current_dir(dir)
         .arg("check")
+        .args(args)
         .output()
         .unwrap();
     (
@@ -101,7 +102,7 @@ fn change_in_one_module_is_seen_through_callers_in_another() {
         ">= 100",
         "> 100",
     );
-    let (_, report) = check_in(dir.path());
+    let (_, report) = check_in(dir.path(), &[]);
     assert_eq!(report["status"], "difference_observed", "{report}");
     for name in ["demo.Price.discounted(int)", "demo.Checkout.pay(int)"] {
         let method = report["methods"]
@@ -129,7 +130,7 @@ fn changed_module_that_cannot_compile_is_never_green() {
         "one(n);",
         "one(n + 1);",
     );
-    let (code, report) = check_in(dir.path());
+    let (code, report) = check_in(dir.path(), &[]);
     assert_eq!(report["status"], "inconclusive", "{report}");
     assert_eq!(code, Some(2));
     assert_eq!(report["changed"], 0);
@@ -158,7 +159,7 @@ fn classes_shared_by_two_modules_are_not_silently_shadowed() {
         "return 2",
         "return 3",
     );
-    let (_, report) = check_in(dir.path());
+    let (_, report) = check_in(dir.path(), &[]);
     assert_eq!(report["status"], "inconclusive", "{report}");
     assert_eq!(report["compared"], 1);
     assert_eq!(report["uncompiled_after"], serde_json::json!(["a", "b"]));
@@ -183,9 +184,150 @@ fn edited_module_with_nothing_compared_is_never_green() {
         "? 10",
         "? 11",
     );
-    let (_, report) = check_in(dir.path());
+    let (_, report) = check_in(dir.path(), &[]);
     assert_eq!(report["status"], "inconclusive", "{report}");
     assert_eq!(report["unverified_modules"], serde_json::json!(["limits"]));
+}
+
+fn with_commons_lang(version: &str) -> String {
+    format!(
+        "plugins {{ id 'java-library' }}\nrepositories {{ mavenCentral() }}\ndependencies {{ implementation 'org.apache.commons:commons-lang3:{version}' }}\n"
+    )
+}
+
+/// A method that returns the minor version of the commons-lang3 jar it runs against.
+fn library_minor(class: &str) -> String {
+    format!(
+        "package demo; public class {class} {{ public static int minor(int n) {{ return Integer.parseInt(org.apache.commons.lang3.StringUtils.class.getPackage().getImplementationVersion().split(\"\\\\.\")[1]) + n; }} }}"
+    )
+}
+
+#[test]
+#[ignore = "requires the local Docker image and Maven Central"]
+fn fetched_libraries_are_used_per_module_and_upgrades_are_compared() {
+    let (old, new) = (library_minor("Old"), library_minor("New"));
+    let dir = committed_project(&[
+        // The fetch build fails if an ignored file reaches its container.
+        (
+            "settings.gradle",
+            "include 'old', 'new'\nif (file('secret.txt').exists()) throw new GradleException('leaked')\n",
+        ),
+        ("old/build.gradle", &with_commons_lang("3.14.0")),
+        ("new/build.gradle", &with_commons_lang("3.17.0")),
+        ("old/src/main/java/demo/Old.java", &old),
+        ("new/src/main/java/demo/New.java", &new),
+        (".gitignore", "secret.txt\n"),
+    ]);
+    std::fs::write(dir.path().join("secret.txt"), "ignored").unwrap();
+    std::fs::write(
+        dir.path().join("new/build.gradle"),
+        with_commons_lang("3.12.0"),
+    )
+    .unwrap();
+
+    let (_, offline) = check_in(dir.path(), &[]);
+    assert_eq!(offline["status"], "inconclusive", "{offline}");
+
+    let (_, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["dependencies"]["jars_before"], 2, "{report}");
+    assert_eq!(report["dependencies"]["jars_after"], 2);
+    let method = |name: &str| {
+        report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == name)
+            .unwrap_or_else(|| panic!("missing {name}: {report}"))
+            .clone()
+    };
+    assert_eq!(
+        method("demo.Old.minor(int)")["status"],
+        "no_difference_observed"
+    );
+    let changed = method("demo.New.minor(int)");
+    assert_eq!(changed["smallest_observed"]["before"]["value"], "17");
+    assert_eq!(changed["smallest_observed"]["after"]["value"], "12");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn failed_fetch_is_inconclusive() {
+    let dir = committed_project(&[
+        ("build.gradle", "throw new GradleException('nope')\n"),
+        (
+            "src/main/java/demo/Same.java",
+            "package demo; public class Same { public static int same(int n) { return n; } }",
+        ),
+    ]);
+    let (code, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(code, Some(2));
+    assert!(
+        report["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("dependency fetch failed"),
+        "{report}"
+    );
+}
+
+/// A build that writes its own vendored jar, whose only content is one byte in `v.txt`.
+fn with_vendored_jar(byte: &str) -> String {
+    format!(
+        "plugins {{ id 'java-library' }}\ndef lib = file('vendored.jar')\nnew java.util.jar.JarOutputStream(lib.newOutputStream()).withCloseable {{ out ->\n  out.putNextEntry(new java.util.jar.JarEntry('v.txt'))\n  out.write('{byte}'.bytes)\n}}\ndependencies {{ implementation files(lib) }}\n"
+    )
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_uncommitted_change_to_a_file_library_is_compared() {
+    let dir = committed_project(&[
+        ("build.gradle", &with_vendored_jar("7")),
+        (
+            "src/main/java/demo/Reads.java",
+            "package demo; public class Reads { public static int value(int n) throws Exception { return n + Reads.class.getResourceAsStream(\"/v.txt\").read(); } }",
+        ),
+    ]);
+    std::fs::write(dir.path().join("build.gradle"), with_vendored_jar("9")).unwrap();
+    let (_, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["selection"], "local edits vs HEAD");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_library_that_does_not_resolve_fails_the_fetch() {
+    let dir = committed_project(&[
+        (
+            "build.gradle",
+            "plugins { id 'java-library' }\ndependencies { runtimeOnly 'does.not:exist:1.0' }\n",
+        ),
+        (
+            "src/main/java/demo/Same.java",
+            "package demo; public class Same { public static int same(int n) { return n; } }",
+        ),
+    ]);
+    let (_, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert!(
+        report["reason"]
+            .as_str()
+            .is_some_and(|r| r.starts_with("dependency fetch failed")),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_missing_class_is_not_a_comparable_outcome() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Gone.java",
+        "package demo; public class Gone { public static int get(int n) { throw new NoClassDefFoundError(\"x\"); } }",
+    )]);
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["failed"], 1);
 }
 
 #[test]

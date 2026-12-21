@@ -43,13 +43,6 @@ public final class Probe {
         throw new IllegalArgumentException("Invalid enum value");
     }
 
-    private static void inventory(PrintStream report) throws Exception {
-        for (String module : Files.readString(Path.of("classpath")).split(":")) {
-            inventory(report, Path.of(module));
-        }
-        report.println("end");
-    }
-
     private static void inventory(PrintStream report, Path root) throws Exception {
         try (var files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
@@ -82,8 +75,8 @@ public final class Probe {
         PrintStream report = System.out;
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
         System.setErr(System.out);
-        if (args.length == 0) {
-            inventory(report);
+        if (args.length == 1) {
+            inventory(report, Path.of(args[0]));
             return;
         }
         boolean reverse = args[3].equals("2");
@@ -112,6 +105,10 @@ public final class Probe {
                 channel = result == null ? "null" : type.isEnum() ? "enum" : type.getName();
                 value = result == null ? "" : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
             } catch (InvocationTargetException e) {
+                // A class that cannot load says nothing about the behavior of the method.
+                if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
+                    throw e;
+                }
                 channel = "throw";
                 value = e.getCause().getClass().getName();
             }

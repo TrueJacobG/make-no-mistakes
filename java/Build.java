@@ -12,13 +12,14 @@ import java.util.TreeSet;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
-// Compiles each staged module against the ones that already compiled, until nothing more does.
-// This finds the order between modules without running any project build logic.
+// Compiles each staged module against its libraries and the modules that already compiled, until
+// nothing more does. This finds the order between modules without running any project build logic.
 public final class Build {
     private static final JavaCompiler COMPILER = ToolProvider.getSystemJavaCompiler();
 
     public static void main(String[] args) throws Exception {
-        Path sources = Path.of(args[0]);
+        Path staged = Path.of(args[0]);
+        Path sources = staged.resolve("main");
         Path output = Path.of(args[1]);
         int count = 0;
         while (Files.isDirectory(sources.resolve(Integer.toString(count)))) count++;
@@ -28,7 +29,7 @@ public final class Build {
         List<Integer> compiled;
         Set<Integer> clashing;
         do {
-            compiled = compileAll(sources, output, count, excluded);
+            compiled = compileAll(staged, output, count, excluded);
             clashing = clashes(output, compiled);
             excluded.addAll(clashing);
         } while (!clashing.isEmpty());
@@ -37,12 +38,21 @@ public final class Build {
         for (int i = 0; i < count; i++) {
             if (!compiled.contains(i)) uncompiled.add("uncompiled " + i);
         }
-        Files.writeString(Path.of("classpath"), classpath(output, compiled));
+        // Each module runs against its own classes, then its own library versions, then the other
+        // modules. A library it uses as a published jar wins over the sources of that library.
+        for (int module : compiled) {
+            List<String> entries = new ArrayList<>(outputs(output, List.of(module)));
+            entries.addAll(jars(staged, module));
+            entries.addAll(outputs(output, compiled));
+            Files.writeString(Path.of("classpath-" + module), String.join(":", entries));
+        }
+        Files.writeString(Path.of("classpath"), String.join(":", outputs(output, compiled)));
+        Files.write(Path.of("compiled"), compiled.stream().map(String::valueOf).toList());
         Files.write(Path.of("uncompiled"), uncompiled);
         if (compiled.isEmpty()) System.exit(31);
     }
 
-    private static List<Integer> compileAll(Path sources, Path output, int count, Set<Integer> excluded)
+    private static List<Integer> compileAll(Path staged, Path output, int count, Set<Integer> excluded)
             throws Exception {
         List<Integer> compiled = new ArrayList<>();
         Map<Integer, Integer> tried = new HashMap<>();
@@ -56,7 +66,10 @@ public final class Build {
                 }
                 Path target = output.resolve(Integer.toString(i));
                 empty(target);
-                if (compile(sources.resolve(Integer.toString(i)), target, classpath(output, compiled))) {
+                Path module = staged.resolve("main").resolve(Integer.toString(i));
+                List<String> entries = new ArrayList<>(jars(staged, i));
+                entries.addAll(outputs(output, compiled));
+                if (compile(module, target, String.join(":", entries))) {
                     compiled.add(i);
                     progress = true;
                 }
@@ -84,8 +97,17 @@ public final class Build {
         return clashing;
     }
 
-    private static String classpath(Path output, List<Integer> compiled) {
-        return String.join(":", compiled.stream().map(i -> output.resolve(i.toString()).toString()).toList());
+    // The staged lists only exist when libraries were fetched.
+    private static List<String> jars(Path staged, int module) throws Exception {
+        Path list = staged.resolve("jars-" + module);
+        if (!Files.exists(list)) return List.of();
+        return Files.readAllLines(list).stream()
+                .map(jar -> staged.resolve("jars").resolve(jar).toString())
+                .toList();
+    }
+
+    private static List<String> outputs(Path output, List<Integer> modules) {
+        return modules.stream().map(i -> output.resolve(i.toString()).toString()).toList();
     }
 
     // Drops class files left by an earlier attempt. javac creates no directory for a module
