@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="264" viewBox="0 0 1080 264" role="img" aria-labelledby="name description">
+  <title id="name">Make No Mistakes</title>
+  <desc id="description">MNM compares Java behavior. Two traces start at the same input and split at a changed boundary.</desc>
+  <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.2" fill="#36465c"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#101825"/>
+      <stop offset="1" stop-color="#101825" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1080" height="264" rx="24" fill="#101825"/>
+  <rect x="660" width="420" height="264" rx="24" fill="url(#grid)"/>
+  <path fill="url(#fade)" d="M660 0H816V264H660Z"/>
+  <g transform="translate(74 86) scale(1.3) skewX(-10)">
+    <path fill="#f3f8ff" d="M0 72V0H19L40 32 61 0H80L40 60 18 27V64Z"/>
+    <path fill="#ffb951" d="M62 39L80 12V72L62 64Z"/>
+  </g>
+  <text x="213" y="139" fill="#f3f8ff" font-family="Helvetica Neue,Arial,sans-serif" font-size="57" font-weight="700" letter-spacing="-2.4">Make No Mistakes</text>
+  <text x="217" y="177" fill="#b5c8e0" font-family="Menlo,monospace" font-size="20" letter-spacing=".5"><tspan fill="#ffb951">$</tspan> mnm check</text>
+  <g fill="#101825" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="none" stroke="#90d5ff" d="M759 132H869Q879 132 887 124L937 74Q945 66 955 66H1012"/>
+    <path fill="none" stroke="#ffb951" d="M869 132Q879 132 887 140L937 190Q945 198 955 198H1012"/>
+    <circle cx="759" cy="132" r="6" stroke="#90d5ff"/>
+    <circle cx="869" cy="132" r="8" stroke="#f3f8ff"/>
+    <circle cx="1012" cy="66" r="7" stroke="#90d5ff"/>
+    <path fill="#ffb951" stroke="#ffb951" d="M1012 189L1021 198 1012 207 1003 198Z"/>
+  </g>
+</svg>

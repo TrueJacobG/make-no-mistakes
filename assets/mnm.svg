@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="name">
+  <title id="name">Make No Mistakes</title>
+  <rect width="128" height="128" rx="28" fill="#101825"/>
+  <g transform="translate(30 30) skewX(-10)">
+    <path fill="#f3f8ff" d="M0 72V0H19L40 32 61 0H80L40 60 18 27V64Z"/>
+    <path fill="#ffb951" d="M62 39L80 12V72L62 64Z"/>
+  </g>
+</svg>

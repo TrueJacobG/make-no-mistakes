@@ -2,6 +2,12 @@
 
 **Smoke test only. Historical gate unassessed.** The [frozen study protocol](protocol.md) excludes this exposed project. The upstream test already contains an assertion for 1024. This case demonstrates how probes work, not an extra defect caught over a baseline agent.
 
+## Latest automatic control
+
+With MNM at `b07642f`, run `mnm check benchmarks/0a/check-byteunits` from the repository root after the [pilot setup](../../README.md#pilot-setup-and-demo). The [recorded result](constructor-control.json) compares six formatter overloads on the same Java revision and its parent. There were no observed differences or execution failures. The source scan flagged none of the three test files. The check remains partial because it samples large input sets and skips unsupported signatures.
+
+The [earlier typed control](typed-control.json) included three compiler-generated enum `valueOf(String)` methods. Those account for the entire change from nine comparisons to six. ByteUnits does not exercise the new record support. The separate `java_record_with_compact_constructor` integration test covers that case.
+
 ## Reproduce
 
 Follow the [root setup](../../README.md). Use a full clone of [JakeWharton/byteunits](https://github.com/JakeWharton/byteunits). Current upstream is Kotlin. The demo reads Java revision 20c623a91051a3ea0e75c218dc6aa44233b3d246 and substitutes a strict greater-than for the inclusive 1024 threshold in BinaryByteUnit in memory. The original source and tests remain intact. The control compares its actual parent fe4e93d54c0d2f337ab7a3fded0fbd74d09797af to that Java revision, which removes package documentation.

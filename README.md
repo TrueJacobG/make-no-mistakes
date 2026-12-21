@@ -1,10 +1,20 @@
-# Make No Mistakes (MNM)
+![Make No Mistakes (MNM) — compare Java behavior with mnm check](assets/header.svg)
+
+<p align="center">
+  <a href="LICENSE">MIT license</a> &nbsp; · &nbsp; Rust CLI &nbsp; · &nbsp; Java 21 &nbsp; · &nbsp; Gradle &nbsp; · &nbsp; Docker
+</p>
+
+**Run the same inputs against two versions of your Java code.** MNM shows the smallest difference it observed and flags tests that may have lost assertions.
+
+<p align="center">
+  <a href="#run-it">Quick start</a> &nbsp; · &nbsp; <a href="#reading-the-result">Reading the result</a> &nbsp; · &nbsp; <a href="benchmarks/0a/README.md">Pilot results</a> &nbsp; · &nbsp; <a href="AGENTS.md">Agent instructions</a> &nbsp; · &nbsp; <a href="docs/roadmap.md">Roadmap</a>
+</p>
 
 ## for humans only
 
 tests pass and something still broke? yeah.
 
-mnm runs your java code before and after a change, throws the same inputs at both and shows you where they disagree. it also tells you if the tests got weaker along the way.
+try the [ByteUnits demo](#run-it). change `>=` to `>` and the output for `1024` goes from `1 KiB` to `1,024 B`. mnm finds the input that exposes it.
 
 it's an early pilot written in rust. it works, but on small stuff.
 
