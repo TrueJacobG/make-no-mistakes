@@ -1,13 +1,29 @@
 import java.io.PrintStream;
 import java.io.OutputStream;
 import java.lang.reflect.*;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.UUID;
 
 // Only the isolated runner loads project classes. Keep the wire format bounded.
 public final class Probe {
@@ -97,6 +113,544 @@ public final class Probe {
         throw new IllegalArgumentException("Invalid enum value");
     }
 
+    private static boolean safeFieldLabel(String s) {
+        if (s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x21 || c > 0x7e || c == ',' || c == ':' || c == '?') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record FieldSlot(String label, Field field, boolean unsafe) {}
+
+    private static List<FieldSlot> instanceFields(Class<?> owner) {
+        List<FieldSlot> raw = new ArrayList<>();
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                String label = c == owner ? f.getName() : c.getName() + "#" + f.getName();
+                raw.add(new FieldSlot(label, f, false));
+            }
+        }
+        raw.sort(Comparator.comparing(FieldSlot::label)
+                .thenComparing(s -> s.field().getDeclaringClass().getName()));
+        List<FieldSlot> out = new ArrayList<>(raw.size());
+        Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < raw.size(); i++) {
+            FieldSlot slot = raw.get(i);
+            boolean bad = !safeFieldLabel(slot.label()) || !seen.add(slot.label());
+            String label = bad ? "#unsafe_" + i : slot.label();
+            while (bad && !seen.add(label)) label = label + "_";
+            out.add(new FieldSlot(label, slot.field(), bad));
+        }
+        return out;
+    }
+
+    private static String digestField(
+            Object receiver,
+            int fieldIndex,
+            FieldSlot slot,
+            IdentityHashMap<Object, Long> seen,
+            IdentityHashMap<Object, Boolean> unorderedObjects) {
+        if (slot.unsafe()) return "?";
+        Object value;
+        try {
+            slot.field().setAccessible(true);
+            value = slot.field().get(receiver);
+        } catch (RuntimeException | IllegalAccessException e) {
+            return "?";
+        }
+        try {
+            IdentityHashMap<Object, Long> localSeen = new IdentityHashMap<>(seen);
+            IdentityHashMap<Object, Boolean> localUnordered = new IdentityHashMap<>(unorderedObjects);
+            StateHash hasher = new StateHash(fieldIndex, new int[] {0}, localSeen, localUnordered, new int[] {0}, new int[] {0}, null);
+            if (!hasher.value(value, 0)) return "?";
+            seen.clear();
+            seen.putAll(localSeen);
+            unorderedObjects.clear();
+            unorderedObjects.putAll(localUnordered);
+            return HexFormat.of().formatHex(hasher.digest(), 0, 16);
+        } catch (RuntimeException e) {
+            return "?";
+        }
+    }
+
+    private static String stateDigests(Object receiver, List<FieldSlot> slots) {
+        // Seed `receiver` once across all fields with per-field back-reference IDs so aliasing
+        // is preserved without earlier edits or failures corrupting later fields.
+        IdentityHashMap<Object, Long> seen = new IdentityHashMap<>();
+        seen.put(receiver, -1L);
+        IdentityHashMap<Object, Boolean> unorderedObjects = new IdentityHashMap<>();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < slots.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(digestField(receiver, i, slots.get(i), seen, unorderedObjects));
+        }
+        return sb.toString();
+    }
+
+    /** Deterministic structural SHA-256 hasher that never invokes user code. */
+    private static final class StateHash {
+        private static final int MAX_DEPTH = 16;
+        private static final int MAX_NODES = 1024;
+        private static final int MAX_BUFFER_BYTES = 65536;
+        private static final int MAX_TOTAL_BYTES = 262144;
+        private static final int MAX_SEEN = 2048;
+        private static final int MAX_SEQ_LEN = 65536;
+        private static final Set<String> ORDERED_LISTS = Set.of(
+                "java.util.ArrayList",
+                "java.util.LinkedList",
+                "java.util.Vector",
+                "java.util.Stack",
+                "java.util.Arrays$ArrayList",
+                "java.util.concurrent.CopyOnWriteArrayList",
+                "java.util.ImmutableCollections$List12",
+                "java.util.ImmutableCollections$ListN",
+                "java.util.ImmutableCollections$SubList",
+                "java.util.Collections$EmptyList",
+                "java.util.Collections$SingletonList",
+                "java.util.Collections$CopiesList");
+        private static final Set<String> ORDERED_SETS = Set.of(
+                "java.util.LinkedHashSet",
+                "java.util.concurrent.CopyOnWriteArraySet");
+        private static final Set<String> UNORDERED_SETS = Set.of(
+                "java.util.HashSet",
+                "java.util.ImmutableCollections$Set12",
+                "java.util.ImmutableCollections$SetN",
+                "java.util.Collections$EmptySet",
+                "java.util.Collections$SingletonSet");
+        private static final Set<String> ORDERED_MAPS = Set.of("java.util.LinkedHashMap");
+        private static final Set<String> UNORDERED_MAPS = Set.of(
+                "java.util.HashMap",
+                "java.util.concurrent.ConcurrentHashMap",
+                "java.util.ImmutableCollections$Map1",
+                "java.util.ImmutableCollections$MapN",
+                "java.util.Collections$EmptyMap",
+                "java.util.Collections$SingletonMap");
+        private static final Set<String> TIME_TYPES = Set.of(
+                "java.time.Instant",
+                "java.time.LocalDate",
+                "java.time.LocalTime",
+                "java.time.LocalDateTime",
+                "java.time.Duration",
+                "java.time.Period",
+                "java.time.ZoneOffset",
+                "java.time.ZonedDateTime",
+                "java.time.OffsetDateTime",
+                "java.time.ZoneRegion");
+        private static final Set<String> BYTE_BUFFERS = Set.of(
+                "java.nio.HeapByteBuffer",
+                "java.nio.DirectByteBuffer",
+                "java.nio.HeapByteBufferR",
+                "java.nio.DirectByteBufferR");
+
+        private final MessageDigest md;
+        private final int fieldIndex;
+        private final int[] localSeq;
+        private final IdentityHashMap<Object, Long> seen;
+        private final IdentityHashMap<Object, Boolean> unorderedObjects;
+        private final int[] nodes;
+        private final int[] bytes;
+        private final IdentityHashMap<Object, Boolean> entryObjects;
+
+        private StateHash(
+                int fieldIndex,
+                int[] localSeq,
+                IdentityHashMap<Object, Long> seen,
+                IdentityHashMap<Object, Boolean> unorderedObjects,
+                int[] nodes,
+                int[] bytes,
+                IdentityHashMap<Object, Boolean> entryObjects) {
+            try {
+                this.md = MessageDigest.getInstance("SHA-256");
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            this.fieldIndex = fieldIndex;
+            this.localSeq = localSeq;
+            this.seen = seen;
+            this.unorderedObjects = unorderedObjects;
+            this.nodes = nodes;
+            this.bytes = bytes;
+            this.entryObjects = entryObjects;
+        }
+
+        private void tag(String t) {
+            byte[] b = t.getBytes(StandardCharsets.UTF_8);
+            putInt(b.length);
+            md.update(b);
+        }
+
+        private void putInt(int v) {
+            md.update((byte) (v >>> 24));
+            md.update((byte) (v >>> 16));
+            md.update((byte) (v >>> 8));
+            md.update((byte) v);
+        }
+
+        private void putLong(long v) {
+            putInt((int) (v >>> 32));
+            putInt((int) v);
+        }
+
+        private boolean chargeBytes(int n) {
+            bytes[0] += n;
+            return bytes[0] <= MAX_TOTAL_BYTES;
+        }
+
+        private void putBytes(byte[] b) {
+            putInt(b.length);
+            md.update(b);
+        }
+
+        private boolean putCharSeq(CharSequence seq) {
+            int len = seq.length();
+            if (len > MAX_SEQ_LEN || !chargeBytes(len * 2)) return false;
+            putInt(len);
+            byte[] buf = new byte[Math.min(len * 2, 1024)];
+            int pos = 0;
+            for (int i = 0; i < len; i++) {
+                char c = seq.charAt(i);
+                buf[pos++] = (byte) (c >>> 8);
+                buf[pos++] = (byte) c;
+                if (pos == buf.length) {
+                    md.update(buf, 0, pos);
+                    pos = 0;
+                }
+            }
+            if (pos > 0) md.update(buf, 0, pos);
+            return true;
+        }
+
+        byte[] digest() {
+            return md.digest();
+        }
+
+        private boolean hashUnordered(int size, Iterable<?> items, boolean isMap, int depth) {
+            if (size > MAX_NODES || seen.size() > MAX_SEEN) return false;
+            List<byte[]> digests = new ArrayList<>(size);
+            IdentityHashMap<Object, Boolean> crossEntry = new IdentityHashMap<>();
+            for (Object item : items) {
+                IdentityHashMap<Object, Long> localSeen = new IdentityHashMap<>(seen);
+                IdentityHashMap<Object, Boolean> localNew = new IdentityHashMap<>();
+                StateHash sub = new StateHash(fieldIndex, localSeq, localSeen, unorderedObjects, nodes, bytes, localNew);
+                if (isMap) {
+                    Map.Entry<?, ?> entry = (Map.Entry<?, ?>) item;
+                    if (!sub.value(entry.getKey(), depth + 1)
+                            || !sub.value(entry.getValue(), depth + 1)) {
+                        return false;
+                    }
+                } else if (!sub.value(item, depth + 1)) {
+                    return false;
+                }
+                for (Object obj : localNew.keySet()) {
+                    if (crossEntry.put(obj, Boolean.TRUE) != null) {
+                        // Shared non-value object across unordered entries cannot be canonicalized.
+                        return false;
+                    }
+                    if (entryObjects != null) {
+                        entryObjects.put(obj, Boolean.TRUE);
+                    }
+                }
+                digests.add(sub.digest());
+            }
+            unorderedObjects.putAll(crossEntry);
+            digests.sort(Arrays::compareUnsigned);
+            putInt(digests.size());
+            for (byte[] d : digests) putBytes(d);
+            return true;
+        }
+
+        private boolean safeComparator(Comparator<?> comp) {
+            if (comp == null || comp == String.CASE_INSENSITIVE_ORDER) {
+                tag(comp == null ? "" : comp.getClass().getName());
+                return true;
+            }
+            return false;
+        }
+
+        boolean value(Object v, int depth) {
+            if (depth > MAX_DEPTH || ++nodes[0] > MAX_NODES) return false;
+            if (v == null) {
+                tag("null");
+                return true;
+            }
+            Class<?> cls = v.getClass();
+            if (cls == Boolean.class) { tag("Z"); md.update((byte) ((Boolean) v ? 1 : 0)); return true; }
+            if (cls == Byte.class) { tag("B"); md.update((Byte) v); return true; }
+            if (cls == Short.class) { tag("S"); putInt((Short) v); return true; }
+            if (cls == Character.class) { tag("C"); putInt((Character) v); return true; }
+            if (cls == Integer.class) { tag("I"); putInt((Integer) v); return true; }
+            if (cls == Long.class) { tag("J"); putLong((Long) v); return true; }
+            if (cls == Float.class) { tag("F"); putInt(Float.floatToRawIntBits((Float) v)); return true; }
+            if (cls == Double.class) { tag("D"); putLong(Double.doubleToRawLongBits((Double) v)); return true; }
+            if (cls == String.class) { tag("str"); return putCharSeq((String) v); }
+            if (v instanceof Enum<?> e) {
+                tag("enum");
+                tag(e.getDeclaringClass().getName());
+                tag(e.name());
+                return true;
+            }
+            if (cls == Class.class) { tag("cls"); tag(((Class<?>) v).getName()); return true; }
+            if (cls == BigDecimal.class) {
+                BigDecimal bd = (BigDecimal) v;
+                BigInteger unscaled = bd.unscaledValue();
+                if (unscaled.bitLength() > MAX_BUFFER_BYTES) return false;
+                byte[] raw = unscaled.toByteArray();
+                if (!chargeBytes(raw.length)) return false;
+                tag("bd");
+                putBytes(raw);
+                putInt(bd.scale());
+                return true;
+            }
+            if (cls == BigInteger.class) {
+                BigInteger bi = (BigInteger) v;
+                if (bi.bitLength() > MAX_BUFFER_BYTES) return false;
+                byte[] raw = bi.toByteArray();
+                if (!chargeBytes(raw.length)) return false;
+                tag("bi");
+                putBytes(raw);
+                return true;
+            }
+            if (cls == Optional.class) {
+                Optional<?> opt = (Optional<?>) v;
+                tag("opt");
+                if (opt.isPresent()) {
+                    return value(opt.get(), depth + 1);
+                }
+                tag("empty");
+                return true;
+            }
+            if (cls == OptionalInt.class) {
+                OptionalInt opt = (OptionalInt) v;
+                tag("optI");
+                putInt(opt.isPresent() ? 1 : 0);
+                if (opt.isPresent()) putInt(opt.getAsInt());
+                return true;
+            }
+            if (cls == OptionalLong.class) {
+                OptionalLong opt = (OptionalLong) v;
+                tag("optJ");
+                putInt(opt.isPresent() ? 1 : 0);
+                if (opt.isPresent()) putLong(opt.getAsLong());
+                return true;
+            }
+            if (cls == OptionalDouble.class) {
+                OptionalDouble opt = (OptionalDouble) v;
+                tag("optD");
+                putInt(opt.isPresent() ? 1 : 0);
+                if (opt.isPresent()) putLong(Double.doubleToRawLongBits(opt.getAsDouble()));
+                return true;
+            }
+            if (cls == UUID.class) {
+                UUID u = (UUID) v;
+                tag("uuid");
+                putLong(u.getMostSignificantBits());
+                putLong(u.getLeastSignificantBits());
+                return true;
+            }
+            String name = cls.getName();
+            if (TIME_TYPES.contains(name)) {
+                tag(name);
+                return putCharSeq(v.toString());
+            }
+
+            Long prior = seen.get(v);
+            if (prior != null) {
+                tag("ref");
+                putLong(prior);
+                return true;
+            }
+            if (unorderedObjects.containsKey(v) || seen.size() >= MAX_SEEN) {
+                return false;
+            }
+            long id = ((long) fieldIndex << 32) | (localSeq[0]++ & 0xffffffffL);
+            seen.put(v, id);
+            if (entryObjects != null) {
+                entryObjects.put(v, Boolean.TRUE);
+            }
+
+            if (cls == StringBuilder.class || cls == StringBuffer.class) {
+                tag(name);
+                return putCharSeq((CharSequence) v);
+            }
+            if (cls.isArray()) {
+                return hashArray(v, cls, depth);
+            }
+            if (BYTE_BUFFERS.contains(name)) {
+                ByteBuffer bb = (ByteBuffer) v;
+                if (bb.capacity() > MAX_BUFFER_BYTES || !chargeBytes(bb.capacity())) return false;
+                tag(name);
+                tag(bb.order().toString());
+                putInt(bb.position());
+                putInt(bb.limit());
+                putInt(bb.capacity());
+                ByteBuffer dup = bb.duplicate();
+                dup.clear();
+                byte[] bytes = new byte[dup.remaining()];
+                dup.get(bytes);
+                putBytes(bytes);
+                return true;
+            }
+            if (ORDERED_LISTS.contains(name)) {
+                List<?> list = (List<?>) v;
+                if (list.size() > MAX_NODES) return false;
+                tag(name);
+                putInt(list.size());
+                for (Object item : list) {
+                    if (!value(item, depth + 1)) return false;
+                }
+                return true;
+            }
+            if (ORDERED_SETS.contains(name) || name.equals("java.util.TreeSet")
+                    || name.equals("java.util.RegularEnumSet") || name.equals("java.util.JumboEnumSet")) {
+                Set<?> set = (Set<?>) v;
+                if (set.size() > MAX_NODES) return false;
+                if ((name.equals("java.util.RegularEnumSet") || name.equals("java.util.JumboEnumSet"))
+                        && set.isEmpty()) {
+                    return false;
+                }
+                tag(name);
+                if (name.equals("java.util.TreeSet") && !safeComparator(((SortedSet<?>) v).comparator())) {
+                    return false;
+                }
+                putInt(set.size());
+                for (Object item : set) {
+                    if (!value(item, depth + 1)) return false;
+                }
+                return true;
+            }
+            if (UNORDERED_SETS.contains(name)) {
+                Set<?> set = (Set<?>) v;
+                tag(name);
+                return hashUnordered(set.size(), set, false, depth);
+            }
+            if (ORDERED_MAPS.contains(name) || name.equals("java.util.TreeMap")
+                    || name.equals("java.util.EnumMap")) {
+                Map<?, ?> map = (Map<?, ?>) v;
+                if (map.size() > MAX_NODES) return false;
+                if (name.equals("java.util.EnumMap") && map.isEmpty()) {
+                    return false;
+                }
+                tag(name);
+                if (name.equals("java.util.TreeMap") && !safeComparator(((SortedMap<?, ?>) v).comparator())) {
+                    return false;
+                }
+                putInt(map.size());
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (!value(entry.getKey(), depth + 1)
+                            || !value(entry.getValue(), depth + 1)) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (UNORDERED_MAPS.contains(name)) {
+                Map<?, ?> map = (Map<?, ?>) v;
+                tag(name);
+                return hashUnordered(map.size(), map.entrySet(), true, depth);
+            }
+            if (!cls.getModule().isNamed() && !Proxy.isProxyClass(cls)) {
+                tag("obj");
+                tag(name);
+                for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                    if (c.getModule().isNamed() && c != Record.class) return false;
+                    Field[] fields = c.getDeclaredFields();
+                    Arrays.sort(fields, Comparator.comparing(Field::getName));
+                    tag(c.getName());
+                    for (Field f : fields) {
+                        if (Modifier.isStatic(f.getModifiers())) continue;
+                        tag(f.getName());
+                        Object fieldVal;
+                        try {
+                            f.setAccessible(true);
+                            fieldVal = f.get(v);
+                        } catch (RuntimeException | IllegalAccessException e) {
+                            return false;
+                        }
+                        if (!value(fieldVal, depth + 1)) return false;
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+
+        private boolean hashArray(Object v, Class<?> cls, int depth) {
+            tag("arr");
+            tag(cls.getComponentType().getName());
+            if (v instanceof boolean[] a) {
+                if (a.length > MAX_BUFFER_BYTES || !chargeBytes(a.length)) return false;
+                putInt(a.length);
+                byte[] buf = new byte[Math.min(a.length, 1024)];
+                for (int i = 0; i < a.length; ) {
+                    int n = Math.min(buf.length, a.length - i);
+                    for (int k = 0; k < n; k++) buf[k] = (byte) (a[i + k] ? 1 : 0);
+                    md.update(buf, 0, n);
+                    i += n;
+                }
+            } else if (v instanceof byte[] a) {
+                if (a.length > MAX_BUFFER_BYTES || !chargeBytes(a.length)) return false;
+                putBytes(a);
+            } else if (v instanceof short[] a) {
+                if (a.length > MAX_BUFFER_BYTES / 2 || !chargeBytes(a.length * 2)) return false;
+                putInt(a.length);
+                byte[] buf = new byte[Math.min(a.length * 2, 1024)];
+                for (int i = 0; i < a.length; ) {
+                    int n = Math.min(buf.length / 2, a.length - i);
+                    for (int k = 0; k < n; k++) {
+                        short x = a[i + k];
+                        buf[k * 2] = (byte) (x >>> 8);
+                        buf[k * 2 + 1] = (byte) x;
+                    }
+                    md.update(buf, 0, n * 2);
+                    i += n;
+                }
+            } else if (v instanceof char[] a) {
+                if (a.length > MAX_BUFFER_BYTES / 2 || !chargeBytes(a.length * 2)) return false;
+                putInt(a.length);
+                byte[] buf = new byte[Math.min(a.length * 2, 1024)];
+                for (int i = 0; i < a.length; ) {
+                    int n = Math.min(buf.length / 2, a.length - i);
+                    for (int k = 0; k < n; k++) {
+                        char x = a[i + k];
+                        buf[k * 2] = (byte) (x >>> 8);
+                        buf[k * 2 + 1] = (byte) x;
+                    }
+                    md.update(buf, 0, n * 2);
+                    i += n;
+                }
+            } else if (v instanceof int[] a) {
+                if (a.length > MAX_BUFFER_BYTES / 4 || !chargeBytes(a.length * 4)) return false;
+                putInt(a.length);
+                for (int x : a) putInt(x);
+            } else if (v instanceof long[] a) {
+                if (a.length > MAX_BUFFER_BYTES / 8 || !chargeBytes(a.length * 8)) return false;
+                putInt(a.length);
+                for (long x : a) putLong(x);
+            } else if (v instanceof float[] a) {
+                if (a.length > MAX_BUFFER_BYTES / 4 || !chargeBytes(a.length * 4)) return false;
+                putInt(a.length);
+                for (float x : a) putInt(Float.floatToRawIntBits(x));
+            } else if (v instanceof double[] a) {
+                if (a.length > MAX_BUFFER_BYTES / 8 || !chargeBytes(a.length * 8)) return false;
+                putInt(a.length);
+                for (double x : a) putLong(Double.doubleToRawLongBits(x));
+            } else {
+                Object[] a = (Object[]) v;
+                if (a.length > MAX_NODES) return false;
+                putInt(a.length);
+                for (Object item : a) {
+                    if (!value(item, depth + 1)) return false;
+                }
+            }
+            return true;
+        }
+    }
+
     private static void inventory(PrintStream report, Path root) throws Exception {
         try (var files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
@@ -118,8 +672,7 @@ public final class Probe {
                         report.println("run " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && constructible(owner)
-                            // Without state comparison, a void method with no input has next to nothing to show.
-                            && (returnsSupported(result) || result == void.class && params.length >= 1)) {
+                            && (returnsSupported(result) || result == void.class)) {
                         report.println("new " + name + " " + method.getName() + " " + descriptors(params));
                     } else {
                         report.println("skip " + method.toString().replace('\r', ' ').replace('\n', ' '));
@@ -155,13 +708,25 @@ public final class Probe {
             boolean instance = !Modifier.isStatic(method.getModifiers());
             if ((instance && !batch)
                     || (instance && !constructible(owner))
-                    || (!returnsSupported(type) && !(instance && type == void.class && params.length >= 1))) {
+                    || (!returnsSupported(type) && !(instance && type == void.class))) {
                 throw new IllegalArgumentException();
             }
             Constructor<?> constructor = instance ? owner.getConstructor() : null;
+            List<FieldSlot> slots = instance ? instanceFields(owner) : List.of();
             String[] rows = batch ? Files.readAllLines(Path.of(args[5])).toArray(String[]::new)
                                   : Arrays.copyOfRange(args, 4, args.length);
             int written = 0;
+            if (instance) {
+                StringBuilder header = new StringBuilder("fields:");
+                for (int k = 0; k < slots.size(); k++) {
+                    if (k > 0) header.append(',');
+                    header.append(slots.get(k).label());
+                }
+                String h = header.toString();
+                written += h.getBytes(StandardCharsets.UTF_8).length + 1;
+                if (written > 1_850_000) throw new IllegalStateException("report limit");
+                report.println(h);
+            }
             for (int j = 0; j < rows.length; j++) {
                 int i = reverse ? rows.length - 1 - j : j;
                 String[] fields = rows[i].split(",", -1);
@@ -192,8 +757,9 @@ public final class Probe {
                 for (int k = 0; k < value.length(); k++) {
                     encoded.append(HexFormat.of().toHexDigits(value.charAt(k)));
                 }
-                String line = (batch ? Integer.toString(i) : rows[i]) + ":" + channel + ":" + encoded;
-                written += line.length() + 1;
+                String line = (batch ? Integer.toString(i) : rows[i]) + ":" + channel + ":" + encoded
+                        + (instance ? ":" + stateDigests(receiver, slots) : "");
+                written += line.getBytes(StandardCharsets.UTF_8).length + 1;
                 if (written > 1_850_000) throw new IllegalStateException("report limit");
                 report.println(line);
             }

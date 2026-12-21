@@ -4,7 +4,7 @@ use crate::{
     fetch::{self, Libraries},
     inputs,
     outline::{self, Member, Outline},
-    sandbox,
+    sandbox::{self, Observation},
     snapshot::{self, git},
 };
 use serde_json::{Value, json};
@@ -74,7 +74,7 @@ struct Observed {
     target: Target,
     instance: bool,
     cases: Cases,
-    outcomes: Result<Vec<Value>>,
+    outcomes: Result<Vec<Observation>>,
 }
 /// A method the helper listed, before its inputs are planned.
 struct Listed {
@@ -265,7 +265,7 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
 }
 
 enum Decoded {
-    Ran(Result<Vec<Value>>),
+    Ran(Result<Vec<Observation>>),
     Late,
 }
 
@@ -352,7 +352,12 @@ fn execute(
                 .methods
                 .get_mut(&key)
                 .ok_or("missing execution target")?;
-            match decode(&mut lines, &id.to_string(), entry.cases.rows.len())? {
+            match decode(
+                &mut lines,
+                &id.to_string(),
+                entry.cases.rows.len(),
+                entry.instance,
+            )? {
                 Decoded::Late if entry.instance => {
                     inventory.methods.remove(&key);
                     inventory.not_run.insert(key);
@@ -368,7 +373,12 @@ fn execute(
     Ok(inventory)
 }
 
-fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Decoded> {
+fn decode(
+    lines: &mut std::str::Lines<'_>,
+    id: &str,
+    count: usize,
+    with_state: bool,
+) -> Result<Decoded> {
     if lines.next() != Some(&format!("run {id}")) {
         return Err("mismatched method id".into());
     }
@@ -384,9 +394,10 @@ fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Dec
     if raw == "late\n" {
         return Ok(Decoded::Late);
     }
-    Ok(Decoded::Ran(sandbox::parse(
+    Ok(Decoded::Ran(sandbox::parse_observations(
         &raw,
         &(0..count as i64).collect::<Vec<_>>(),
+        with_state,
     )))
 }
 
@@ -421,23 +432,60 @@ fn unverified<'a>(
         .collect()
 }
 
-fn compare_rows(old: &Cases, x: &[Value], new: &Cases, y: &[Value]) -> (usize, usize, Value) {
+struct Comparison {
+    matched: usize,
+    changes: usize,
+    unmatched: usize,
+    witness: Value,
+    state_complete: bool,
+    schema_changed: bool,
+    unreadable_fields: BTreeSet<String>,
+}
+
+fn compare_rows(old: &Cases, x: &[Observation], new: &Cases, y: &[Observation]) -> Comparison {
     let mut prior = old
         .rows
         .iter()
         .zip(x)
         .map(|(r, v)| (json!(r).to_string(), v))
         .collect::<BTreeMap<_, _>>();
+    let mut matched = 0;
     let mut changes = 0;
     let mut missing = 0;
     let mut best = None;
     let mut witness = Value::Null;
-    for (i, (row, result)) in new.rows.iter().zip(y).enumerate() {
+    let mut schema_changed = false;
+    let mut unreadable_fields = BTreeSet::new();
+    for (i, (row, obs)) in new.rows.iter().zip(y).enumerate() {
         let Some(reference) = prior.remove(&json!(row).to_string()) else {
             missing += 1;
             continue;
         };
-        if reference == result {
+        matched += 1;
+        let result_differs = reference.result != obs.result;
+        let mut row_state_diffs = Vec::new();
+        match (&reference.state, &obs.state) {
+            (Some(old_map), Some(new_map)) => {
+                if old_map.keys().ne(new_map.keys()) {
+                    schema_changed = true;
+                }
+                for (k, v) in old_map.iter().chain(new_map) {
+                    if v.is_none() {
+                        unreadable_fields.insert(k.clone());
+                    }
+                }
+                for (k, old_val) in old_map {
+                    if let (Some(a), Some(Some(b))) = (old_val, new_map.get(k))
+                        && a != b
+                    {
+                        row_state_diffs.push(k.clone());
+                    }
+                }
+            }
+            (None, None) => {}
+            _ => schema_changed = true,
+        }
+        if !result_differs && row_state_diffs.is_empty() {
             continue;
         }
         changes += 1;
@@ -452,10 +500,27 @@ fn compare_rows(old: &Cases, x: &[Value], new: &Cases, y: &[Value]) -> (usize, u
             .collect();
         if best.as_ref().is_none_or(|b| &rank < b) {
             best = Some(rank);
-            witness = json!({"input":new.input(i),"before":crate::safe(reference,false),"after":crate::safe(result,false)});
+            let mut item = json!({
+                "input": new.input(i),
+                "before": crate::safe(&reference.result, false),
+                "after": crate::safe(&obs.result, false),
+            });
+            if !row_state_diffs.is_empty() {
+                item["state_differences"] = json!(row_state_diffs);
+            }
+            witness = item;
         }
     }
-    (changes, missing + prior.len(), witness)
+    let state_complete = matched > 0 && !schema_changed && unreadable_fields.is_empty();
+    Comparison {
+        matched,
+        changes,
+        unmatched: missing + prior.len(),
+        witness,
+        state_complete,
+        schema_changed,
+        unreadable_fields,
+    }
 }
 
 fn names(modules: &BTreeSet<String>) -> Vec<&str> {
@@ -545,6 +610,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     let mut changes = 0;
     let mut compared = 0;
     let mut failed = 0;
+    let mut unreadable_state = false;
     let mut added = 0;
     let mut removed = 0;
     for key in keys {
@@ -577,10 +643,26 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
             }
             (Some(Ok(x)), Some(Ok(y))) => {
                 let old = &left.expect("matched reference").cases;
-                let (count, unmatched, witness) = compare_rows(old, x, cases, y);
+                let cmp = compare_rows(old, x, cases, y);
+                let count = cmp.changes;
+                let unmatched = cmp.unmatched;
                 record["unmatched_cases"] = json!(unmatched);
                 record["difference_count"] = json!(count);
-                record["smallest_observed"] = witness;
+                record["smallest_observed"] = cmp.witness;
+                if instance {
+                    record["state"] = json!(if cmp.matched == 0 {
+                        "not_compared"
+                    } else if cmp.schema_changed {
+                        "schema_changed"
+                    } else if !cmp.unreadable_fields.is_empty() {
+                        "unreadable"
+                    } else {
+                        "complete"
+                    });
+                    if !cmp.unreadable_fields.is_empty() {
+                        record["unreadable_fields"] = json!(cmp.unreadable_fields);
+                    }
+                }
                 if unmatched > 0 {
                     record["reason"] = json!("sampled input sets differ");
                 }
@@ -588,8 +670,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                     record["truncated"] = json!(true);
                 }
                 compared += 1;
-                // Equal results from a new object show too little to cover a change.
-                if count > 0 || !instance {
+                if count > 0 || !instance || (unmatched == 0 && cmp.state_complete) {
                     compared_members.insert((
                         operation.module.clone(),
                         target.class.clone(),
@@ -602,6 +683,9 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 } else if unmatched > 0 {
                     failed += 1;
                     "inconclusive"
+                } else if instance && !cmp.state_complete {
+                    unreadable_state = true;
+                    "inconclusive"
                 } else {
                     "no_difference_observed"
                 }
@@ -610,8 +694,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 added += 1;
                 let mut samples = Vec::new();
                 let mut seen = BTreeSet::new();
-                for (i, result) in y.iter().enumerate() {
-                    let value = crate::safe(result, false);
+                for (i, obs) in y.iter().enumerate() {
+                    let value = crate::safe(&obs.result, false);
                     if seen.insert(value.to_string()) && samples.len() < 12 {
                         samples.push(json!({"input":cases.input(i),"result":value}));
                     }
@@ -648,6 +732,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     } else if compared_members.is_empty()
         || !not_run.is_empty()
         || failed > 0
+        || unreadable_state
         || added + removed > 0
         || !unverified.is_empty()
         || !changed_members.changes.is_empty()
@@ -671,7 +756,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,"not_run":not_run,
         "numeric_hints_limited":hints_limited,
-        "partial":uncompiled||hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0||r.get("receiver").is_some())||added+removed+failed+not_run.len()>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
+        "partial":uncompiled||hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0||matches!(r.get("state").and_then(Value::as_str),Some("unreadable"|"schema_changed"|"not_compared")))||added+removed+failed+not_run.len()>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
         "compared":compared,"changed":changes,"failed":failed,"methods":results,
         "unsupported_before":before.skipped,"unsupported_after":after.skipped,
         "repeats_per_side":2
@@ -686,13 +771,107 @@ mod tests {
     fn compare_common_enum_cases_and_shortest_string() {
         let old = Cases::plan("Tier=BASIC,java.lang.String", &[], &[], &[]).unwrap();
         let new = Cases::plan("Tier=BASIC|VIP,java.lang.String", &[], &[], &[]).unwrap();
-        let x = vec![json!(0); old.rows.len()];
-        let y = vec![json!(1); new.rows.len()];
-        let (diff, missing, first) = compare_rows(&old, &x, &new, &y);
-        assert_eq!(diff, old.rows.len());
-        assert_eq!(missing, new.rows.len() - old.rows.len());
-        assert_eq!(first["input"], json!(["BASIC", ""]));
+        let x = vec![
+            Observation {
+                result: json!(0),
+                state: None,
+            };
+            old.rows.len()
+        ];
+        let y = vec![
+            Observation {
+                result: json!(1),
+                state: None,
+            };
+            new.rows.len()
+        ];
+        let cmp = compare_rows(&old, &x, &new, &y);
+        assert_eq!(cmp.changes, old.rows.len());
+        assert_eq!(cmp.unmatched, new.rows.len() - old.rows.len());
+        assert_eq!(cmp.witness["input"], json!(["BASIC", ""]));
         assert!(Cases::plan(&format!("Tier={}", "A".repeat(257)), &[], &[], &[]).is_err());
+    }
+    #[test]
+    fn compare_rows_tracks_state_diffs_unreadable_and_schema_changes() {
+        let cases = Cases::plan("int", &[0], &[], &[]).unwrap();
+        let obs = |entries: &[(&str, Option<&str>)]| {
+            vec![Observation {
+                result: json!({"type":"void","value":""}),
+                state: Some(
+                    entries
+                        .iter()
+                        .map(|(k, v)| ((*k).to_owned(), v.map(str::to_owned)))
+                        .collect(),
+                ),
+            }]
+        };
+        let d1 = "0".repeat(32);
+        let d2 = "1".repeat(32);
+        let diff = compare_rows(
+            &cases,
+            &obs(&[("count", Some(&d1))]),
+            &cases,
+            &obs(&[("count", Some(&d2))]),
+        );
+        assert_eq!(diff.changes, 1);
+        assert!(diff.state_complete);
+        assert_eq!(diff.witness["state_differences"], json!(["count"]));
+        assert!(!diff.witness.to_string().contains(&d1));
+
+        let unread = compare_rows(&cases, &obs(&[("d", None)]), &cases, &obs(&[("d", None)]));
+        assert_eq!(unread.changes, 0);
+        assert!(!unread.state_complete);
+        assert_eq!(unread.unreadable_fields, BTreeSet::from(["d".into()]));
+
+        let renamed = compare_rows(
+            &cases,
+            &obs(&[("a", Some(&d1))]),
+            &cases,
+            &obs(&[("b", None)]),
+        );
+        assert_eq!(renamed.changes, 0);
+        assert!(renamed.schema_changed);
+        assert!(!renamed.state_complete);
+        assert_eq!(renamed.unreadable_fields, BTreeSet::from(["b".into()]));
+
+        let empty = compare_rows(&cases, &obs(&[]), &cases, &obs(&[]));
+        assert_eq!(empty.matched, 1);
+        assert!(empty.state_complete);
+
+        let asym = compare_rows(
+            &cases,
+            &obs(&[("a", Some(&d1))]),
+            &cases,
+            &obs(&[("a", None)]),
+        );
+        assert_eq!(asym.changes, 0);
+        assert!(!asym.state_complete);
+        assert_eq!(asym.unreadable_fields, BTreeSet::from(["a".into()]));
+
+        let both = compare_rows(
+            &cases,
+            &[Observation {
+                result: json!({"type":"int","value":"1"}),
+                state: Some(BTreeMap::from([("count".into(), Some(d1.clone()))])),
+            }],
+            &cases,
+            &[Observation {
+                result: json!({"type":"int","value":"2"}),
+                state: Some(BTreeMap::from([("count".into(), Some(d2.clone()))])),
+            }],
+        );
+        assert_eq!(both.changes, 1);
+        assert_eq!(both.witness["state_differences"], json!(["count"]));
+
+        let other = Cases::plan("int", &[99], &[], &[]).unwrap();
+        let none_matched = compare_rows(
+            &cases,
+            &obs(&[("a", Some(&d1))]),
+            &other,
+            &obs(&[("a", Some(&d1))]),
+        );
+        assert_eq!(none_matched.matched, 0);
+        assert!(!none_matched.state_complete);
     }
     #[test]
     fn overloads_and_partial_output() {
@@ -700,19 +879,22 @@ mod tests {
             "run 0\n0:int:0031\n0:int:0031\ndone\nrun 1\nfailed\ndone\nrun 2\nlate\ndone\nrun 3\nlate\nextra\ndone\n"
                 .lines();
         assert!(matches!(
-            decode(&mut lines, "0", 1).unwrap(),
+            decode(&mut lines, "0", 1, false).unwrap(),
             Decoded::Ran(Ok(_))
         ));
         assert!(matches!(
-            decode(&mut lines, "1", 1).unwrap(),
+            decode(&mut lines, "1", 1, false).unwrap(),
             Decoded::Ran(Err(_))
         ));
-        assert!(matches!(decode(&mut lines, "2", 1).unwrap(), Decoded::Late));
         assert!(matches!(
-            decode(&mut lines, "3", 1).unwrap(),
+            decode(&mut lines, "2", 1, true).unwrap(),
+            Decoded::Late
+        ));
+        assert!(matches!(
+            decode(&mut lines, "3", 1, true).unwrap(),
             Decoded::Ran(Err(_))
         ));
-        assert!(decode(&mut "run 0\n".lines(), "0", 1).is_err());
+        assert!(decode(&mut "run 0\n".lines(), "0", 1, false).is_err());
     }
 
     #[test]
