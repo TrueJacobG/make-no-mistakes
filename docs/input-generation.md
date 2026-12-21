@@ -2,6 +2,14 @@
 
 Generate cases for both sides of a comparison from a shared logical input domain. For a new operation use the same generator on one side. Prefer reproducible synthetic inputs. Avoid treating a passing fixture as an authoritative rule.
 
+## Implemented automatic pilot
+
+The [check command](../README.md) handles one to four supported arguments. The Rust planner uses a bounded product of generated values. Candidate strings include empty, case variants, repeated letters, a decimal pattern, non-ASCII text, line break, NUL and lengths around changed numeric hints up to 256. String and enum references also include null. Use only approved public or synthetic inputs. These are exploratory invocation examples, never evidence of application reachability.
+
+For at most 400 tuples, execute all. For larger sets, first reserve up to a third of the limit for combinations of predicate neighbors, Boolean and enum modes and a small set of string values. Sweep single coordinates, then rotate pairs until the limit. No claim of exhaustive pair coverage. Report truncation per method and any limit on numeric hints. Revisions compare identical typed tuples, including enum names. Cases present on one side only make the result partial. An unstable run or output over 512 UTF-16 units invalidates the affected method. A batch output limit can invalidate a side.
+
+The smallest observed witness uses lexicographic argument ranks, favoring lower absolute integers, false, shorter text or enum names, and placing null last. Ties follow deterministic plan order. This is sample selection, not iterative shrinking. The longer-term scheduler below is still proposed.
+
 ## Proposed scheduling order
 
 The ordering is a starting heuristic. Evaluate it against [0A](experiment-0a.md). Preserve deterministic replay and targeted cases before adaptive exploration.

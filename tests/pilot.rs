@@ -117,3 +117,82 @@ fn local_edit_and_untracked_overloads() {
             .any(|m| m["smallest_observed"]["input"] == 1024)
     );
 }
+
+#[test]
+#[ignore = "uses the pinned ByteUnits checkout and Docker"]
+fn typed_methods_are_discovered_and_explored() {
+    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let repo = dir.path();
+    assert!(
+        Command::new("git")
+            .args([
+                "-c",
+                "advice.detachedHead=false",
+                "clone",
+                "--quiet",
+                "--no-hardlinks",
+                "benchmarks/0a/check-byteunits"
+            ])
+            .arg(repo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::fs::write(
+        repo.join("src/main/java/Typed.java"),
+        r#"
+public class Typed {
+ public enum Tier { BASIC, VIP }
+ public static boolean eligible(Tier tier, boolean active, int amount) {
+   return active && tier == Tier.VIP && amount >= 47329;
+ }
+ public static int countA(String a,String b) {
+    return (int)(a+b).chars().filter(c->c=='A').count();
+ }
+ public static Tier choose(boolean value) {return value?Tier.VIP:Tier.BASIC;}
+ public static boolean enabled(boolean b) {return b;}
+ public static boolean enabled(String b) {return b.isEmpty();}
+}
+"#,
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo)
+        .arg("check")
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let methods = report["methods"].as_array().expect("inventory");
+    let find = |name: &str| {
+        methods
+            .iter()
+            .find(|m| m["method"] == name)
+            .unwrap_or_else(|| panic!("missing {name}"))
+    };
+    assert_eq!(
+        find("Typed.eligible(Typed$Tier,boolean,int)")["distinct_visible_outcomes"],
+        2
+    );
+    assert_eq!(
+        find("Typed.choose(boolean)")["distinct_visible_outcomes"],
+        2
+    );
+    assert_eq!(find("Typed.enabled(boolean)")["case_count"], 2);
+    assert!(
+        find("Typed.enabled(java.lang.String)")["samples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["result"]["type"] == "throw")
+    );
+    assert!(
+        find("Typed.countA(java.lang.String,java.lang.String)")["case_count"]
+            .as_u64()
+            .unwrap()
+            > 20
+    );
+    assert_eq!(
+        find("com.jakewharton.byteunits.BinaryByteUnit.format(long,java.lang.String)")["status"],
+        "no_difference_observed"
+    );
+}

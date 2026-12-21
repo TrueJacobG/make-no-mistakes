@@ -9,6 +9,40 @@ import java.util.HexFormat;
 
 // Only the isolated runner loads project classes. Keep the wire format bounded.
 public final class Probe {
+    private static String descriptor(Class<?> type) {
+        if (!type.isEnum()) return type.getName();
+        String names = Arrays.stream(type.getDeclaredFields()).filter(Field::isEnumConstant)
+                .map(Field::getName).sorted().collect(java.util.stream.Collectors.joining("|"));
+        return type.getName() + "=" + names;
+    }
+
+    private static boolean supports(Class<?> type) {
+        return type == int.class || type == long.class || type == boolean.class
+                || type == String.class || type.isEnum();
+    }
+
+    private static Class<?> parameter(String name) throws Exception {
+        return switch (name) {
+            case "int" -> int.class;
+            case "long" -> long.class;
+            case "boolean" -> boolean.class;
+            default -> Class.forName(name, false, Probe.class.getClassLoader());
+        };
+    }
+
+    private static Object decode(Class<?> type, String field) throws Exception {
+        if (field.equals("~")) return null;
+        if (type == int.class) return Integer.valueOf(field);
+        if (type == long.class) return Long.valueOf(field);
+        if (type == boolean.class) return Boolean.valueOf(field);
+        String text = new String(HexFormat.of().parseHex(field.substring(1)), java.nio.charset.StandardCharsets.UTF_8);
+        if (type == String.class) return text;
+        for (Object constant : type.getEnumConstants()) {
+            if (((Enum<?>) constant).name().equals(text)) return constant;
+        }
+        throw new IllegalArgumentException("Invalid enum value");
+    }
+
     private static void inventory(PrintStream report) throws Exception {
         Path root = Path.of("build/classes/java/main");
         try (var files = Files.walk(root)) {
@@ -24,10 +58,12 @@ public final class Probe {
                     Class<?>[] params = method.getParameterTypes();
                     Class<?> result = method.getReturnType();
                     if (Modifier.isPublic(owner.getModifiers()) && Modifier.isPublic(method.getModifiers())
-                            && Modifier.isStatic(method.getModifiers()) && params.length == 1
-                            && (params[0] == int.class || params[0] == long.class)
-                            && (result == String.class || result.isPrimitive() && result != void.class)) {
-                        report.println("run " + name + " " + method.getName() + " " + params[0].getName());
+                            && Modifier.isStatic(method.getModifiers()) && params.length >= 1 && params.length <= 4
+                            && Arrays.stream(params).allMatch(Probe::supports)
+                            && (result.isEnum() || result == String.class || result.isPrimitive() && result != void.class)) {
+                        String args = Arrays.stream(params).map(Probe::descriptor)
+                                .collect(java.util.stream.Collectors.joining(","));
+                        report.println("run " + name + " " + method.getName() + " " + args);
                     } else {
                         report.println("skip " + method);
                     }
@@ -46,24 +82,30 @@ public final class Probe {
             return;
         }
         boolean reverse = args[3].equals("2");
-        boolean narrow = args[2].equals("int");
-        Method method = Class.forName(args[0]).getMethod(args[1], narrow ? int.class : long.class);
+        String[] names = args[2].split(",");
+        Class<?>[] params = new Class<?>[names.length];
+        for (int i = 0; i < names.length; i++) params[i] = parameter(names[i]);
+        Method method = Class.forName(args[0]).getMethod(args[1], params);
         Class<?> type = method.getReturnType();
         if (!Modifier.isStatic(method.getModifiers()) ||
-            !(type == String.class || type.isPrimitive() && type != void.class)) {
+            !(type.isEnum() || type == String.class || type.isPrimitive() && type != void.class)) {
             throw new IllegalArgumentException();
         }
-        for (int j = 4; j < args.length; j++) {
-            int i = reverse ? args.length + 3 - j : j;
-            Object input;
-            if (narrow) input = Integer.valueOf(args[i]);
-            else input = Long.valueOf(args[i]);
+        boolean batch = args[4].equals("@cases");
+        String[] rows = batch ? Files.readAllLines(Path.of(args[5])).toArray(String[]::new)
+                              : Arrays.copyOfRange(args, 4, args.length);
+        for (int j = 0; j < rows.length; j++) {
+            int i = reverse ? rows.length - 1 - j : j;
+            String[] fields = rows[i].split(",", -1);
+            if (fields.length != params.length) throw new IllegalArgumentException();
+            Object[] input = new Object[params.length];
+            for (int k = 0; k < input.length; k++) input[k] = decode(params[k], fields[k]);
             String channel;
             String value;
             try {
                 Object result = method.invoke(null, input);
-                channel = result == null ? "null" : type.getName();
-                value = result == null ? "" : result.toString();
+                channel = result == null ? "null" : type.isEnum() ? "enum" : type.getName();
+                value = result == null ? "" : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
             } catch (InvocationTargetException e) {
                 channel = "throw";
                 value = e.getCause().getClass().getName();
@@ -73,7 +115,7 @@ public final class Probe {
             for (int k = 0; k < value.length(); k++) {
                 encoded.append(HexFormat.of().toHexDigits(value.charAt(k)));
             }
-            report.println(args[i] + ":" + channel + ":" + encoded);
+            report.println((batch ? Integer.toString(i) : rows[i]) + ":" + channel + ":" + encoded);
         }
     }
 }

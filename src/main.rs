@@ -1,3 +1,4 @@
+mod cases;
 mod check;
 mod inputs;
 mod sandbox;

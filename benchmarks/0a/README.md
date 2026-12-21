@@ -45,3 +45,15 @@ The [automatic control](automatic-control.json) runs the installed `mnm check` i
 ## Next step
 
 Before scoring, pin the model and repository snapshots, qualify actual project builds and matched baseline workflows, separate later evidence and log all rejected candidates. If those prerequisites cannot be established, leave the result inconclusive. The [study](../../docs/experiment-0a.md) remains distinct from this smoke test.
+
+## Typed method pilot
+
+The [typed control](typed-control.json) uses the same clean Java-era checkout. It compares nine public methods, including formatter overloads and the compiler-provided enum lookup operations. The older automatic reports above describe the previous numeric-only release.
+
+The [typed local edit](typed-local-edit.json) uses a separate copy of the same checkout. To reproduce it, insert the following line at the beginning of BinaryByteUnit's two-argument format method in a disposable copy, then run `mnm check` there.
+
+```java
+if (bytes == 1024 && "#,##0.#".equals(pattern)) return "synthetic regression";
+```
+
+Only the two-argument BinaryByteUnit formatter differed. The witness contains both 1024 and the pattern. String results are redacted. This synthetic change is a demonstration of mixed inputs. It cannot be counted as a real missed defect. The typed control and edited runs are partial because some signatures are unsupported and larger products are sampled.

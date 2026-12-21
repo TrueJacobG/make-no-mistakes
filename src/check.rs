@@ -56,56 +56,148 @@ fn revisions(repo: &str, base: Option<&str>) -> Result<(Option<Snapshot>, Snapsh
     ))
 }
 
+use crate::cases::Cases;
+
+struct Observed {
+    target: Target,
+    cases: Cases,
+    outcomes: Result<Vec<Value>>,
+}
 #[derive(Default)]
 struct Inventory {
-    methods: BTreeMap<String, (Target, Result<Vec<Value>>)>,
+    methods: BTreeMap<String, Observed>,
     skipped: Vec<String>,
 }
 
-fn inventory(s: &Snapshot, ints: &[i64], longs: &[i64], image: &str) -> Result<Inventory> {
+fn inventory(
+    s: &Snapshot,
+    ints: &[i64],
+    longs: &[i64],
+    literals: &[i64],
+    image: &str,
+) -> Result<Inventory> {
     let dir = tempfile::tempdir_in(std::env::current_dir()?)?;
     let path = dir.path().join("snapshot");
     s.stage(&path)?;
-    let data = sandbox::batch(&path, ints, longs, image)?;
-    decode(&data, ints, longs)
-}
-
-fn decode(data: &str, ints: &[i64], longs: &[i64]) -> Result<Inventory> {
+    let discovery = sandbox::batch(&path, "@inventory", image)?;
     let mut inventory = Inventory::default();
-    let mut lines = data.lines();
-    while let Some(line) = lines.next() {
-        if line == "end" && lines.next().is_none() {
-            return Ok(inventory);
-        }
+    let mut plan = String::new();
+    let mut remaining = 8_000_000usize;
+    let mut execution_order = Vec::new();
+    if discovery.lines().last() != Some("end") {
+        return Err("incomplete method inventory".into());
+    }
+    for line in discovery.lines().take_while(|line| *line != "end") {
         if let Some(method) = line.strip_prefix("skip ") {
-            inventory.skipped.push(method.trim().to_owned());
+            inventory.skipped.push(method.to_owned());
             continue;
         }
         let fields: Vec<_> = line.split_whitespace().collect();
-        let ["run", class, method, kind @ ("int" | "long")] = fields.as_slice() else {
-            return Err("invalid method inventory".into());
+        let ["run", class, method, spec] = fields.as_slice() else {
+            return Err("invalid inventory".into());
         };
-        let key = format!("{class}.{method}({kind})");
+        let cases = Cases::plan(spec, ints, longs, literals)?;
+        let key = format!("{class}.{method}({})", cases.signature);
         let target = Target {
             class: class.to_string(),
             method: method.to_string(),
-            kind: kind.to_string(),
+            kind: cases.signature.clone(),
         };
-        let mut raw = String::new();
-        loop {
-            let item = lines.next().ok_or("truncated method results")?;
-            if item == "done" {
-                break;
-            }
-            raw.push_str(item);
-            raw.push('\n');
+        let id = inventory.methods.len();
+        if id >= 128 {
+            return Err("too many public methods for the pilot".into());
         }
-        let result = sandbox::parse(&raw, if *kind == "int" { ints } else { longs });
-        if inventory.methods.insert(key, (target, result)).is_some() {
+        let wire = cases.wire();
+        remaining = remaining
+            .checked_sub(wire.len())
+            .ok_or("typed plan exceeds 8 MB")?;
+        std::fs::write(path.join(format!("cases-{id}")), wire)?;
+        execution_order.push(key.clone());
+        plan.push_str(&format!("{id} {class} {method} {}\n", cases.signature));
+        if inventory
+            .methods
+            .insert(
+                key,
+                Observed {
+                    target,
+                    cases,
+                    outcomes: Err("no execution".into()),
+                },
+            )
+            .is_some()
+        {
             return Err("duplicate method".into());
         }
     }
-    Err("incomplete method inventory".into())
+    if !plan.is_empty() {
+        std::fs::write(path.join("plan"), &plan)?;
+        let data = sandbox::batch(&path, "@cases", image)?;
+        let mut lines = data.lines();
+        for (id, key) in execution_order.into_iter().enumerate() {
+            let entry = inventory
+                .methods
+                .get_mut(&key)
+                .ok_or("missing execution target")?;
+            entry.outcomes = decode(&mut lines, &id.to_string(), entry.cases.rows.len())?;
+        }
+        if lines.next() != Some("end") || lines.next().is_some() {
+            return Err("invalid execution trailer".into());
+        }
+    }
+    Ok(inventory)
+}
+
+fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Result<Vec<Value>>> {
+    if lines.next() != Some(&format!("run {id}")) {
+        return Err("mismatched method id".into());
+    }
+    let mut raw = String::new();
+    loop {
+        let item = lines.next().ok_or("truncated method results")?;
+        if item == "done" {
+            break;
+        }
+        raw.push_str(item);
+        raw.push('\n');
+    }
+    Ok(sandbox::parse(&raw, &(0..count as i64).collect::<Vec<_>>()))
+}
+
+fn compare_rows(old: &Cases, x: &[Value], new: &Cases, y: &[Value]) -> (usize, usize, Value) {
+    let mut prior = old
+        .rows
+        .iter()
+        .zip(x)
+        .map(|(r, v)| (json!(r).to_string(), v))
+        .collect::<BTreeMap<_, _>>();
+    let mut changes = 0;
+    let mut missing = 0;
+    let mut best = None;
+    let mut witness = Value::Null;
+    for (i, (row, result)) in new.rows.iter().zip(y).enumerate() {
+        let Some(reference) = prior.remove(&json!(row).to_string()) else {
+            missing += 1;
+            continue;
+        };
+        if reference == result {
+            continue;
+        }
+        changes += 1;
+        let rank: Vec<u64> = row
+            .iter()
+            .map(|v| match v {
+                Value::String(s) => s.chars().count() as u64,
+                Value::Bool(b) => u64::from(*b),
+                Value::Number(n) => n.as_i64().unwrap_or_default().unsigned_abs(),
+                _ => u64::MAX,
+            })
+            .collect();
+        if best.as_ref().is_none_or(|b| &rank < b) {
+            best = Some(rank);
+            witness = json!({"input":new.input(i),"before":crate::safe(reference,false),"after":crate::safe(result,false)});
+        }
+    }
+    (changes, missing + prior.len(), witness)
 }
 
 pub fn check(args: &[String]) -> Result<Value> {
@@ -125,15 +217,17 @@ pub fn check(args: &[String]) -> Result<Value> {
             .flat_map(|src| inputs::numbers(src))
             .collect(),
     };
+    let mut literals: Vec<i64> = literals;
+    literals.sort_unstable_by_key(|v| v.unsigned_abs());
+    literals.dedup();
+    let hints_limited = literals.len() > 400;
+    literals.truncate(400);
     let ints = inputs::generate("combined", &literals, true);
     let longs = inputs::generate("combined", &literals, false);
-    if ints.len() > 400 || longs.len() > 400 {
-        return Err("over 400 generated probes; automatic pilot supports small libraries".into());
-    }
     let image = sandbox::image()?;
-    let after = inventory(&b, &ints, &longs, &image)?;
+    let after = inventory(&b, &ints, &longs, &literals, &image)?;
     let before = if let Some(old) = &a {
-        inventory(old, &ints, &longs, &image)?
+        inventory(old, &ints, &longs, &literals, &image)?
     } else {
         Inventory::default()
     };
@@ -151,40 +245,52 @@ pub fn check(args: &[String]) -> Result<Value> {
     for key in keys {
         let left = before.methods.get(key);
         let right = after.methods.get(key);
-        let (target, _) = right.or(left).ok_or("missing method")?;
-        let probes = if target.kind == "int" { &ints } else { &longs };
-        let mut record = json!({"method":key,"tests_before":a.as_ref().map(|s|s.test_links(target)),
+        let operation = right.or(left).ok_or("missing method")?;
+        let target = &operation.target;
+        let cases = &operation.cases;
+        let mut record = json!({"case_count":cases.rows.len(),"truncated":cases.truncated,"method":key,"tests_before":a.as_ref().map(|s|s.test_links(target)),
             "tests_after":b.test_links(target)});
-        let status = match (left.map(|p| &p.1), right.map(|p| &p.1)) {
+        let status = match (left.map(|p| &p.outcomes), right.map(|p| &p.outcomes)) {
             (Some(Err(_)), _) | (_, Some(Err(_))) => {
                 failed += 1;
                 for (side, entry) in [("reference_error", left), ("candidate_error", right)] {
-                    if let Some((_, Err(err))) = entry {
+                    if let Some(Err(err)) = entry.map(|p| &p.outcomes) {
                         record[side] = json!(err.to_string());
                     }
                 }
                 "inconclusive"
             }
             (Some(Ok(x)), Some(Ok(y))) => {
+                let old = &left.expect("matched reference").cases;
+                let (count, unmatched, witness) = compare_rows(old, x, cases, y);
+                record["unmatched_cases"] = json!(unmatched);
+                record["difference_count"] = json!(count);
+                record["smallest_observed"] = witness;
+                if unmatched > 0 {
+                    record["reason"] = json!("sampled input sets differ");
+                }
+                if old.truncated {
+                    record["truncated"] = json!(true);
+                }
                 compared += 1;
-                let diff = crate::differences(probes, x, y, false);
-                record["difference_count"] = json!(diff.len());
-                record["smallest_observed"] = json!(diff.first());
-                if diff.is_empty() {
-                    "no_difference_observed"
-                } else {
+                if count > 0 {
                     changes += 1;
                     "difference_observed"
+                } else if unmatched > 0 {
+                    failed += 1;
+                    "inconclusive"
+                } else {
+                    "no_difference_observed"
                 }
             }
             (None, Some(Ok(y))) => {
                 added += 1;
                 let mut samples = Vec::new();
                 let mut seen = BTreeSet::new();
-                for (n, result) in probes.iter().zip(y) {
+                for (i, result) in y.iter().enumerate() {
                     let value = crate::safe(result, false);
                     if seen.insert(value.to_string()) && samples.len() < 12 {
-                        samples.push(json!({"input":n,"result":value}));
+                        samples.push(json!({"input":cases.input(i),"result":value}));
                     }
                 }
                 record["samples"] = json!(samples);
@@ -220,7 +326,8 @@ pub fn check(args: &[String]) -> Result<Value> {
         "scope":"all eligible static methods in the root Java source set",
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,
-        "partial":added+removed+failed>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
+        "numeric_hints_limited":hints_limited,
+        "partial":hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0)||added+removed+failed>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
         "compared":compared,"changed":changes,"failed":failed,"methods":results,
         "unsupported_before":before.skipped,"unsupported_after":after.skipped,
         "changed_tests":test_changes,"test_review":"heuristic links only; project tests not executed",
@@ -233,12 +340,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compare_common_enum_cases_and_shortest_string() {
+        let old = Cases::plan("Tier=BASIC,java.lang.String", &[], &[], &[]).unwrap();
+        let new = Cases::plan("Tier=BASIC|VIP,java.lang.String", &[], &[], &[]).unwrap();
+        let x = vec![json!(0); old.rows.len()];
+        let y = vec![json!(1); new.rows.len()];
+        let (diff, missing, first) = compare_rows(&old, &x, &new, &y);
+        assert_eq!(diff, old.rows.len());
+        assert_eq!(missing, new.rows.len() - old.rows.len());
+        assert_eq!(first["input"], json!(["BASIC", ""]));
+        assert!(Cases::plan(&format!("Tier={}", "A".repeat(257)), &[], &[], &[]).is_err());
+    }
+    #[test]
     fn overloads_and_partial_output() {
-        let raw = "run P f int\n1:int:0031\n1:int:0031\ndone\nrun P f long\nfailed\ndone\nskip void P.g()\nend\n";
-        let results = decode(raw, &[1], &[1]).unwrap();
-        assert!(results.methods["P.f(int)"].1.is_ok());
-        assert!(results.methods["P.f(long)"].1.is_err());
-        assert_eq!(results.skipped, ["void P.g()"]);
-        assert!(decode("run P f long\n", &[], &[]).is_err());
+        let mut lines = "run 0\n0:int:0031\n0:int:0031\ndone\nrun 1\nfailed\ndone\n".lines();
+        assert!(decode(&mut lines, "0", 1).unwrap().is_ok());
+        assert!(decode(&mut lines, "1", 1).unwrap().is_err());
+        assert!(decode(&mut "run 0\n".lines(), "0", 1).is_err());
     }
 }

@@ -15,31 +15,19 @@ cd buildrun
 printf "plugins { id 'java' }\nsourceSets.main.java.srcDirs = ['/snapshot/main']\n" > build.gradle
 gradle --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx256m compileJava >/dev/null || exit 31
 javac -proc:none /snapshot/Probe.java -d . || exit 32
-if [[ "$1" == "@check" ]]; then
-  n=$2
-  shift 2
-  ints=("${@:1:n}")
-  shift "$n"
-  cp=.:build/classes/java/main
-  java -Xmx96m -cp "$cp" Probe >inventory || exit 33
-  while read -r action owner method kind; do
-    case "$action" in
-      skip) echo "skip $owner $method $kind" ;;
-      end) echo end ;;
-      run)
-        echo "run $owner $method $kind"
-        if [[ "$kind" == int ]]; then
-          values=("${ints[@]}")
-        else
-          values=("$@")
-        fi
-        for run in 1 2; do
-          timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "$cp" Probe "$owner" "$method" "$kind" "$run" "${values[@]}" </dev/null || { echo failed; break; }
-        done
-        echo done ;;
-      *) exit 33 ;;
-    esac
-  done <inventory
+if [[ "$1" == "@inventory" ]]; then
+  java -Xmx96m -cp .:build/classes/java/main Probe || exit 33
+  exit 0
+fi
+if [[ "$1" == "@cases" ]]; then
+  while read -r id owner method kind; do
+    echo "run $id"
+    for run in 1 2; do
+      timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp .:build/classes/java/main Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null || { echo failed; break; }
+    done
+    echo done
+  done </snapshot/plan
+  echo end
   exit 0
 fi
 for run in 1 2; do
@@ -67,13 +55,8 @@ pub fn execute(dir: &Path, target: &Target, inputs: &[i64], image: &str) -> Resu
     parse(&data, inputs)
 }
 
-pub fn batch(dir: &Path, ints: &[i64], longs: &[i64], image: &str) -> Result<String> {
-    run(
-        dir,
-        &["@check".to_owned(), ints.len().to_string()],
-        &[ints, longs].concat(),
-        image,
-    )
+pub fn batch(dir: &Path, mode: &str, image: &str) -> Result<String> {
+    run(dir, &[mode.into()], &[], image)
 }
 
 fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<String> {
@@ -188,6 +171,7 @@ pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
                 kind,
                 "null"
                     | "throw"
+                    | "enum"
                     | "java.lang.String"
                     | "boolean"
                     | "char"
