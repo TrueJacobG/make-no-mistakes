@@ -2,6 +2,27 @@
 
 Every check audits tests. Initial adoption treats each existing expectation as an unverified claim. Reassessment applies equally to tests written by humans and agents. Preserve an independent account of why an outcome is expected.
 
+## Current pilot
+
+Only the source check described here ships in `mnm check`. The remaining sections describe the intended audit. After Git snapshots load, `test_signals.files` lists the union of Java files under `src/test/java` in path order, including unchanged helpers. A missing side has null counts. `has_reference` distinguishes a missing baseline from a file addition. `flagged_files` counts paths with one or more signals. The report remains available if Docker or production compilation fails. `executed` is always false for project tests.
+
+| Signal | Reason to investigate |
+|---|---|
+| `test_source_removed` | A path disappeared. Check for a move first. |
+| `test_marker_count_dropped` | Fewer common JUnit test annotations appear in the file. |
+| `assertion_count_dropped` | At least one recognized call name occurs less often. Replacing assertEquals with assertNotNull triggers this even if total calls stay constant. |
+| `disable_marker_added` | The number of Disabled and Ignore annotations increased against a known baseline. |
+| `disable_marker_present` | At least one such marker remains without a measured increase. |
+| `no_recognized_assertion` | Test annotations appear but the file contains no recognized assertion call. |
+
+The scanner strips ordinary comments and quoted literals and counts a [fixed set of names](../src/test_signals.rs), plus JUnit 4 `@Test(expected = ...)`. It does not resolve Java symbols or parse assertion arguments. Helper assertions, Mockito `verify` and custom annotations may be missed. Unrelated methods with the same names may be counted.
+
+Only `@Disabled` and `@Ignore` count as disabling a test. Conditional annotations such as `@DisabledIfSystemProperty`, assumptions such as `assumeTrue(false)` and TestNG `enabled = false` raise no signal.
+
+Within-file moves and offsetting edits can hide losses. So can removing a parameterized data row or the final matcher of a fluent assertion chain. Broadening assertThrows or `expected` from IllegalArgumentException to Exception preserves the count.
+
+`changed_tests` and `test_signals` cover Java files under `src/test/java` only. Review changes to test resources and other source sets in the Git diff. Review every `changed_tests` entry even if there are no signals. Neither a flag nor its absence settles whether an expectation is correct. Never change an existing expectation without confirmation.
+
 ## Find the tests
 
 Index production and test source sets, integration suites, generated tests and shared fixtures separately. Use naming and package conventions to discover candidates, then combine references, constructors, injection, mocks, calls, assertion data flow, entry points, previous records and observed execution. Record why a link exists.

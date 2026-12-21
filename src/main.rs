@@ -3,6 +3,7 @@ mod check;
 mod inputs;
 mod sandbox;
 mod snapshot;
+mod test_signals;
 use serde_json::{Value, json};
 use snapshot::Snapshot;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

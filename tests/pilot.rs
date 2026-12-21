@@ -1,4 +1,26 @@
 use std::process::Command;
+
+/// Disposable copy of the pinned checkout, inside the project so Docker can mount it.
+fn clone_byteunits() -> tempfile::TempDir {
+    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    assert!(
+        Command::new("git")
+            .args([
+                "-c",
+                "advice.detachedHead=false",
+                "clone",
+                "--quiet",
+                "--no-hardlinks",
+                "benchmarks/0a/check-byteunits"
+            ])
+            .arg(dir.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+    dir
+}
+
 #[test]
 fn plans_threshold_without_execution() {
     let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
@@ -81,21 +103,8 @@ fn automatic_check_from_repo() {
 #[test]
 #[ignore = "uses the pinned ByteUnits checkout and Docker"]
 fn local_edit_and_untracked_overloads() {
-    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let dir = clone_byteunits();
     let repo = dir.path();
-    assert!(
-        Command::new("git")
-            .args([
-                "clone",
-                "--quiet",
-                "--no-hardlinks",
-                "benchmarks/0a/check-byteunits"
-            ])
-            .arg(repo)
-            .status()
-            .unwrap()
-            .success()
-    );
     let root = repo.join("src/main/java");
     let file = root.join("com/jakewharton/byteunits/BinaryByteUnit.java");
     let src = std::fs::read_to_string(&file).unwrap();
@@ -121,23 +130,8 @@ fn local_edit_and_untracked_overloads() {
 #[test]
 #[ignore = "uses the pinned ByteUnits checkout and Docker"]
 fn typed_methods_are_discovered_and_explored() {
-    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let dir = clone_byteunits();
     let repo = dir.path();
-    assert!(
-        Command::new("git")
-            .args([
-                "-c",
-                "advice.detachedHead=false",
-                "clone",
-                "--quiet",
-                "--no-hardlinks",
-                "benchmarks/0a/check-byteunits"
-            ])
-            .arg(repo)
-            .status()
-            .unwrap()
-            .success()
-    );
     std::fs::write(
         repo.join("src/main/java/Typed.java"),
         r#"
@@ -195,4 +189,55 @@ public class Typed {
         find("com.jakewharton.byteunits.BinaryByteUnit.format(long,java.lang.String)")["status"],
         "no_difference_observed"
     );
+}
+
+#[test]
+#[ignore = "uses the pinned ByteUnits checkout and Docker"]
+fn test_only_edit_is_reviewed_independently() {
+    let dir = clone_byteunits();
+    let repo = dir.path();
+    let file = repo.join("src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java");
+    let source = std::fs::read_to_string(&file).unwrap();
+    let edited = source
+        .replacen("@Test ", "@org.junit.Ignore @Test ", 1)
+        .replacen("assertEquals(", "// assertEquals(", 1);
+    std::fs::write(&file, &edited).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo)
+        .arg("check")
+        .output()
+        .unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["status"], "no_difference_observed");
+    assert_eq!(result["changed_tests"].as_array().unwrap().len(), 1);
+    let review = &result["test_signals"];
+    assert_eq!(review["flagged_files"], 1);
+    let flagged = review["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == result["changed_tests"][0])
+        .unwrap();
+    assert_eq!(
+        flagged["signals"],
+        serde_json::json!(["assertion_count_dropped", "disable_marker_added"])
+    );
+    assert_eq!(std::fs::read_to_string(file).unwrap(), edited);
+}
+
+#[test]
+#[ignore = "uses the pinned ByteUnits checkout"]
+fn unavailable_docker_preserves_test_signals() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir("benchmarks/0a/check-byteunits")
+        .env("DOCKER_HOST", "unix:///nonexistent/mnm-test.sock")
+        .env_remove("DOCKER_CONTEXT")
+        .arg("check")
+        .output()
+        .unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(result["status"], "inconclusive");
+    assert_eq!(result["test_signals"]["files"].as_array().unwrap().len(), 3);
+    assert_eq!(result["test_signals"]["executed"], false);
 }
