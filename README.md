@@ -10,10 +10,10 @@ it's an early pilot written in rust. it works, but on small stuff.
 
 ### what works (and what doesn't)
 
-- works: small gradle java libraries with no external dependencies, single or multi-module
+- works: small gradle java libraries, single or multi-module. outside libraries need `--fetch`
 - it checks public static methods of public classes, with 1 to 4 params: `int`, `long`, `boolean`, `String` or enums
 - doesn't (yet): spring, databases, objects, all of that
-- a module that needs an outside library is skipped and listed
+- without `--fetch`, a module that needs an outside library is skipped and listed
 - if you changed a module and none of its methods got compared, the result is `inconclusive`
 - your project's tests are never run. the test warnings come from reading the source
 - "no difference found" doesn't mean it's safe. it means these inputs didn't find one
@@ -43,9 +43,12 @@ then point it at your own repo. run it from a folder docker can mount, it writes
 ```sh
 mnm check path/to/repo
 mnm check path/to/repo --base release   # compare against a specific branch
+mnm check path/to/repo --fetch          # download the libraries your build asks for
 ```
 
 it does run your code. inside docker with no network, but still: only point it at code you've read and trust.
+
+`--fetch` is the exception. it runs your gradle build scripts in a container **with** network. they could send the source somewhere, or reach your local network and services running on your own machine. your home folder and git-ignored files stay out of it.
 
 ### reading the result
 
@@ -72,8 +75,11 @@ MNM is a proposed open-source CLI for finding gaps between what an application c
 
 ### How `mnm check` works
 
-- Reference selection uses the merge base with an explicit target, otherwise the local origin/HEAD when it has a distinct merge base. With no distinct branch base, local Java changes compare against HEAD. A clean checkout compares the last commit with its first parent. Without a parent, only the candidate is explored. Inspect `selection` and `reference` and override guesses for release branches. No fetch is performed.
-- The candidate includes current tracked and non-ignored untracked Java files, including edits and deletions. The final working copy wins over staged content. Symlinked Java sources are refused. Build script changes are outside the comparison. A committed HEAD is required, plus a Gradle build or settings file at the root.
+- Reference selection uses the merge base with an explicit target, otherwise the local origin/HEAD when it has a distinct merge base. With no distinct branch base, local Java changes compare against HEAD. A clean checkout compares the last commit with its first parent. Without a parent, only the candidate is explored. Inspect `selection` and `reference` and override guesses for release branches. No Git fetch is performed.
+- The candidate includes current tracked and non-ignored untracked Java files, including edits and deletions. The final working copy wins over staged content. Symlinked Java sources are refused. Build script changes are outside the comparison unless `--fetch` is given. A committed HEAD is required, plus a Gradle build or settings file at the root.
+- `--fetch` gets external libraries. For each side it copies the commit or working tree into a disposable container, without ignored files, symlinks, submodules, `.git` and files named like credentials (`.env*`, `*.pem`, `*.key`, `*.jks`, `local.properties` and similar). A `gradle.properties` is copied, including any repository password in it. There the image's Gradle 8.14.3 (never the project's wrapper) configures the build and resolves the `compileClasspath` and `runtimeClasspath` of every project of the root build. Build scripts and plugins run with network access, including to services on your machine, so use it only on a build you would run anyway. The container gets no home folder, proxy settings or writable host folder. It has 2 GB of memory and 10 minutes, but no disk limit. Jars are downloaded again on every run.
+- Each module then compiles and runs against its own jars, offline. `dependencies` reports how many jars each side got. A library that does not resolve fails the whole fetch. Included builds get no libraries, and a build that needs `.git` or a JDK other than 21 will fail. Any uncommitted edit counts as a local change. A module whose jars changed counts as edited, and when anything but Java sources changed, modules that do not compile are listed in `unverified_modules`.
+- A method that hits a missing class (`NoClassDefFoundError` and other linkage errors) is reported as failed, not compared.
 - Modules are found by layout: every path whose first `src` directory is followed by `main/java` or `test/java`, outside `buildSrc`. Modules nested under a top-level `src/` and custom source directories are missed without notice. Settings files are not read, so sample projects in the tree are picked up too. Each module compiles with `javac` against the modules that already compiled, until no more compile. Modules that need something else, and modules defining the same class as another one, are listed in `uncompiled_before` and `uncompiled_after`, which makes the result partial. `unverified_modules` lists those that compile on one side only, and edited ones with no method compared. They rule out `no_difference_observed`, even when the edit is covered through callers elsewhere. `module-info.java` is ignored.
 - To catch effects through unchanged callers in small projects, the pilot checks **all eligible methods**. Each side compiles in Docker for discovery and again for execution. Reflection inventories declared methods, including overloads. Public static methods of public classes can take one to four parameters mixing `int`, `long`, `boolean`, `String` and enums. Supported results include non-void primitives, strings and enums. Unsupported signatures, unmatched methods and failing sides are reported separately. Only run this on reviewed, pure public examples. Qualifying signatures cannot establish purity. JVMs share writable scratch within one side. Reports may contain numeric examples and source names.
 - Look at `methods`, `changed`, `partial`, `failed`, `candidate_only`, `reference_only` and both unsupported lists. Each matched method reports the number of differing inputs and smallest observed witness. General string outputs are redacted. Test links are source hints. No project tests run. A partial result can exit 0. No sampled difference does not prove equivalence. Inconclusive or failed checks exit 2.
@@ -82,7 +88,7 @@ MNM is a proposed open-source CLI for finding gaps between what an application c
 
 ### Pilot setup and demo
 
-Run from the MNM root with modern stable Rust (edition 2024), Git and a local Linux Docker engine with access to this directory. The container supplies Java 21. It is a Gradle image, though the pilot only uses its JDK. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
+Run from the MNM root with modern stable Rust (edition 2024), Git and a local Linux Docker engine with access to this directory. The container supplies Java 21, and Gradle for `--fetch`. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
 
 ```sh
 docker pull mirror.gcr.io/library/gradle:8.14.3-jdk21
@@ -110,7 +116,7 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.
 - `mnm plan 47329` previews combined probes around numeric constants without Docker. `mnm doctor` checks local image availability only.
 - Strategies are `random`, `boundary`, `changed` and default `combined`. JSON goes to stdout. Exit 0 means the comparison ran, including when a difference was found. Exit 2 means inconclusive or invalid invocation.
-- Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small Gradle source trees with standard Java layout and no external dependencies, and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface. It compiles with `javac` inside the container. It does not execute the project's own Gradle logic, resolve dependencies, run project tests or prove correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
+- Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small Gradle source trees with standard Java layout and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface and take no external libraries. It compiles with `javac` inside the container. Without `--fetch` it does not execute the project's own Gradle logic or resolve dependencies. It never runs project tests or proves correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
 
 ### A change that passes every test
 

@@ -1,0 +1,33 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
+// Copies the jars each project runs and compiles against, and records which are whose.
+// Nothing is compiled: project dependencies are left out. A library that does not resolve fails
+// the task, because a method that cannot load it would behave the same on both sides.
+allprojects {
+    tasks.register('mnmFetch') {
+        doLast {
+            def out = new File(System.getenv('MNM_OUT'))
+            def listed = new LinkedHashSet<String>()
+            // Run-time versions come first, so they win over compile-only duplicates.
+            ['runtimeClasspath', 'compileClasspath'].each { name ->
+                project.configurations.findByName(name)?.incoming?.artifactView {
+                    componentFilter { !(it instanceof ProjectComponentIdentifier) }
+                }?.artifacts?.each { artifact ->
+                    def file = artifact.file
+                    if (file.isFile() && file.name.endsWith('.jar')) {
+                        // Named by content, so a replaced jar counts as a change.
+                        def hash = MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+                        def jar = "${hash.take(32)}_${file.name.replaceAll(/[^A-Za-z0-9._+-]/, '_')}"
+                        Files.copy(file.toPath(), new File(out, jar).toPath(), StandardCopyOption.REPLACE_EXISTING)
+                        listed.add(jar)
+                    }
+                }
+            }
+            def module = project.rootDir.toPath().relativize(project.projectDir.toPath())
+            new File(out, 'modules') << listed.collect { "$module\t$it\n" }.join('')
+        }
+    }
+}

@@ -39,7 +39,7 @@ pub fn git(repo: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(git_bytes(repo, args, 8_000_000)?)?)
 }
 /// A whole-tree listing is far larger than the Java in it.
-const LISTING_LIMIT: u64 = 64_000_000;
+pub const LISTING_LIMIT: u64 = 64_000_000;
 /// The Java and Gradle entries of a NUL-separated listing. Other file names may use any bytes.
 fn relevant(listing: &[u8]) -> Result<Vec<&str>> {
     listing
@@ -52,8 +52,10 @@ fn relevant(listing: &[u8]) -> Result<Vec<&str>> {
         .map(|entry| Ok(std::str::from_utf8(entry)?))
         .collect()
 }
-fn git_bytes(repo: &str, args: &[&str], limit: u64) -> Result<Vec<u8>> {
-    let mut child = Command::new("git")
+/// Git that neither fetches nor runs anything configured in the repository.
+pub fn git_command(repo: &str) -> Command {
+    let mut command = Command::new("git");
+    command
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
         .args([
@@ -64,11 +66,13 @@ fn git_bytes(repo: &str, args: &[&str], limit: u64) -> Result<Vec<u8>> {
         ])
         .arg("-C")
         .arg(repo)
-        .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()?;
+        .stdout(Stdio::piped());
+    command
+}
+pub fn git_bytes(repo: &str, args: &[&str], limit: u64) -> Result<Vec<u8>> {
+    let mut child = git_command(repo).args(args).spawn()?;
     let mut data = Vec::new();
     child
         .stdout

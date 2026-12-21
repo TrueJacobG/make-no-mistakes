@@ -1,5 +1,6 @@
 mod cases;
 mod check;
+mod fetch;
 mod inputs;
 mod sandbox;
 mod snapshot;
@@ -15,7 +16,7 @@ struct Target {
 
 fn run() -> Result<Value> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let usage = "mnm check [repo] [--base REF] | mnm compare REPO BEFORE AFTER CLASS METHOD int|long [combined|boundary|changed|random] | demo REPO [strategy] | plan [INTEGER ...] | doctor";
+    let usage = "mnm check [repo] [--base REF] [--fetch] | mnm compare REPO BEFORE AFTER CLASS METHOD int|long [combined|boundary|changed|random] | demo REPO [strategy] | plan [INTEGER ...] | doctor";
     let mut demo = false;
     let (repo, base, head, class, method, kind, optional) = match args.as_slice() {
         [cmd, rest @ ..] if cmd == "check" => return check::check(rest),
