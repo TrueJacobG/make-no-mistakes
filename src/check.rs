@@ -641,7 +641,7 @@ pub fn check(args: &[String]) -> Result<Value> {
         [repo] if !repo.starts_with('-') => (repo.as_str(), None),
         [flag, name] if flag == "--base" => (".", Some(name.as_str())),
         [repo, flag, name] if flag == "--base" => (repo.as_str(), Some(name.as_str())),
-        _ => return Err("usage: mnm check [repo] [--base REF] [--fetch]".into()),
+        _ => return Err(format!("usage: {}", crate::CHECK_USAGE).into()),
     };
     let (a, b, selection) = revisions(repo, base, fetching)?;
     let test_changes = if let Some(old) = &a {

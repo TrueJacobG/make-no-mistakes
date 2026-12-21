@@ -37,6 +37,7 @@ git clone https://github.com/TrueJacobG/make-no-mistakes.git
 cd make-no-mistakes
 docker pull mirror.gcr.io/library/gradle:8.14.3-jdk21
 cargo install --locked --path .
+mnm --help
 ```
 
 want to see it catch something first? this changes one `>=` to `>` in a copy of a real library:
@@ -122,6 +123,8 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 ```
 
 ### Pilot CLI
+
+Use `mnm --help` for JSON command discovery or `mnm check --help` for comparison options and exit codes. Both accept `-h` and work without Git, Docker or a checkout.
 
 - `mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]` reads local committed revisions. Supply the actual target pair and fully qualified class. No checkout or branch mutation.
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.

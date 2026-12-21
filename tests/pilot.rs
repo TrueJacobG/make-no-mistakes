@@ -1538,3 +1538,35 @@ fn unavailable_docker_preserves_test_signals() {
     assert_eq!(result["test_signals"]["files"].as_array().unwrap().len(), 3);
     assert_eq!(result["test_signals"]["executed"], false);
 }
+
+#[test]
+fn help_is_available_without_git_or_docker() {
+    for args in [
+        vec!["--help"],
+        vec!["-h"],
+        vec!["check", "--help"],
+        vec!["check", "-h"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+            .env("PATH", "")
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["status"], "help");
+        assert!(report["usage"].as_str().unwrap().contains("mnm check"));
+        assert!(
+            report["options"]["--fetch"]
+                .as_str()
+                .unwrap()
+                .contains("network")
+        );
+        assert_eq!(report["commands"].is_array(), args.len() == 1);
+    }
+    let invalid = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .args(["check", "--invalid"])
+        .output()
+        .unwrap();
+    assert_eq!(invalid.status.code(), Some(2));
+}

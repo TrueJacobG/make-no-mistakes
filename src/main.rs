@@ -15,11 +15,42 @@ struct Target {
     kind: String,
 }
 
+const CHECK_USAGE: &str = "mnm check [repo] [--base REF] [--fetch]";
+const COMMANDS: &[&str] = &[
+    CHECK_USAGE,
+    "mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]",
+    "mnm demo REPO [STRATEGY]",
+    "mnm plan [INTEGER ...]",
+    "mnm doctor",
+];
+
+fn help(all_commands: bool) -> Value {
+    let mut report = json!({
+        "status": "help",
+        "usage": CHECK_USAGE,
+        "summary": "Compare sampled Java behavior and scan test sources in a trusted Gradle repository. Defaults to the current directory.",
+        "options": {
+            "--base REF": "Compare the working tree with the merge base of HEAD and a local Git reference.",
+            "--fetch": "Run Gradle build scripts with network access to resolve dependencies. Only use on trusted builds."
+        },
+        "results": "Inspect status, partial, unverified_changes and test_signals. Project tests are not executed.",
+        "exit_codes": {"0":"Completed, including observed differences.", "2":"Inconclusive, failed methods or invalid arguments."}
+    });
+    if all_commands {
+        report["commands"] = json!(COMMANDS);
+        report["strategies"] = json!(["combined", "boundary", "changed", "random"]);
+    }
+    report
+}
+
 fn run() -> Result<Value> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let usage = "mnm check [repo] [--base REF] [--fetch] | mnm compare REPO BEFORE AFTER CLASS METHOD int|long [combined|boundary|changed|random] | demo REPO [strategy] | plan [INTEGER ...] | doctor";
     let mut demo = false;
     let (repo, base, head, class, method, kind, optional) = match args.as_slice() {
+        [flag] if matches!(flag.as_str(), "-h" | "--help") => return Ok(help(true)),
+        [cmd, flag] if cmd == "check" && matches!(flag.as_str(), "-h" | "--help") => {
+            return Ok(help(false));
+        }
         [cmd, rest @ ..] if cmd == "check" => return check::check(rest),
         [cmd] if cmd == "doctor" => {
             return Ok(json!({"docker_image":sandbox::image()?,"isolation":"not exercised"}));
@@ -53,14 +84,14 @@ fn run() -> Result<Value> {
             k.as_str(),
             rest,
         ),
-        _ => return Err(usage.into()),
+        _ => return Err(COMMANDS.join(" | ").into()),
     };
     let strategy = optional.first().map(String::as_str).unwrap_or("combined");
     if optional.len() > 1
         || !matches!(strategy, "combined" | "boundary" | "random" | "changed")
         || !matches!(kind, "int" | "long")
     {
-        return Err(usage.into());
+        return Err(COMMANDS.join(" | ").into());
     }
     let target = Target {
         class: class.into(),
