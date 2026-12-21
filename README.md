@@ -10,15 +10,17 @@ it's an early pilot written in rust. it works, but on small stuff.
 
 ### what works (and what doesn't)
 
-- works: small single-module gradle java libraries with no dependencies
+- works: small gradle java libraries with no external dependencies, single or multi-module
 - it checks public static methods of public classes, with 1 to 4 params: `int`, `long`, `boolean`, `String` or enums
 - doesn't (yet): spring, databases, objects, all of that
+- a module that needs an outside library is skipped and listed
+- if you changed a module and none of its methods got compared, the result is `inconclusive`
 - your project's tests are never run. the test warnings come from reading the source
 - "no difference found" doesn't mean it's safe. it means these inputs didn't find one
 
 ### run it
 
-you need git, docker (running, on linux containers) and a recent stable rust (edition 2024). java and gradle come inside the container.
+you need git, docker (running, on linux containers) and a recent stable rust (edition 2024). java comes inside the container.
 
 ```sh
 git clone https://github.com/TrueJacobG/make-no-mistakes.git
@@ -71,15 +73,16 @@ MNM is a proposed open-source CLI for finding gaps between what an application c
 ### How `mnm check` works
 
 - Reference selection uses the merge base with an explicit target, otherwise the local origin/HEAD when it has a distinct merge base. With no distinct branch base, local Java changes compare against HEAD. A clean checkout compares the last commit with its first parent. Without a parent, only the candidate is explored. Inspect `selection` and `reference` and override guesses for release branches. No fetch is performed.
-- The candidate includes current tracked and non-ignored untracked Java files, including edits and deletions. The final working copy wins over staged content. Symlinked Java sources are refused. Build script changes are outside the comparison. A committed HEAD and a standard root Java layout are required.
+- The candidate includes current tracked and non-ignored untracked Java files, including edits and deletions. The final working copy wins over staged content. Symlinked Java sources are refused. Build script changes are outside the comparison. A committed HEAD is required, plus a Gradle build or settings file at the root.
+- Modules are found by layout: every path whose first `src` directory is followed by `main/java` or `test/java`, outside `buildSrc`. Modules nested under a top-level `src/` and custom source directories are missed without notice. Settings files are not read, so sample projects in the tree are picked up too. Each module compiles with `javac` against the modules that already compiled, until no more compile. Modules that need something else, and modules defining the same class as another one, are listed in `uncompiled_before` and `uncompiled_after`, which makes the result partial. `unverified_modules` lists those that compile on one side only, and edited ones with no method compared. They rule out `no_difference_observed`, even when the edit is covered through callers elsewhere. `module-info.java` is ignored.
 - To catch effects through unchanged callers in small projects, the pilot checks **all eligible methods**. Each side compiles in Docker for discovery and again for execution. Reflection inventories declared methods, including overloads. Public static methods of public classes can take one to four parameters mixing `int`, `long`, `boolean`, `String` and enums. Supported results include non-void primitives, strings and enums. Unsupported signatures, unmatched methods and failing sides are reported separately. Only run this on reviewed, pure public examples. Qualifying signatures cannot establish purity. JVMs share writable scratch within one side. Reports may contain numeric examples and source names.
 - Look at `methods`, `changed`, `partial`, `failed`, `candidate_only`, `reference_only` and both unsupported lists. Each matched method reports the number of differing inputs and smallest observed witness. General string outputs are redacted. Test links are source hints. No project tests run. A partial result can exit 0. No sampled difference does not prove equivalence. Inconclusive or failed checks exit 2.
-- Read `changed_tests` and [`test_signals`](docs/test-auditing.md#current-pilot) even when production behavior looks unchanged. The pilot scans every root Java test source, including untouched files. It flags lost assertion calls, fewer test markers, `@Disabled` and `@Ignore` markers, missing recognized assertions and deleted files. These hints do not change the behavior verdict or exit code. Review changed expectations manually, even when counts match.
+- Read `changed_tests` and [`test_signals`](docs/test-auditing.md#current-pilot) even when production behavior looks unchanged. The pilot scans every Java test source under each `src/test/java`, including untouched files. It flags lost assertion calls, fewer test markers, `@Disabled` and `@Ignore` markers, missing recognized assertions and deleted files. These hints do not change the behavior verdict or exit code. Review changed expectations manually, even when counts match.
 - Combined probes use numeric hints from changed production lines, signed edges, seeded numbers, both booleans, enum constants, null references and synthetic strings including empty, Unicode, whitespace and selected lengths. Small products run exhaustively. Larger products use up to 400 cases per method and set `truncated`. See [typed sampling](docs/input-generation.md). This is a conservative method sweep, not the planned precise impact graph or test audit.
 
 ### Pilot setup and demo
 
-Run from the MNM root with modern stable Rust (edition 2024), Git and a local Linux Docker engine with access to this directory. The container supplies Java 21 and Gradle. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
+Run from the MNM root with modern stable Rust (edition 2024), Git and a local Linux Docker engine with access to this directory. The container supplies Java 21. It is a Gradle image, though the pilot only uses its JDK. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
 
 ```sh
 docker pull mirror.gcr.io/library/gradle:8.14.3-jdk21
@@ -107,7 +110,7 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.
 - `mnm plan 47329` previews combined probes around numeric constants without Docker. `mnm doctor` checks local image availability only.
 - Strategies are `random`, `boundary`, `changed` and default `combined`. JSON goes to stdout. Exit 0 means the comparison ran, including when a difference was found. Exit 2 means inconclusive or invalid invocation.
-- Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small dependency-free single-module Gradle source trees with standard Java layout, and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface. It builds with a generated offline Java plugin configuration. It does not execute the project's own Gradle logic, resolve dependencies, run project tests or prove correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
+- Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small Gradle source trees with standard Java layout and no external dependencies, and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface. It compiles with `javac` inside the container. It does not execute the project's own Gradle logic, resolve dependencies, run project tests or prove correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
 
 ### A change that passes every test
 

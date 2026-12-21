@@ -10,20 +10,22 @@ pub const IMAGE: &str = "mirror.gcr.io/library/gradle:8.14.3-jdk21";
 const SCRIPT: &str = r#"
 set -eu
 cd /tmp
-mkdir buildrun
+mkdir buildrun tool
+javac -proc:none -d tool /snapshot/Build.java || exit 32
 cd buildrun
-printf "plugins { id 'java' }\nsourceSets.main.java.srcDirs = ['/snapshot/main']\n" > build.gradle
-gradle --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx256m compileJava >/dev/null || exit 31
+java -Xmx256m -cp /tmp/tool Build /snapshot/main classes || exit 31
 javac -proc:none /snapshot/Probe.java -d . || exit 32
+cp=".:$(cat classpath)"
 if [[ "$1" == "@inventory" ]]; then
-  java -Xmx96m -cp .:build/classes/java/main Probe || exit 33
+  cat uncompiled
+  java -Xmx96m -cp "$cp" Probe || exit 33
   exit 0
 fi
 if [[ "$1" == "@cases" ]]; then
   while read -r id owner method kind; do
     echo "run $id"
     for run in 1 2; do
-      timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp .:build/classes/java/main Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null || { echo failed; break; }
+      timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "$cp" Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null || { echo failed; break; }
     done
     echo done
   done </snapshot/plan
@@ -31,7 +33,7 @@ if [[ "$1" == "@cases" ]]; then
   exit 0
 fi
 for run in 1 2; do
-  java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp .:build/classes/java/main Probe "$1" "$2" "$3" "$run" "${@:4}" || exit 33
+  java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "$cp" Probe "$1" "$2" "$3" "$run" "${@:4}" || exit 33
 done
 "#;
 pub fn image() -> Result<String> {
@@ -104,10 +106,10 @@ fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<Strin
             "no_proxy=",
             "--tmpfs",
             "/tmp:rw,nosuid,nodev,size=384m,mode=1777",
+            // The image declares this path as a volume. Without a mount over it, Docker adds an
+            // unlimited writable disk volume.
             "--tmpfs",
             "/home/gradle/.gradle:rw,nosuid,nodev,size=16m,mode=1777",
-            "--env",
-            "GRADLE_USER_HOME=/tmp/gradle",
             "--env",
             "HOME=/tmp",
             "--env",
@@ -137,7 +139,7 @@ fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<Strin
     let status = child.wait()?;
     if !status.success() {
         return Err(match status.code() {
-            Some(31) => "Gradle compilation failed in isolated Java subset",
+            Some(31) => "Java compilation failed in isolated subset",
             Some(32) => "helper compilation failed",
             Some(33) => "unsupported method or invocation failed",
             Some(124 | 137) => "execution limit reached",
@@ -234,13 +236,18 @@ fn isolation_canary() -> Result<()> {
      for (var nic : java.net.NetworkInterface.networkInterfaces().toList()) {
         if (nic.isUp() && !nic.isLoopback()) return 4;
      }
+     var volume = java.nio.file.Path.of("/home/gradle/.gradle");
+     if (java.nio.file.Files.exists(volume) && !java.nio.file.Files.getFileStore(volume).type().equals("tmpfs")) return 5;
      return input;
    }
  }
  "#;
     let snapshot = crate::Snapshot {
         rev: "canary".into(),
-        main: std::collections::BTreeMap::from([("Canary.java".to_owned(), source.to_owned())]),
+        main: std::collections::BTreeMap::from([(
+            "src/main/java/Canary.java".to_owned(),
+            source.to_owned(),
+        )]),
         tests: Default::default(),
     };
     snapshot.stage(&dir)?;

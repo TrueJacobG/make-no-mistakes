@@ -67,6 +67,7 @@ struct Observed {
 struct Inventory {
     methods: BTreeMap<String, Observed>,
     skipped: Vec<String>,
+    uncompiled: BTreeSet<String>,
 }
 
 fn inventory(
@@ -87,7 +88,15 @@ fn inventory(
     if discovery.lines().last() != Some("end") {
         return Err("incomplete method inventory".into());
     }
+    let modules = s.modules().into_keys().collect::<Vec<_>>();
     for line in discovery.lines().take_while(|line| *line != "end") {
+        if let Some(index) = line.strip_prefix("uncompiled ") {
+            let module = modules.get(index.parse::<usize>()?);
+            inventory
+                .uncompiled
+                .insert(module.ok_or("unknown module")?.to_string());
+            continue;
+        }
         if let Some(method) = line.strip_prefix("skip ") {
             inventory.skipped.push(method.to_owned());
             continue;
@@ -163,6 +172,38 @@ fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Res
     Ok(sandbox::parse(&raw, &(0..count as i64).collect::<Vec<_>>()))
 }
 
+/// Modules whose behavior a clean result would not cover: ones that compile on only one side,
+/// and edited ones with no method compared, whether or not they compiled.
+fn unverified<'a>(
+    a: &'a Snapshot,
+    b: &'a Snapshot,
+    before: &BTreeSet<String>,
+    after: &BTreeSet<String>,
+    compared: &[&str],
+) -> Vec<&'a str> {
+    let (old, new) = (a.modules(), b.modules());
+    // A public class is declared in the file named after it.
+    let files = compared
+        .iter()
+        .map(|class| {
+            let outer = class.split('$').next().unwrap_or(class);
+            format!("{}.java", outer.replace('.', "/"))
+        })
+        .collect::<Vec<_>>();
+    old.keys()
+        .chain(new.keys())
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter(|m| {
+            let covered = new
+                .get(m)
+                .is_some_and(|module| files.iter().any(|f| module.contains_key(f.as_str())));
+            before.contains(*m) != after.contains(*m) || old.get(m) != new.get(m) && !covered
+        })
+        .collect()
+}
+
 fn compare_rows(old: &Cases, x: &[Value], new: &Cases, y: &[Value]) -> (usize, usize, Value) {
     let mut prior = old
         .rows
@@ -198,6 +239,10 @@ fn compare_rows(old: &Cases, x: &[Value], new: &Cases, y: &[Value]) -> (usize, u
         }
     }
     (changes, missing + prior.len(), witness)
+}
+
+fn names(modules: &BTreeSet<String>) -> Vec<&str> {
+    modules.iter().map(|m| snapshot::display(m)).collect()
 }
 
 pub fn check(args: &[String]) -> Result<Value> {
@@ -259,6 +304,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
         .chain(after.methods.keys())
         .collect::<BTreeSet<_>>();
     let mut results = Vec::new();
+    let mut compared_classes = Vec::new();
     let mut changes = 0;
     let mut compared = 0;
     let mut failed = 0;
@@ -295,6 +341,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
                     record["truncated"] = json!(true);
                 }
                 compared += 1;
+                compared_classes.push(target.class.as_str());
                 if count > 0 {
                     changes += 1;
                     "difference_observed"
@@ -327,20 +374,34 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot) -> Result<Value> {
         record["status"] = json!(status);
         results.push(record);
     }
+    // Without a reference nothing was edited, only new.
+    let unverified = match a {
+        Some(old) => unverified(
+            old,
+            b,
+            &before.uncompiled,
+            &after.uncompiled,
+            &compared_classes,
+        ),
+        None => after.uncompiled.iter().map(String::as_str).collect(),
+    };
+    let uncompiled = !before.uncompiled.is_empty() || !after.uncompiled.is_empty();
     let status = if changes > 0 {
         "difference_observed"
-    } else if compared == 0 || failed > 0 || added + removed > 0 {
+    } else if compared == 0 || failed > 0 || added + removed > 0 || !unverified.is_empty() {
         "inconclusive"
     } else {
         "no_difference_observed"
     };
     Ok(json!({
         "status":status,
-        "scope":"all eligible static methods in the root Java source set",
+        "scope":"all eligible static methods in compiled main Java source sets",
+        "uncompiled_before":names(&before.uncompiled),"uncompiled_after":names(&after.uncompiled),
+        "unverified_modules":unverified.iter().map(|m|snapshot::display(m)).collect::<Vec<_>>(),
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,
         "numeric_hints_limited":hints_limited,
-        "partial":hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0)||added+removed+failed>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
+        "partial":uncompiled||hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0)||added+removed+failed>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
         "compared":compared,"changed":changes,"failed":failed,"methods":results,
         "unsupported_before":before.skipped,"unsupported_after":after.skipped,
         "repeats_per_side":2

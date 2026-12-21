@@ -44,7 +44,13 @@ public final class Probe {
     }
 
     private static void inventory(PrintStream report) throws Exception {
-        Path root = Path.of("build/classes/java/main");
+        for (String module : Files.readString(Path.of("classpath")).split(":")) {
+            inventory(report, Path.of(module));
+        }
+        report.println("end");
+    }
+
+    private static void inventory(PrintStream report, Path root) throws Exception {
         try (var files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
                 String name = root.relativize(file).toString().replace('/', '.');
@@ -70,7 +76,6 @@ public final class Probe {
                 }
             }
         }
-        report.println("end");
     }
 
     public static void main(String[] args) throws Exception {
