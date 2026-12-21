@@ -1,18 +1,74 @@
 # Make No Mistakes (MNM)
 
-MNM is a proposed open-source CLI for finding gaps between what an application can do, what people expect it to do and what its tests actually verify. The first target is Java 21+ with Gradle, including methods in Spring projects. MNM's own implementation will be a Rust core with a thin Java helper that runs application methods.
+## for humans only
 
-**Runnable 0A pilot.** Run `mnm check` in a supported Java repository to discover methods, choose a reference and compare sampled behavior. The larger product remains a specification. See the [pilot results](benchmarks/0a/README.md) and [historical study protocol](benchmarks/0a/protocol.md).
+tests pass and something still broke? yeah.
 
-## Automatic check
+mnm runs your java code before and after a change, throws the same inputs at both and shows you where they disagree. it also tells you if the tests got weaker along the way.
 
-With the binary on PATH and Docker running, run `mnm check` inside a reviewed, dependency-free single-module Gradle Java library, or `mnm check path/to/repo` from elsewhere. Use `mnm check --base release` or `mnm check path/to/repo --base release` for a specific integration target. No Git checkout or repository build script is run by MNM.
+it's an early pilot written in rust. it works, but on small stuff.
 
-Try the prepared Java-era [ByteUnits](https://github.com/JakeWharton/byteunits) checkout from the MNM root.
+### what works (and what doesn't)
+
+- works: small single-module gradle java libraries with no dependencies
+- it checks public static methods of public classes, with 1 to 4 params: `int`, `long`, `boolean`, `String` or enums
+- doesn't (yet): spring, databases, objects, all of that
+- your project's tests are never run. the test warnings come from reading the source
+- "no difference found" doesn't mean it's safe. it means these inputs didn't find one
+
+### run it
+
+you need git, docker (running, on linux containers) and a recent stable rust (edition 2024). java and gradle come inside the container.
 
 ```sh
-mnm check benchmarks/0a/check-byteunits
+git clone https://github.com/TrueJacobG/make-no-mistakes.git
+cd make-no-mistakes
+docker pull mirror.gcr.io/library/gradle:8.14.3-jdk21
+cargo install --locked --path .
 ```
+
+want to see it catch something first? this changes one `>=` to `>` in a copy of a real library:
+
+```sh
+git clone https://github.com/JakeWharton/byteunits.git benchmarks/0a/byteunits
+mnm demo benchmarks/0a/byteunits changed
+```
+
+look for input `1024`: it goes from "1 KiB" to "1,024 B".
+
+then point it at your own repo. run it from a folder docker can mount, it writes temp files there:
+
+```sh
+mnm check path/to/repo
+mnm check path/to/repo --base release   # compare against a specific branch
+```
+
+it does run your code. inside docker with no network, but still: only point it at code you've read and trust.
+
+### reading the result
+
+you get json. look at:
+
+- `status`: `difference_observed`, `no_difference_observed` or `inconclusive`
+- `smallest_observed`: the smallest input where old and new disagree
+- `test_signals`: tests that look weaker (lost assertions, disabled, deleted)
+- `partial`: `true` means not everything got checked
+
+exit code `0` means it ran, **even if it found a difference**. `2` means it couldn't tell.
+
+### license
+
+[MIT](LICENSE). do what you want with it.
+
+---
+
+## the details
+
+the rest is the full reference and the spec for where this is going. humans welcome, agents start at [AGENTS.md](AGENTS.md).
+
+MNM is a proposed open-source CLI for finding gaps between what an application can do, what people expect it to do and what its tests actually verify. The first target is Java 21+ with Gradle, including methods in Spring projects. MNM's own implementation will be a Rust core with a thin Java helper that runs application methods. See the [pilot results](benchmarks/0a/README.md) and [historical study protocol](benchmarks/0a/protocol.md).
+
+### How `mnm check` works
 
 - Reference selection uses the merge base with an explicit target, otherwise the local origin/HEAD when it has a distinct merge base. With no distinct branch base, local Java changes compare against HEAD. A clean checkout compares the last commit with its first parent. Without a parent, only the candidate is explored. Inspect `selection` and `reference` and override guesses for release branches. No fetch is performed.
 - The candidate includes current tracked and non-ignored untracked Java files, including edits and deletions. The final working copy wins over staged content. Symlinked Java sources are refused. Build script changes are outside the comparison. A committed HEAD and a standard root Java layout are required.
@@ -21,7 +77,7 @@ mnm check benchmarks/0a/check-byteunits
 - Read `changed_tests` and [`test_signals`](docs/test-auditing.md#current-pilot) even when production behavior looks unchanged. The pilot scans every root Java test source, including untouched files. It flags lost assertion calls, fewer test markers, `@Disabled` and `@Ignore` markers, missing recognized assertions and deleted files. These hints do not change the behavior verdict or exit code. Review changed expectations manually, even when counts match.
 - Combined probes use numeric hints from changed production lines, signed edges, seeded numbers, both booleans, enum constants, null references and synthetic strings including empty, Unicode, whitespace and selected lengths. Small products run exhaustively. Larger products use up to 400 cases per method and set `truncated`. See [typed sampling](docs/input-generation.md). This is a conservative method sweep, not the planned precise impact graph or test audit.
 
-## Try it
+### Pilot setup and demo
 
 Run from the MNM root with modern stable Rust (edition 2024), Git and a local Linux Docker engine with access to this directory. The container supplies Java 21 and Gradle. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
 
@@ -53,13 +109,13 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 - Strategies are `random`, `boundary`, `changed` and default `combined`. JSON goes to stdout. Exit 0 means the comparison ran, including when a difference was found. Exit 2 means inconclusive or invalid invocation.
 - Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small dependency-free single-module Gradle source trees with standard Java layout, and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface. It builds with a generated offline Java plugin configuration. It does not execute the project's own Gradle logic, resolve dependencies, run project tests or prove correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
 
-## A change that passes every test
+### A change that passes every test
 
 A discount used to apply at 100. A change moves the comparison from ≥ 100 to > 100. Tests for 50 and 150 still pass. Both branches execute. Only 100 distinguishes the two rules.
 
 MNM should identify 100, find callers that can supply it, audit the unchanged tests and retrieve the basis for the old rule. If the confirmed contract includes 100, report a regression. If no independent evidence settles the threshold, ask one focused question. Never silently rewrite the expected value to match the change.
 
-## Start here
+### Start here
 
 | Reader or task | Reading path |
 |---|---|
@@ -71,13 +127,13 @@ MNM should identify 100, find callers that can supply it, audit the unchanged te
 | Evaluating the proposal | [CLI and configuration](docs/configuration.md) · [Technical research](docs/technical-research.md) · [Validation experiments](docs/experiments.md) |
 | Checking terminology or coverage | [Glossary](docs/glossary.md) · [Acceptance matrix](docs/acceptance.md) |
 
-## First usable version
+### First usable version
 
 An agent changing a Gradle project should be able to ask three questions in one check. Which inputs distinguish the old code from the new? What happens at the boundaries of a brand-new method? Did a test lose protection? A difference needs interpretation. A finite run without differences cannot certify equivalence.
 
 Start with [MVP architecture](docs/mvp-architecture.md). Follow [differential execution](docs/differential-execution.md) or [new behavior exploration](docs/behavioral-exploration.md) through [input generation](docs/input-generation.md), [comparison and grouping](docs/comparison.md), [shrinking](docs/shrinking.md) and [execution isolation](docs/execution-isolation.md). The optional [FF integration](docs/ff-integration.md) belongs to Full Framework.
 
-## Requirements for planned execution
+### Requirements for planned execution
 
 Reading this specification requires no tools. The following prerequisites describe the intended experiments and product. There is no validated installation matrix yet.
 
@@ -92,6 +148,6 @@ Reading this specification requires no tools. The following prerequisites descri
 
 Do not vendor a JDK or prebuilt application binaries. Document exact supported versions and any additional dependencies here when validated. A proposed `mnm doctor` would diagnose missing prerequisites before execution.
 
-## Next milestone
+### Next milestone
 
 Use the [frozen 0A protocol](benchmarks/0a/protocol.md) and [benchmark methodology](docs/benchmark-methodology.md) for historical sampling. Evaluate [0A regressions](docs/experiment-0a.md), [0B new behavior](docs/experiment-0b.md) and [0C test trust](docs/experiment-0c.md) independently. No scored gate has been established. The [roadmap](docs/roadmap.md) separates this work from later static verification.
