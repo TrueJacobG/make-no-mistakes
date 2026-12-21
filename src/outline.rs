@@ -94,24 +94,32 @@ impl Outline {
         Ok(true)
     }
 
+    fn hashes(&self, key: &Member) -> Vec<&str> {
+        let entry = self.members.get(key).into_iter();
+        let mut hashes = entry
+            .flat_map(|e| e.hashes.iter().map(String::as_str))
+            .collect::<Vec<_>>();
+        hashes.sort_unstable();
+        hashes
+    }
+
+    /// Members that are not the same on both sides.
+    pub fn differing<'a>(before: &'a Self, after: &'a Self) -> BTreeSet<&'a Member> {
+        let keys = before.members.keys().chain(after.members.keys());
+        keys.filter(|key| before.hashes(key) != after.hashes(key))
+            .collect()
+    }
+
     /// Changed members that `compared` lacks, and files that could not be read.
     pub fn unverified(before: &Self, after: &Self, compared: &BTreeSet<Member>) -> Unverified {
         let mut out = Unverified::default();
-        let keys = before.members.keys().chain(after.members.keys());
-        for key in keys.collect::<BTreeSet<_>>() {
+        for key in Self::differing(before, after) {
             let sides = [before.members.get(key), after.members.get(key)];
-            let [old, new] = sides.map(|side| {
-                let mut hashes = side.map(|e| e.hashes.clone()).unwrap_or_default();
-                hashes.sort();
-                hashes
-            });
-            if old == new {
-                continue;
-            }
             let (module, class, signature) = key;
             out.edited.insert(module.clone());
             // Overloads that share a key cannot be told apart, so comparing one covers none.
-            if compared.contains(key) && old.len() <= 1 && new.len() <= 1 {
+            let alone = sides.iter().all(|s| s.is_none_or(|e| e.hashes.len() <= 1));
+            if compared.contains(key) && alone {
                 continue;
             }
             out.changes.push(if signature == "declarations" {

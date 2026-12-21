@@ -176,7 +176,7 @@ fn edited_module_with_nothing_compared_is_never_green() {
         ),
         (
             "limits/src/main/java/demo/Limit.java",
-            "package demo; public class Limit { public int cap(int n) { return n > 10 ? 10 : n; } }",
+            "package demo; public class Limit { private Limit() {} public int cap(int n) { return n > 10 ? 10 : n; } }",
         ),
     ]);
     replace_in(
@@ -199,7 +199,7 @@ fn a_changed_file_with_nothing_compared_is_never_green() {
         ),
         (
             "src/main/java/demo/Limit.java",
-            "package demo; public class Limit { public boolean allows(int n) { return n < 100; } }",
+            "package demo; public class Limit { private Limit() {} public boolean allows(int n) { return n < 100; } }",
         ),
         (
             "src/main/java/demo/Mode.java",
@@ -222,11 +222,11 @@ fn a_changed_file_with_nothing_compared_is_never_green() {
     assert_eq!(report["compared"], 1, "{report}");
 }
 
-/// One class with a comparable static method beside an instance method and a field.
+/// One class with a comparable static method beside an unconstructible instance method and a field.
 fn mixed_class() -> tempfile::TempDir {
     committed_project(&[(
         "src/main/java/demo/Limit.java",
-        "package demo;\nimport static java.lang.Math.abs;\nimport java.util.List;\npublic class Limit {\n  static final int MAX = 100;\n  public static int twice(int n) { return 2 * n; }\n  public boolean allows(int n) { return n < MAX && List.of(abs(n)).size() == 1; }\n}\n",
+        "package demo;\nimport static java.lang.Math.abs;\nimport java.util.List;\npublic class Limit {\n  private Limit() {}\n  static final int MAX = 100;\n  public static int twice(int n) { return 2 * n; }\n  public boolean allows(int n) { return n < MAX && List.of(abs(n)).size() == 1; }\n}\n",
     )])
 }
 
@@ -280,7 +280,7 @@ fn hidden_changes_are_never_green() {
     let files = [
         (
             "src/main/java/demo/Checks.java",
-            "package demo; public class Checks { public static int twice(int n) { return 2 * n; } public static int map(Status s) { return 1; } public static int map(demo.api.Status s) { return 1; } public int flip(int n) { return - -n; } }",
+            "package demo; public class Checks { private Checks() {} public static int twice(int n) { return 2 * n; } public static int map(Status s) { return 1; } public static int map(demo.api.Status s) { return 1; } public int flip(int n) { return - -n; } }",
         ),
         (
             "src/main/java/demo/Status.java",
@@ -412,6 +412,276 @@ fn a_compared_change_is_covered() {
     let report = check_edit("return 2 * n", "return n + n");
     assert_eq!(report["status"], "no_difference_observed", "{report}");
     assert_eq!(report["unverified_changes"], serde_json::json!([]));
+}
+
+/// Checks an edit to `demo.Box`, whose instance methods need a receiver.
+fn check_box(body: &str, from: &str, to: &str) -> serde_json::Value {
+    let source = format!("package demo; public class Box {{ {body} }}");
+    let dir = committed_project(&[("src/main/java/demo/Box.java", &source)]);
+    replace_in(dir.path().join("src/main/java/demo/Box.java"), from, to);
+    check_in(dir.path(), &[]).1
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn differences_in_instance_methods_are_reported() {
+    for (body, from, to, method) in [
+        // A fresh object per call, or the running total would make the runs disagree.
+        (
+            "private int count; public int next(int n) { count += n; return count; }",
+            "count += n",
+            "count += n + 1",
+            "demo.Box.next(int)",
+        ),
+        (
+            "public void put(String key) { }",
+            "{ }",
+            "{ if (key != null && key.contains(\"\\n\")) throw new IllegalArgumentException(); }",
+            "demo.Box.put(java.lang.String)",
+        ),
+        // No parameters, and the change is in the constructor.
+        (
+            "private final int max; public Box() { max = 5; } public int max() { return max; }",
+            "max = 5",
+            "max = 10",
+            "demo.Box.max()",
+        ),
+    ] {
+        let report = check_box(body, from, to);
+        assert_eq!(report["status"], "difference_observed", "{to}: {report}");
+        assert_eq!(report["changed"], 1, "{to}: {report}");
+        assert_eq!(report["methods"][0]["method"], method, "{to}: {report}");
+        assert_eq!(
+            report["methods"][0]["receiver"], "new object per call",
+            "{to}: {report}"
+        );
+        if method == "demo.Box.max()" {
+            assert_eq!(
+                report["methods"][0]["smallest_observed"]["input"],
+                serde_json::json!([]),
+                "{to}: {report}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn equal_instance_results_do_not_cover_a_change() {
+    let report = check_box(
+        "public int same(int n) { return n; }",
+        "return n;",
+        "return n + 0;",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["compared"], 1, "{report}");
+    assert_eq!(
+        report["unverified_changes"],
+        serde_json::json!(["demo.Box.same(int)"])
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_object_that_cannot_be_built_is_not_compared() {
+    let report = check_box(
+        "public Box() { throw new IllegalStateException(); } public int same(int n) { return n; }",
+        "return n;",
+        "return n + 1;",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["failed"], 1, "{report}");
+    assert_eq!(report["changed"], 0, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn changed_instance_methods_run_first_and_the_rest_are_listed() {
+    let body: String = (100..230)
+        .map(|i| format!("public int m{i}() {{ return {i}; }} "))
+        .collect();
+    let report = check_box(&body, "return 229;", "return 0;");
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["changed"], 1, "{report}");
+    assert!(
+        report["not_run"].as_array().is_some_and(|a| a.len() >= 2),
+        "{report}"
+    );
+}
+
+/// Each hanging method costs a timeout. They must not use up the time of the whole run.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn hanging_instance_methods_do_not_lose_the_other_results() {
+    let hanging: String = (10..22)
+        .map(|i| format!("public int h{i}() {{ while (true) {{ }} }} "))
+        .collect();
+    let report = check_box(
+        &format!("public static int twice(int n) {{ return 2 * n; }} {hanging}"),
+        "2 * n",
+        "3 * n",
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert!(
+        report["not_run"].as_array().is_some_and(|a| !a.is_empty()),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn instance_eligibility_and_zero_arg_void() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Outer.java",
+            r#"package demo;
+public class Outer {
+  public Outer() {}
+  public static class Nested {
+    public Nested() {}
+    public int ok(int n) { return n + 1; }
+  }
+  public class Inner {
+    public Inner() {}
+    public int bad(int n) { return n; }
+  }
+  public void noop() {}
+}
+"#,
+        ),
+        (
+            "src/main/java/demo/Hidden.java",
+            r#"package demo;
+class Hidden {
+  public static class Inside {
+    public Inside() {}
+    public int bad(int n) { return n; }
+  }
+}
+"#,
+        ),
+        (
+            "src/main/java/demo/Base.java",
+            "package demo; public abstract class Base { public Base() {} public int bad(int n) { return n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Outer.java"),
+        "return n + 1;",
+        "return n + 2;",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["compared"], 1, "{report}");
+    assert_eq!(
+        report["methods"][0]["method"], "demo.Outer$Nested.ok(int)",
+        "{report}"
+    );
+    let skipped = report["unsupported_after"].as_array().unwrap();
+    for needle in [
+        "demo.Outer$Inner.bad(int)",
+        "demo.Outer.noop()",
+        "demo.Hidden$Inside.bad(int)",
+        "demo.Base.bad(int)",
+    ] {
+        assert!(
+            skipped
+                .iter()
+                .any(|s| s.as_str().is_some_and(|t| t.contains(needle))),
+            "missing skipped {needle}: {report}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn not_run_blocks_no_difference_observed() {
+    let methods: String = (100..230)
+        .map(|i| format!("public int m{i}() {{ return {i}; }} "))
+        .collect();
+    let report = check_box(
+        &format!("public static int twice(int n) {{ return 2 * n; }} {methods}"),
+        "return 2 * n;",
+        "/* same */ return 2 * n;",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["changed"], 0, "{report}");
+    assert_eq!(report["partial"], true, "{report}");
+    assert!(
+        report["not_run"].as_array().is_some_and(|a| !a.is_empty()),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn static_to_instance_change_is_inconclusive() {
+    let report = check_box(
+        "public static int same(int n) { return n; }",
+        "public static int same",
+        "public int same",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["failed"], 1, "{report}");
+    assert_eq!(report["compared"], 0, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn output_limit_defers_remaining_instance_methods() {
+    let big: String = (0..4)
+        .map(|i| format!("public String s{i}(String a, String b) {{ return \"x\".repeat(500); }} "))
+        .collect();
+    let report = check_box(
+        &format!("public static int twice(int n) {{ return 2 * n; }} {big}"),
+        "2 * n",
+        "3 * n",
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert!(
+        report["not_run"].as_array().is_some_and(|a| !a.is_empty()),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn manual_compare_rejects_instance_methods() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Box.java",
+        "package demo; public class Box { public void put(int n) {} }",
+    )]);
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .args([
+            "compare",
+            dir.path().to_str().unwrap(),
+            "HEAD",
+            "HEAD",
+            "demo.Box",
+            "put",
+            "int",
+        ])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{report}");
+    assert_eq!(report["status"], "inconclusive", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn project_stdout_cannot_spoof_protocol() {
+    let body = r#"public int sneak(int n) {
+  try {
+    var out = new java.io.FileOutputStream(java.io.FileDescriptor.out);
+    out.write("late\ndone\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    out.flush();
+  } catch (Exception ignored) {}
+  return n;
+}"#;
+    let report = check_box(body, "return n;", "return n + 1;");
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["not_run"], serde_json::json!([]), "{report}");
 }
 
 fn with_commons_lang(version: &str) -> String {
