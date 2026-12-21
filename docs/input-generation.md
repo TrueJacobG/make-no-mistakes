@@ -1,0 +1,40 @@
+# Input generation
+
+Generate cases for both sides of a comparison from a shared logical input domain. For a new operation use the same generator on one side. Prefer reproducible synthetic inputs. Avoid treating a passing fixture as an authoritative rule.
+
+## Proposed scheduling order
+
+The ordering is a starting heuristic. Evaluate it against [0A](experiment-0a.md). Preserve deterministic replay and targeted cases before adaptive exploration.
+
+| Priority | Candidate source | Example and purpose |
+|---|---|---|
+| P0 | Confirmed regressions | Replay a previously missed age of 18 when related code changes |
+| P1 | Changed predicates | For a change from ≥ 47329 to > 47329 include 47328, 47329 and 47330 |
+| P2 | Existing tests, fixtures and factories | Reuse a realistic synthetic customer and vary one field |
+| P3 | Enforced boundaries | Exercise accepted quantity 1–100 and rejection of 0 and 101 at the enforcing boundary |
+| P4 | Implementation literals | Inspect thresholds, string prefixes, enum alternatives and both sides of edited conditions |
+| P5 | Type edges | Signed extrema, zero, empty collections, nullable values and relevant string categories |
+| P6 | Predicate relationships | Cross a VIP condition with promotional status and amount |
+| P7 | Pairwise coverage | Cover feasible pairs among remaining categories without a full Cartesian product |
+| P8 | Seeded random generation | Explore additional valid combinations and shapes |
+| P9 | Feedback-directed candidates | Refine a newly observed boundary or reach an unvisited outcome family |
+
+Deduplicate logical cases per compatible context. Preserve every selection reason. Distinguish values when scale, aliasing, order, receiver state or profile can affect behavior. One execution may satisfy multiple candidates. Record actual coverage of planned combinations, including infeasible pairs and unresolved feasibility.
+
+## Change-aware examples
+
+For a threshold moving from 100 to 150 at two-decimal precision, include 99.99, 100, 100.01, 125, 149.99, 150 and 150.01. Derive granularity from the domain. Do not assume every decimal amount is currency. For a string limit moving from 255 to 128, sample lengths around both limits plus empty and single-character cases. For an enum comparison replacing “paid” with “not cancelled,” include all supported statuses.
+
+Extract predicates from both versions when available. For entirely new methods derive candidates from the new predicates. Retain type-specific semantics, prevent generator arithmetic from wrapping at extrema, and distinguish enforceable validation from annotations merely present in source.
+
+## Object construction and fixtures
+
+Discover supported constructors, records, builders and test factories. Use a valid base instance where possible. Construct nested values in dependency order, preserving correlated fields, receiver state, shared references and immutable objects. Bound recursion and record unresolved cycles. Use a fresh independent instance for each execution.
+
+A valid test customer can reveal field combinations a naive generator would miss. Inspect fixture requirements and [isolate](execution-isolation.md) initialization and execution. If it depends on an unavailable database or private configuration, skip that recipe with a reason. Keep synthetic approved observations only. Do not persist arbitrary serialized domain objects.
+
+For a type whose constructor enforces age 0–120, try −1 and 121 at construction. Do not fabricate an invalid Age instance for downstream code. A known current deserialization path bypassing validation is a separate scenario requiring supporting evidence and a suitable execution environment. Constructor errors are findings about construction only.
+
+## Replay data
+
+Capture generator revision, seed, case ordinal, deterministic ordering, strategy, source predicate, type and scale, fixture identity, mutation steps, applicable constraints and snapshot. For adaptive cases retain the realized synthetic input or recipe and relevant prior decisions. A seed alone cannot reconstruct a changed fixture or runtime. See [shrinking](shrinking.md).

@@ -1,0 +1,67 @@
+# Acceptance and traceability
+
+These are future checks, not test results. Each row describes a setup and observable requirement. The letters R and Q refer to [requirements](product-requirements.md) and [discovery decisions](decisions/index.md). Use the [reference fixture](reference-scenario.md) and [experiments](experiments.md) for controlled examples.
+
+## Core cases
+
+| Requirement | Decisions | Setup and expected result |
+|---|---|---|
+| R01 | Q1, Q8, Q29, Q34 | Open an inherited Java 21 Gradle project without an agent or vault. Inventory production and tests. Complete the analysis without blocking on business questions. Save prioritized findings and expose unsupported modules. |
+| R02 | Q15, Q26 | Change one method in a multi-method file targeting a release branch. Default starts from the entire file. Light starts from the method. Include local changes. Apply identical verification to affected behavior. |
+| R03 | Q13, Q14, Q18 | Add a second unvalidated caller of a previously bounded method. Keep the first path's proof and reopen the new context. Distinguish an unknown library effect from an unreachable path. |
+| R04 | Q3, Q17, Q28 | Compare an independently proven bound, a confirmed failing witness, ambiguous intent and an acknowledged provider assumption. Preserve distinct statuses. Fail compilation with old outputs and withhold green. |
+| R05 | Q7, Q20 | Run a fresh audit on a passing suite containing a wrong expectation, weak assertion and mock-only check. Expose problems independently of execution success and preserve expectations. |
+| R06 | Q15, Q18 | Change production A only. Include untouched ATest and an indirectly named integration test. Change or delete a test only. Identify protected production behavior and any lost evidence. |
+| R07 | Q4, Q5, Q11 | Prove a validated quantity cannot overflow. Require executable boundary and enforcement coverage. Reuse an adequate parameterized test instead of inventing an impossible overflow fixture. |
+| R08 | Q3, Q7, Q12 | Authoritative evidence contradicts an existing threshold test. Show old and proposed behavior. Without explicit user confirmation the assertion remains untouched. |
+| R09 | Q2, Q12, Q17 | Persist a decision, proof and acknowledgment. Clear local caches. Recover portable knowledge. Update the provider contract and reopen only the affected acknowledgment. |
+| R10 | Q8, Q26 | Seed old debt, an acknowledged item and many findings tied to one business question. Report change and repository separately. Group the question and resume after interruption. |
+| R11 | Q6, Q9, Q10, Q16 | Show local and cascading account-number simplifications. Preserve independent rejection behavior. Offer a stronger type only after comparing construction paths, costs and guarantees. |
+| R12 | Q14, Q21, Q22, Q23, Q24 | Trace a query through schema and writers, then simulate a successful charge followed by rollback. Preserve the external effect. Identify a candidate race separately from a demonstrated duplicate charge. |
+| R13 | Q25 | Compare repeated queries under a five-row bound, a 100,000-row bound and unknown cardinality. Give qualified cost estimates and avoid invented latency. |
+| R14 | Q1, Q2, Q12 | Compare human and structured reports without FF. An external agent can identify the same finding, supporting evidence and missing decision using a stable reference. |
+| R15 | Q15, Q28, Q29, Q34 | With Gradle compilation blocked, a stale class and unavailable external models, return useful partial source facts, explicit gaps and no green verdict. No Maven fallback. |
+| R16 | Q19, Q20, Q24 | Reproduce a failure with a synthetic input and the smallest suitable isolated environment. Record conditions and distinguish reproduced, inconclusive and blocked outcomes. |
+
+## First version checks
+
+| Decisions | Setup and expected result |
+|---|---|
+| Q33, Q35 | Change a threshold from ≥ 100 to > 100. Report 100 with the before and after results and ask whether the change was intended. |
+| Q35 | Refactor without changing behavior. Report no difference observed for executed inputs and do not treat that as proof. |
+| Q35, Q36 | Compare code that depends on the clock or random numbers. Do not report that variation as a behavior change. |
+| Q7, Q31 | An agent broadens or removes an assertion. Flag it and require confirmation. |
+| Q34, Q35 | Execution is not authorized or the code cannot run. Report unknown with the reason and withhold green. |
+
+## MVP and benchmark checks
+
+These cases cover product decisions, process decisions and explicit supersessions. They supplement the longer-term R01–R16 cases. They are unrun.
+
+| Decisions | Observable check |
+|---|---|
+| Q27, Q34, Q42 | Review ownership. Q34 supersedes Rust-only first-party implementation solely for Java execution. Run pure and constructible fixtures. Report a Spring-context-only method as unsupported. |
+| Q30, Q31, Q32, Q37 | Before significant pipeline investment, inspect the frozen 0A protocol and public Gradle histories. Check original introduction, hidden fix, rejected cases and usefulness to a coding agent. |
+| Q33, Q35, Q38 | Fix an old bug and add a new operation. Show a difference without assuming the old outcome was right. Explore the addition without fabricating a baseline. |
+| Q36, Q40, Q41 | Simulate three additional serious detections, one noisy escalation in five and one suppressed defect. Show the suppressed issue separately. Test one in four and zero denominators. A failed 0A leaves 0B and 0C independently assessable. |
+| Q39, Q45, Q52 | Compare random, generic, changed-predicate and combined strategies for a rare threshold. Replay deterministic cases before adapting. Exercise correlated parameters and feasible pairs. |
+| Q43, Q47 | Preserve a changed exception type, mutated input and receiver field even when returns agree. Apply a confirmed scale rule only in scope. Retain the original difference and exception message evidence. |
+| Q44, Q54 | Shrink the skipped-final-character defect to A with a valid numeric account. Reject an unrelated null failure. Replay the sanitized case after restart and link the permanent test. |
+| Q46, Q7 | Offer a skeleton when intent is unsettled. Keep its assertion unresolved. Require confirmation before touching an existing expectation. |
+| Q48, Q49 | After ff-review on an applicable project invoke ff-mnm without a prior capture. Reuse an identical isolated reference, invalidate after a classpath change and preserve the working tree. |
+| Q50, Q51 | Vary a valid fixture and preserve related fields. Invalid age must fail at construction without reaching downstream execution. Flag a fixture requiring live infrastructure. |
+| Q53 | Compare a completed no-novelty window with an interrupted run. Report counts, pending work, seeds and different reasons for stopping. Neither proves equivalence. |
+| Q55 | Collapse thousands of related differences into one expandable group. Keep a second independent cause separate. Preserve unsampled gaps. |
+| Q56, Q57 | With required isolation missing, block untrusted builds and generated execution. Identify prerequisites in the README and retain safe source-only evidence. No bundled JDK. |
+| Q58, Q59, Q60 | From the first benchmark case retain machine-readable evidence, misses, cost, duration and reproducibility details. No speed gate. Inspect permanent records and withheld cases separately. |
+
+## Cross-cutting checks
+
+- **Differential selection.** Compare full results before and after each fixture edit with default and light selection. Deliberately include a changed inlined constant, deleted test, configuration-only edit and added caller. Verify the affected set independently.
+- **Freshness.** Repeat a fresh audit after changing the source of a confirmed decision. Preserve history, reopen applicability and detect contradictions. Never let a cached status settle the question.
+- **No false resolution.** Remove a required model, interrupt the run or make a vault unavailable. Prior findings must not disappear as resolved. Display the affected claims.
+- **No silent weakening.** Broaden an exception expectation, substitute a mock or remove a snapshot assertion. Detect lost protection and require confirmation before an agent applies the change.
+- **Known debt.** Move an old defect without changing exposure, then make it reachable from another endpoint. Only the latter introduces additional exposure. Keep both histories.
+- **Evidence boundaries.** Check that a passing suite, a solver result within a bound and a user's acceptance of residual risk each retain their own explanation.
+- **Privacy.** Use synthetic sensitive-looking markers in a controlled fixture and verify that reports, shared records and diagnostics omit private payloads and local paths.
+
+Record the precise fixture revision and supported semantics when these checks eventually run. A passing subset establishes only that subset.

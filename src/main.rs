@@ -1,0 +1,147 @@
+mod check;
+mod inputs;
+mod sandbox;
+mod snapshot;
+use serde_json::{Value, json};
+use snapshot::Snapshot;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+struct Target {
+    class: String,
+    method: String,
+    kind: String,
+}
+
+fn run() -> Result<Value> {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let usage = "mnm check [repo] [--base REF] | mnm compare REPO BEFORE AFTER CLASS METHOD int|long [combined|boundary|changed|random] | demo REPO [strategy] | plan [INTEGER ...] | doctor";
+    let mut demo = false;
+    let (repo, base, head, class, method, kind, optional) = match args.as_slice() {
+        [cmd, rest @ ..] if cmd == "check" => return check::check(rest),
+        [cmd] if cmd == "doctor" => {
+            return Ok(json!({"docker_image":sandbox::image()?,"isolation":"not exercised"}));
+        }
+        [cmd, ns @ ..] if cmd == "plan" => {
+            let literals = ns
+                .iter()
+                .map(|n| n.parse())
+                .collect::<std::result::Result<Vec<i64>, _>>()?;
+            return Ok(json!({"inputs":inputs::generate("combined",&literals,false)}));
+        }
+        [cmd, repo, rest @ ..] if cmd == "demo" => {
+            demo = true;
+            let rev = "20c623a91051a3ea0e75c218dc6aa44233b3d246";
+            (
+                repo,
+                rev,
+                rev,
+                "com.jakewharton.byteunits.BinaryByteUnit",
+                "format",
+                "long",
+                rest,
+            )
+        }
+        [cmd, repo, a, b, c, m, k, rest @ ..] if cmd == "compare" => (
+            repo,
+            a.as_str(),
+            b.as_str(),
+            c.as_str(),
+            m.as_str(),
+            k.as_str(),
+            rest,
+        ),
+        _ => return Err(usage.into()),
+    };
+    let strategy = optional.first().map(String::as_str).unwrap_or("combined");
+    if optional.len() > 1
+        || !matches!(strategy, "combined" | "boundary" | "random" | "changed")
+        || !matches!(kind, "int" | "long")
+    {
+        return Err(usage.into());
+    }
+    let target = Target {
+        class: class.into(),
+        method: method.into(),
+        kind: kind.into(),
+    };
+    let a = Snapshot::read(repo, base)?;
+    let mut b = Snapshot::read(repo, head)?;
+    if demo {
+        b.demo()?
+    }
+    let literals = snapshot::changed(&a, &b);
+    let probes = inputs::generate(strategy, &literals, kind == "int");
+    if probes.is_empty() || probes.len() > 400 {
+        return Err("inconclusive: empty plan or more than 400 inputs".into());
+    }
+    let image = sandbox::image()?;
+    let observe = |s: &Snapshot| -> Result<Vec<Value>> {
+        let dir = tempfile::Builder::new()
+            .prefix(".mnm-")
+            .tempdir_in(std::env::current_dir()?)?;
+        let snapshot = dir.path().join("snapshot");
+        s.stage(&snapshot)?;
+        sandbox::execute(&snapshot, &target, &probes, &image)
+    };
+    let before = observe(&a)?;
+    let after = observe(&b)?;
+    let witnesses = differences(&probes, &before, &after, demo);
+    let status = if witnesses.is_empty() {
+        "no_difference_observed"
+    } else {
+        "difference_observed"
+    };
+    let changed_tests = a.tests != b.tests;
+    Ok(json!({
+        "status":status, "study":"0A-pilot", "synthetic":demo,
+        "reference":a.rev, "candidate":b.rev,
+        "comparison":"exact typed result or exception class",
+        "repeat_order":"forward then reverse", "repeats_per_side":2,
+        "method":format!("{class}.{method}({kind})"),
+        "image":image, "strategy":strategy, "seed":42,
+        "inputs":probes, "changed_literals":literals,
+        "smallest_observed":witnesses.first(), "differences":witnesses,
+        "intent":"unresolved",
+        "test_review":{
+            "before":a.test_links(&target),"after":b.test_links(&target),
+            "test_sources_changed":changed_tests,
+            "basis":"source name and reference hints only; tests not executed"
+        }
+    }))
+}
+fn main() {
+    let start = std::time::Instant::now();
+    let (mut value, exit) = match run() {
+        Ok(v) => {
+            let code = if v["status"] == "inconclusive" || v["failed"].as_u64().unwrap_or(0) > 0 {
+                2
+            } else {
+                0
+            };
+            (v, code)
+        }
+        Err(e) => (json!({"status":"inconclusive","reason":e.to_string()}), 2),
+    };
+    value["schema"] = json!("mnm.pilot.1");
+    value["elapsed_ms"] = json!(start.elapsed().as_millis());
+    println!("{}", serde_json::to_string_pretty(&value).unwrap());
+    std::process::exit(exit)
+}
+
+fn safe(v: &Value, demo: bool) -> Value {
+    if !demo && v["type"] == "java.lang.String" {
+        json!({"type":"java.lang.String","redacted":true})
+    } else {
+        v.clone()
+    }
+}
+
+fn differences(probes: &[i64], before: &[Value], after: &[Value], demo: bool) -> Vec<Value> {
+    let mut indices: Vec<_> = (0..probes.len())
+        .filter(|&i| before[i] != after[i])
+        .collect();
+    indices.sort_by_key(|&i| probes[i].unsigned_abs());
+    indices
+        .iter()
+        .map(|&i| json!({"input":probes[i],"before":safe(&before[i],demo),"after":safe(&after[i],demo)}))
+        .collect()
+}

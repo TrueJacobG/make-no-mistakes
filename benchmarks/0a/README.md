@@ -1,0 +1,47 @@
+# 0A pilot · ByteUnits
+
+**Smoke test only. Historical gate unassessed.** The [frozen study protocol](protocol.md) excludes this exposed project. The upstream test already contains an assertion for 1024. This case demonstrates how probes work, not an extra defect caught over a baseline agent.
+
+## Reproduce
+
+Follow the [root setup](../../README.md). Use a full clone of [JakeWharton/byteunits](https://github.com/JakeWharton/byteunits). Current upstream is Kotlin. The demo reads Java revision 20c623a91051a3ea0e75c218dc6aa44233b3d246 and substitutes a strict greater-than for the inclusive 1024 threshold in BinaryByteUnit in memory. The original source and tests remain intact. The control compares its actual parent fe4e93d54c0d2f337ab7a3fded0fbd74d09797af to that Java revision, which removes package documentation.
+
+Run from the root after provisioning the clone and image.
+
+```sh
+cargo test --locked
+MNM_PRIVATE_SENTINEL=synthetic cargo test --locked -- --ignored --test-threads=1
+./target/release/mnm demo benchmarks/0a/byteunits changed
+./target/release/mnm demo benchmarks/0a/byteunits boundary
+./target/release/mnm demo benchmarks/0a/byteunits random
+./target/release/mnm demo benchmarks/0a/byteunits combined
+./target/release/mnm compare benchmarks/0a/byteunits 20c623a^ 20c623a com.jakewharton.byteunits.BinaryByteUnit format long
+```
+
+## Local observations
+
+| Run | Distinct inputs | Differences | Elapsed ms |
+|---|---:|---:|---:|
+| [Changed lines](demo-changed.json) | 6 | 1 | 13860 |
+| [Generic boundaries](demo-boundary.json) | 7 | 0 | 14177 |
+| [Random](demo-random.json) | 64 | 0 | 14031 |
+| [Combined](demo-combined.json) | 75 | 1 | 13687 |
+| [Real revision control](control.json) | 74 | 0 | 13896 |
+
+The two positive runs found 1024. Reference “1 KiB” became “1,024 B”. The observed input sets differ in size. These durations and detection counts describe individual runs and cannot rank strategies generally. The unchanged BinaryByteUnitTest.java is linked heuristically. It was inspected, not run. No PIT, JaCoCo or blinded agent comparison was performed.
+
+## Automatic discovery
+
+The [automatic control](automatic-control.json) runs the installed `mnm check` inside the clean pinned checkout from the root README. The [local change](automatic-local-edit.json) runs the identical command inside a separate disposable clone with only the inclusive 1024 comparison changed to strict. Neither run specifies a method, input type or comparison revision. Both are unscored. The integration suite also introduces a new untracked class with int and long overloads in a disposable copy.
+
+## Boundaries
+
+- The CLI reads committed Java sources with Git, limits source size to 8 MB, stages disposable snapshots and compiles them using the built-in Gradle Java plugin. No upstream wrapper, plugins or application environment are evaluated. Nonstandard source sets, dependencies and generated sources can invalidate comparison.
+- A Docker container runs each side, without network, with a read-only root and snapshot, disposable temporary storage, a non-root user, dropped capabilities, cleared proxy variables, bounded memory, CPU, process count and 90-second command timeout. The helper limits result length and Rust bounds captured output. The canary tests the synthetic environment marker, HTTPS proxy, non-loopback interfaces and snapshot writability. It does not certify malicious-code resistance. Use only approved public or synthetic inputs and a trusted local Docker engine and image.
+- Within each side two JVMs traverse inputs in opposite orders. Disagreement blocks the comparison. A shared class within one traversal can still carry state. Use deterministic pure methods. Strings are redacted in general comparisons. The pinned demo exposes its public formatting results.
+- Decimal hints come from positionally changed lines across production sources. They can include unrelated literals and miss Java syntax. Probe generation adds adjacent values, generic signed edges and/or 64 deterministic values from seed 42. A zero-sized plan or over 400 inputs is inconclusive.
+- Exact typed return and thrown class comparisons only. The smallest sampled difference by absolute magnitude is not a shrunk proof. The manual compare route takes explicit Git revisions. The automatic route matches binary owner, method and input type, including working files. No receiver state, rename inference, adaptive exploration, causal grouping, mutation scoring, assertion semantics or complete test mapping yet.
+
+## Next step
+
+Before scoring, pin the model and repository snapshots, qualify actual project builds and matched baseline workflows, separate later evidence and log all rejected candidates. If those prerequisites cannot be established, leave the result inconclusive. The [study](../../docs/experiment-0a.md) remains distinct from this smoke test.

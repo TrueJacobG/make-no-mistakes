@@ -1,0 +1,8 @@
+/target/
+/benchmarks/0a/byteunits/
+/.mnm/.local/
+/benchmarks/0a/check-byteunits/
+
+/.mnm-*/
+/.tmp*/
+/.worktrees/

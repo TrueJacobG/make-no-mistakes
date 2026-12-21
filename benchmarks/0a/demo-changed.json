@@ -1,0 +1,63 @@
+{
+  "candidate": "20c623a91051a3ea0e75c218dc6aa44233b3d246+synthetic-threshold",
+  "changed_literals": [
+    1,
+    1024
+  ],
+  "comparison": "exact typed result or exception class",
+  "differences": [
+    {
+      "after": {
+        "type": "java.lang.String",
+        "value": "1,024 B"
+      },
+      "before": {
+        "type": "java.lang.String",
+        "value": "1 KiB"
+      },
+      "input": 1024
+    }
+  ],
+  "elapsed_ms": 13860,
+  "image": "sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7",
+  "inputs": [
+    0,
+    1,
+    2,
+    1023,
+    1024,
+    1025
+  ],
+  "intent": "unresolved",
+  "method": "com.jakewharton.byteunits.BinaryByteUnit.format(long)",
+  "reference": "20c623a91051a3ea0e75c218dc6aa44233b3d246",
+  "repeat_order": "forward then reverse",
+  "repeats_per_side": 2,
+  "schema": "mnm.pilot.1",
+  "seed": 42,
+  "smallest_observed": {
+    "after": {
+      "type": "java.lang.String",
+      "value": "1,024 B"
+    },
+    "before": {
+      "type": "java.lang.String",
+      "value": "1 KiB"
+    },
+    "input": 1024
+  },
+  "status": "difference_observed",
+  "strategy": "changed",
+  "study": "0A-pilot",
+  "synthetic": true,
+  "test_review": {
+    "after": [
+      "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+    ],
+    "basis": "source name and reference hints only; tests not executed",
+    "before": [
+      "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+    ],
+    "test_sources_changed": false
+  }
+}

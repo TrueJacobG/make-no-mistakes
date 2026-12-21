@@ -1,0 +1,72 @@
+# Test auditing and executable evidence
+
+Every check audits tests. Initial adoption treats each existing expectation as an unverified claim. Reassessment applies equally to tests written by humans and agents. Preserve an independent account of why an outcome is expected.
+
+## Find the tests
+
+Index production and test source sets, integration suites, generated tests and shared fixtures separately. Use naming and package conventions to discover candidates, then combine references, constructors, injection, mocks, calls, assertion data flow, entry points, previous records and observed execution. Record why a link exists.
+
+A change to A always investigates an associated ATest even if untouched. CustomerCheckoutIntegrationTest may protect DiscountCalculator through several callers. A changed fixture may invalidate multiple suites. Inspect parameterized cases and dynamic tests where supported. When resolution is incomplete, expand selection or expose the missing link. An empty match list is not proof of no tests.
+
+## Audit dimensions
+
+| Question | Example of suspicious evidence | Follow-up |
+|---|---|---|
+| Is the expectation correct? | Method and test both reject age 18 despite an inclusive eligibility rule | Compare independent intent, present the distinguishing case and seek confirmation |
+| Does the assertion observe the effect? | A non-null order after applying a discount | Trace the asserted value to the discount or its consequence |
+| Can it detect a defect? | Changing ≥ to > survives | Check reachability and add the threshold case when relevant |
+| Is the expected value independent? | Test repeats the production formula | Seek a known example, independent property or external contract |
+| Can the check be bypassed? | Conditional assertion or swallowed exception | Establish execution conditions and inspect failure behavior |
+| Is the boundary realistic? | A mock returns exactly the value asserted | Determine which real behavior remains under test |
+| Is it redundant? | Five examples in one equivalence class | Compare obligations, mutants, effects, diagnostic purpose and domain stories |
+| Is it testing owned behavior? | Checking the standard library alone | Retain checks of application configuration, mapping or assumptions |
+| Is it reliable? | Shared database, execution order, clock, random seed, race or remote service | Reproduce in isolation and record conditions. Preserve intermittent failures. |
+
+These patterns justify investigation. A mock may correctly verify an interaction contract. Similar examples can protect distinct domain rules. A failed assertion and a suspect implementation do not identify which expectation is correct.
+
+## Behavioral coverage
+
+For a threshold of 100, inputs 50 and 150 cover both branches. They cannot distinguish ≥ from >. Consider 99, 100 and 101, domain extremes and invalid requests. If an enforced range is 1–10,000, zero belongs at the rejecting boundary. Do not require a pure calculation to handle zero unless another current path permits it.
+
+Classify each reachable expectation as protected, partially protected, uncovered, disputed or blocked. Keep excluded scenarios with the reason for exclusion. Count unknowns alongside the denominator. One example can protect multiple obligations and one property test can exercise a class of inputs. A large number of trials alone does not prove a universal property.
+
+## Selecting a test layer
+
+| Behavior | Preferred initial candidate | What it can miss |
+|---|---|---|
+| Pure arithmetic and predicates | Unit, parameterized or property-based | Actual request validation |
+| Domain rule or transition | Domain test | Transaction and mapping semantics |
+| Service orchestration | Service or component test | Proxy behavior and real persistence |
+| HTTP binding, validation, serialization | Controller integration | External service state |
+| SQL, constraints and rollback | Disposable database integration | Provider effects outside the transaction |
+| External assumptions | Contract test and controlled simulation | Real provider compliance |
+| Critical user journey | End-to-end test | Precise fault localization |
+
+Build a candidate matrix from meaningful assertions, path fidelity and faults detected. Estimate runtime, setup, flakiness, coupling, maintenance and diagnostic cost. A proposed heuristic selects tests that cover the most important outstanding obligations at acceptable cost, then checks remaining gaps. Exact weighted set cover is unnecessary for the first version.
+
+If a checkout integration test verifies a discount is wired in, a separate unit test may still protect all threshold cases. If two tests have the same meaningful coverage, preserve any unique intent or failure localization before proposing consolidation. Avoid one-test-per-method quotas.
+
+## Execution and mutation
+
+1. Establish a clean baseline run, separating application failures, failed setup, unavailable services, skipped cases and intermittent outcomes.
+2. Link individual tests to observations where possible. Aggregate coverage cannot establish which test made which assertion.
+3. Target meaningful variations such as boundary comparison, negation, arithmetic replacement, missing increment, removed save or altered return.
+4. Record killed, survived, uncovered, timed out, invalid and inconclusive outcomes separately. A surviving mutation may be equivalent, unreachable, inadequately observed or a true gap. Require evidence before excluding it.
+5. A killed mutant demonstrates sensitivity to a change. It cannot certify the business expectation. Recheck survivors against contracts and reachable scenarios.
+6. Generate the smallest synthetic witness. Choose an isolated method, validator, controller, database or service simulation appropriate to the claim. Record model assumptions, environment, seed if relevant and result. Do not use production effects or raw user data.
+
+A fresh audit reopens prior technical conclusions, including test-to-behavior mappings. Preserve the provenance of human decisions. Avoid collecting production traffic. Optional future instrumentation may add observations but cannot prove an unseen path impossible.
+
+## Non-negotiable approval boundary
+
+Before changing an existing test expectation, show the old and proposed behavior, scope, evidence, conflicting sources and lost protection. Obtain explicit user confirmation even when the change seems obvious. This includes changed expected values, broadened exception classes, weaker matchers, snapshot refreshes, narrower input sets, disabled tests, mock substitution or removal of unique assertions. If equivalence is uncertain, treat the edit as potentially changing expectations.
+
+Analysis may flag an incorrect test automatically. A proposal, test run, passing mutation score or earlier general authorization to implement does not confirm the expectation change. Preserve unresolved disagreements for later review.
+
+## First release and test skeletons
+
+The MVP prioritizes changed, weakened, deleted and indirectly affected expectations. Match old and current assertions to protected behavior. A structural edit is a reason to investigate. Equivalent helper extraction may preserve the guarantee. Full mutation orchestration and universal test attribution remain subject to experiments. PIT and JaCoCo can be comparison evidence before native product integration.
+
+Offer an optional test skeleton from a [minimized example](shrinking.md). Include the construction recipe, operation, distinguishing input, source finding and candidate observation channels. If intent is unknown, leave the assertion explicitly unresolved and keep the draft outside the active suite. Never insert a vacuous passing test. Once a rule is established, the agent selects the layer and assertions, reuses local conventions, checks for duplicate protection and executes the authorized change.
+
+For a discount changing at 100, a draft can identify the exact amount and two observed results. Only the independent rule determines which value to assert. Approval to add a test does not authorize replacing an existing expectation. [Experiment 0C](experiment-0c.md) measures whether this protection adds value.

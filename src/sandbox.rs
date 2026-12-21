@@ -1,0 +1,272 @@
+use crate::{Result, Target};
+use serde_json::{Value, json};
+use std::{
+    io::Read,
+    path::Path,
+    process::{Command, Stdio},
+};
+
+pub const IMAGE: &str = "mirror.gcr.io/library/gradle:8.14.3-jdk21";
+const SCRIPT: &str = r#"
+set -eu
+cd /tmp
+mkdir buildrun
+cd buildrun
+printf "plugins { id 'java' }\nsourceSets.main.java.srcDirs = ['/snapshot/main']\n" > build.gradle
+gradle --offline --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx256m compileJava >/dev/null || exit 31
+javac -proc:none /snapshot/Probe.java -d . || exit 32
+if [[ "$1" == "@check" ]]; then
+  n=$2
+  shift 2
+  ints=("${@:1:n}")
+  shift "$n"
+  cp=.:build/classes/java/main
+  java -Xmx96m -cp "$cp" Probe >inventory || exit 33
+  while read -r action owner method kind; do
+    case "$action" in
+      skip) echo "skip $owner $method $kind" ;;
+      end) echo end ;;
+      run)
+        echo "run $owner $method $kind"
+        if [[ "$kind" == int ]]; then
+          values=("${ints[@]}")
+        else
+          values=("$@")
+        fi
+        for run in 1 2; do
+          timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "$cp" Probe "$owner" "$method" "$kind" "$run" "${values[@]}" </dev/null || { echo failed; break; }
+        done
+        echo done ;;
+      *) exit 33 ;;
+    esac
+  done <inventory
+  exit 0
+fi
+for run in 1 2; do
+  java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp .:build/classes/java/main Probe "$1" "$2" "$3" "$run" "${@:4}" || exit 33
+done
+"#;
+pub fn image() -> Result<String> {
+    let output = Command::new("docker")
+        .args(["image", "inspect", "--format", "{{.Id}}", IMAGE])
+        .output()?;
+    let id = String::from_utf8(output.stdout)?.trim().to_owned();
+    if !output.status.success() || !id.starts_with("sha256:") {
+        return Err("isolation unavailable: pull the required Gradle image first".into());
+    }
+    Ok(id)
+}
+
+pub fn execute(dir: &Path, target: &Target, inputs: &[i64], image: &str) -> Result<Vec<Value>> {
+    let args = [
+        target.class.clone(),
+        target.method.clone(),
+        target.kind.clone(),
+    ];
+    let data = run(dir, &args, inputs, image)?;
+    parse(&data, inputs)
+}
+
+pub fn batch(dir: &Path, ints: &[i64], longs: &[i64], image: &str) -> Result<String> {
+    run(
+        dir,
+        &["@check".to_owned(), ints.len().to_string()],
+        &[ints, longs].concat(),
+        image,
+    )
+}
+
+fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<String> {
+    let path = dir.to_str().ok_or("unsupported path")?;
+    if path.contains([',', '"']) {
+        return Err("unsupported mount path".into());
+    }
+    let mut child = Command::new("docker")
+        .args([
+            "run",
+            "--rm",
+            "--pull=never",
+            "--init",
+            "--network=none",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--user=1000:1000",
+            "--memory=1g",
+            "--memory-swap=1g",
+            "--cpus=1",
+            "--pids-limit=160",
+            "--ulimit",
+            "nofile=512:512",
+            "--log-driver=none",
+            "--env",
+            "HTTP_PROXY=",
+            "--env",
+            "http_proxy=",
+            "--env",
+            "HTTPS_PROXY=",
+            "--env",
+            "https_proxy=",
+            "--env",
+            "ALL_PROXY=",
+            "--env",
+            "all_proxy=",
+            "--env",
+            "FTP_PROXY=",
+            "--env",
+            "ftp_proxy=",
+            "--env",
+            "NO_PROXY=",
+            "--env",
+            "no_proxy=",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,size=384m,mode=1777",
+            "--tmpfs",
+            "/home/gradle/.gradle:rw,nosuid,nodev,size=16m,mode=1777",
+            "--env",
+            "GRADLE_USER_HOME=/tmp/gradle",
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "JAVA_TOOL_OPTIONS=-Duser.home=/tmp",
+            "--mount",
+            &format!("type=bind,src={path},dst=/snapshot,readonly"),
+            "--entrypoint",
+            "timeout",
+            image,
+            "--kill-after=3s",
+            "90s",
+            "bash",
+            "-c",
+            SCRIPT,
+            "mnm",
+        ])
+        .args(args)
+        .args(inputs.iter().map(i64::to_string))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut data = Vec::new();
+    let mut stream = child.stdout.take().ok_or("missing output")?;
+    stream.by_ref().take(2_000_001).read_to_end(&mut data)?;
+    std::io::copy(&mut stream, &mut std::io::sink())?;
+    let status = child.wait()?;
+    if !status.success() {
+        return Err(match status.code() {
+            Some(31) => "Gradle compilation failed in isolated Java subset",
+            Some(32) => "helper compilation failed",
+            Some(33) => "unsupported method or invocation failed",
+            Some(124 | 137) => "execution limit reached",
+            _ => "isolation unavailable or sandbox failed",
+        }
+        .into());
+    }
+    if data.len() > 2_000_000 {
+        return Err("output limit reached".into());
+    }
+    Ok(String::from_utf8(data)?)
+}
+
+pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
+    let mut lines = data.lines();
+    let mut passes = Vec::new();
+    for reverse in [false, true] {
+        let mut pass = Vec::new();
+        for i in 0..inputs.len() {
+            let n = if reverse {
+                inputs[inputs.len() - 1 - i]
+            } else {
+                inputs[i]
+            };
+            let mut row = lines.next().ok_or("missing observation")?.split(':');
+            if row.next() != Some(n.to_string().as_str()) {
+                return Err("observation mismatch".into());
+            }
+            let kind = row.next().ok_or("missing channel")?;
+            if !matches!(
+                kind,
+                "null"
+                    | "throw"
+                    | "java.lang.String"
+                    | "boolean"
+                    | "char"
+                    | "int"
+                    | "long"
+                    | "byte"
+                    | "short"
+                    | "float"
+                    | "double"
+            ) {
+                return Err("invalid channel".into());
+            }
+            let raw = row.next().ok_or("missing result")?;
+            if row.next().is_some()
+                || raw.len() > 2048
+                || !raw.len().is_multiple_of(4)
+                || !raw.is_ascii()
+            {
+                return Err("invalid observation".into());
+            }
+            let units = (0..raw.len())
+                .step_by(4)
+                .map(|i| u16::from_str_radix(&raw[i..i + 4], 16))
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            pass.push(json!({"type":kind,"value":String::from_utf16(&units)?}));
+        }
+        if reverse {
+            pass.reverse()
+        }
+        passes.push(pass);
+    }
+    if lines.next().is_some() {
+        return Err("unexpected helper output".into());
+    }
+    if passes[0] != passes[1] {
+        return Err("unstable observations across clean JVM runs".into());
+    }
+    Ok(passes.remove(0))
+}
+#[test]
+fn rejects_partial_or_unstable() {
+    assert!(parse("1:int:0031\n2:int:0032\n2:int:0032\n1:int:0031\n", &[1, 2]).is_ok());
+    assert!(parse("1:int:0031\n", &[1]).is_err());
+    assert!(parse("1:int:0031\n1:int:0032\n", &[1]).is_err());
+    assert!(parse("1:int:0031\n1:int:0031\n", &[1]).is_ok());
+}
+
+#[test]
+#[ignore = "runs a disposable Java isolation canary in Docker"]
+fn isolation_canary() -> Result<()> {
+    let image = image()?;
+    let tmp = tempfile::tempdir_in(std::env::current_dir()?)?;
+    let dir = tmp.path().join("snapshot");
+    let source = r#"
+ public class Canary {
+   public static int run(int input) throws Exception {
+     if (!System.getenv().getOrDefault("HTTPS_PROXY","").isEmpty()) return 1;
+     if (System.getenv("MNM_PRIVATE_SENTINEL") != null) return 2;
+     if (java.nio.file.Files.isWritable(java.nio.file.Path.of("/snapshot/Probe.java"))) return 3;
+     for (var nic : java.net.NetworkInterface.networkInterfaces().toList()) {
+        if (nic.isUp() && !nic.isLoopback()) return 4;
+     }
+     return input;
+   }
+ }
+ "#;
+    let snapshot = crate::Snapshot {
+        rev: "canary".into(),
+        main: std::collections::BTreeMap::from([("Canary.java".to_owned(), source.to_owned())]),
+        tests: Default::default(),
+    };
+    snapshot.stage(&dir)?;
+    let target = Target {
+        class: "Canary".into(),
+        method: "run".into(),
+        kind: "int".into(),
+    };
+    let results = execute(&dir, &target, &[17, 23], &image)?;
+    assert_eq!(results[0]["value"], "17");
+    assert_eq!(results[1]["value"], "23");
+    Ok(())
+}

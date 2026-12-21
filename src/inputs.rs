@@ -1,0 +1,122 @@
+use std::collections::BTreeSet;
+
+pub fn generate(strategy: &str, literals: &[i64], int: bool) -> Vec<i64> {
+    let mut inputs = BTreeSet::new();
+    let (min, max) = if int {
+        (i32::MIN as i64, i32::MAX as i64)
+    } else {
+        (i64::MIN, i64::MAX)
+    };
+    if matches!(strategy, "boundary" | "combined") {
+        inputs.extend([min, min + 1, -1, 0, 1, max - 1, max]);
+    }
+    if matches!(strategy, "changed" | "combined") {
+        for &n in literals {
+            inputs.extend([n.saturating_sub(1), n, n.saturating_add(1)]);
+        }
+    }
+    if matches!(strategy, "random" | "combined") {
+        let mut state = 42u64;
+        for _ in 0..64 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            inputs.insert(if int {
+                state as i32 as i64
+            } else {
+                state as i64
+            });
+        }
+    }
+    inputs
+        .into_iter()
+        .filter(|n| (min..=max).contains(n))
+        .collect()
+}
+
+// Remove ordinary Java comments and quoted literals before collecting numeric hints.
+// Preserve newlines so positional comparisons still line up.
+pub fn code_only(src: &str) -> String {
+    let bytes = src.as_bytes();
+    let mut out = bytes.to_vec();
+    let mut i = 0;
+    while i < bytes.len() {
+        let tail = &bytes[i..];
+        let (open, close, quoted): (usize, &[u8], bool) = if tail.starts_with(b"//") {
+            (2, b"\n", false)
+        } else if tail.starts_with(b"/*") {
+            (2, b"*/", false)
+        } else if tail.starts_with(b"\"\"\"") {
+            (3, b"\"\"\"", true)
+        } else if tail[0] == b'"' || tail[0] == b'\'' {
+            (1, &tail[..1], true)
+        } else {
+            i += 1;
+            continue;
+        };
+        let start = i;
+        i += open;
+        while i < bytes.len() {
+            if bytes[i..].starts_with(close) {
+                i += close.len();
+                break;
+            }
+            if quoted && bytes[i] == b'\\' && i + 1 < bytes.len() {
+                i += 1
+            }
+            i += 1;
+        }
+        for ch in &mut out[start..i] {
+            if *ch != b'\n' {
+                *ch = b' '
+            }
+        }
+    }
+    String::from_utf8(out).expect("only complete literal or comment spans were removed")
+}
+
+pub fn numbers(s: &str) -> Vec<i64> {
+    let src = code_only(s);
+    let mut out = Vec::new();
+    for (i, _) in src.match_indices(|c: char| c.is_ascii_digit()) {
+        let prev = src[..i].chars().next_back();
+        if prev.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '.')) {
+            continue;
+        }
+        let part = &src[i..];
+        let len = part
+            .find(|c: char| !c.is_ascii_digit() && c != '_')
+            .unwrap_or(part.len());
+        let suffix = part[len..].chars().next();
+        if suffix
+            .is_some_and(|c| c.is_alphanumeric() && !matches!(c, 'd' | 'D' | 'l' | 'L' | 'f' | 'F'))
+        {
+            continue;
+        }
+        let start = if prev == Some('-') { i - 1 } else { i };
+        if let Ok(value) = src[start..i + len].replace('_', "").parse() {
+            out.push(value)
+        }
+    }
+    out
+}
+#[test]
+fn signed_edges() {
+    assert_eq!(numbers("n >= -1_000L && n < 1024d"), [-1000, 1024]);
+    assert_eq!(
+        generate("changed", &[i64::MAX], false),
+        [i64::MAX - 1, i64::MAX]
+    );
+    assert_eq!(
+        generate("changed", &[i32::MIN as i64], true),
+        [i32::MIN as i64, i32::MIN as i64 + 1]
+    );
+}
+
+#[test]
+fn ignores_text_and_identifier_numbers() {
+    assert_eq!(
+        numbers("/* 77 */ if (value2 < 1_024L) return \"49\"; // 33"),
+        [1024]
+    );
+}
