@@ -467,17 +467,266 @@ fn differences_in_instance_methods_are_reported() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
-fn equal_instance_results_do_not_cover_a_change() {
+fn equal_instance_results_with_readable_state_cover_a_change() {
     let report = check_box(
-        "public int same(int n) { return n; }",
+        "private int count; public int same(int n) { count = n; return n; }",
+        "count = n; return n;",
+        "count = n + 0; return n + 0;",
+    );
+    assert_eq!(report["status"], "no_difference_observed", "{report}");
+    assert_eq!(report["compared"], 1, "{report}");
+    assert_eq!(report["methods"][0]["state"], "complete", "{report}");
+    assert_eq!(report["unverified_changes"], serde_json::json!([]));
+    assert_eq!(report["partial"], false, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn unreadable_instance_state_does_not_cover_a_change() {
+    let report = check_box(
+        "private final java.util.zip.Deflater d = new java.util.zip.Deflater(); public int same(int n) { return n; }",
         "return n;",
         "return n + 0;",
     );
     assert_eq!(report["status"], "inconclusive", "{report}");
     assert_eq!(report["compared"], 1, "{report}");
+    assert_eq!(report["methods"][0]["state"], "unreadable", "{report}");
+    assert_eq!(
+        report["methods"][0]["unreadable_fields"],
+        serde_json::json!(["d"]),
+        "{report}"
+    );
     assert_eq!(
         report["unverified_changes"],
         serde_json::json!(["demo.Box.same(int)"])
+    );
+    assert_eq!(report["partial"], true, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn void_state_mutation_is_caught_without_leaking_values() {
+    let add = check_box(
+        "private int count; public void add(int n) { count += n; }",
+        "count += n;",
+        "count += n + 1;",
+    );
+    assert_eq!(add["status"], "difference_observed", "{add}");
+    assert_eq!(add["methods"][0]["method"], "demo.Box.add(int)", "{add}");
+    assert_eq!(
+        add["methods"][0]["smallest_observed"]["state_differences"],
+        serde_json::json!(["count"]),
+        "{add}"
+    );
+
+    let reset = check_box(
+        "private int count = 5; public void reset() { count = 0; }",
+        "count = 0;",
+        "count = 1;",
+    );
+    assert_eq!(reset["status"], "difference_observed", "{reset}");
+    assert_eq!(reset["methods"][0]["method"], "demo.Box.reset()", "{reset}");
+    assert_eq!(
+        reset["methods"][0]["smallest_observed"]["input"],
+        serde_json::json!([]),
+        "{reset}"
+    );
+    assert_eq!(
+        reset["methods"][0]["smallest_observed"]["state_differences"],
+        serde_json::json!(["count"]),
+        "{reset}"
+    );
+
+    let secret = check_box(
+        r#"private final java.util.TreeMap<String, String> map = new java.util.TreeMap<>();
+           private final java.util.ArrayList<String> list = new java.util.ArrayList<>();
+           private final byte[] bytes = new byte[] {1, 2};
+           public void store(String s) { map.put("k", "SECRET_VALUE_999"); list.add("SECRET_VALUE_999"); }"#,
+        "bytes = new byte[] {1, 2};",
+        "bytes = new byte[] {1, 3};",
+    );
+    assert_eq!(secret["status"], "difference_observed", "{secret}");
+    assert_eq!(secret["methods"][0]["state"], "complete", "{secret}");
+    assert!(
+        secret["methods"][0].get("unreadable_fields").is_none(),
+        "{secret}"
+    );
+    assert!(
+        !secret.to_string().contains("SECRET_VALUE_999"),
+        "secret leaked: {secret}"
+    );
+    let method_text = secret["methods"][0].to_string();
+    assert!(
+        !method_text.as_bytes().windows(32).any(|w| w
+            .iter()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))),
+        "digest leaked: {method_text}"
+    );
+    assert_eq!(
+        secret["methods"][0]["smallest_observed"]["state_differences"],
+        serde_json::json!(["bytes"]),
+        "{secret}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn exception_after_partial_state_mutation_is_caught() {
+    let report = check_box(
+        "private int count; public void fail(int n) { count = 1; throw new IllegalStateException(); }",
+        "count = 1;",
+        "count = 2;",
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(
+        report["methods"][0]["smallest_observed"]["state_differences"],
+        serde_json::json!(["count"]),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn renamed_private_field_is_inconclusive_not_green_or_diff() {
+    let report = check_box(
+        "private int a = 1; public int get() { return a; }",
+        "private int a = 1; public int get() { return a; }",
+        "private int b = 1; public int get() { return b; }",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["changed"], 0, "{report}");
+    assert_eq!(report["methods"][0]["state"], "schema_changed", "{report}");
+    assert_eq!(report["methods"][0]["status"], "inconclusive", "{report}");
+    assert_eq!(
+        report["unverified_changes"],
+        serde_json::json!(["demo.Box (declarations)", "demo.Box.get()"]),
+        "{report}"
+    );
+    assert_eq!(report["partial"], true, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn cyclic_and_nondeterministic_state() {
+    let cyclic = check_box(
+        "private Box self; public void link() { self = this; }",
+        "self = this;",
+        "this.self = this;",
+    );
+    assert_eq!(cyclic["status"], "no_difference_observed", "{cyclic}");
+    assert_eq!(cyclic["methods"][0]["state"], "complete", "{cyclic}");
+
+    let nondet = check_box(
+        "private final long t = System.nanoTime(); public int get() { return 1; }",
+        "return 1;",
+        "return 1;",
+    );
+    assert_eq!(nondet["status"], "inconclusive", "{nondet}");
+    assert_eq!(nondet["failed"], 1, "{nondet}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn state_hash_aliasing_collections_surrogates_and_bounds() {
+    // Cross-field aliasing change must be caught.
+    let alias = check_box(
+        "private java.util.List<Integer> a = new java.util.ArrayList<>(); private java.util.List<Integer> b = a; public void go() {}",
+        "b = a;",
+        "b = new java.util.ArrayList<>();",
+    );
+    assert_eq!(alias["status"], "difference_observed", "{alias}");
+    assert_eq!(alias["methods"][0]["state"], "complete", "{alias}");
+
+    // LinkedHashSet ordering change must be caught.
+    let ordered = check_box(
+        "private final java.util.LinkedHashSet<String> s = new java.util.LinkedHashSet<>(java.util.List.of(\"a\", \"b\")); public void go() {}",
+        "\"a\", \"b\"",
+        "\"b\", \"a\"",
+    );
+    assert_eq!(ordered["status"], "difference_observed", "{ordered}");
+
+    // HashSet/HashMap are order-independent across equal contents.
+    let unordered = check_box(
+        "private final java.util.HashSet<String> s = new java.util.HashSet<>(java.util.List.of(\"a\", \"b\")); private final java.util.HashMap<String, Integer> m = new java.util.HashMap<>(); public void go() { m.put(\"x\", 1); m.put(\"y\", 2); }",
+        "m.put(\"x\", 1); m.put(\"y\", 2);",
+        "m.put(\"y\", 2); m.put(\"x\", 1);",
+    );
+    assert_eq!(unordered["status"], "no_difference_observed", "{unordered}");
+    assert_eq!(unordered["methods"][0]["state"], "complete", "{unordered}");
+
+    // Wrapped collections and empty EnumSet must be marked unreadable.
+    let wrapped = check_box(
+        "enum E { A } private final java.util.Map<String, String> w = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>()); private final java.util.Set<E> e = java.util.EnumSet.noneOf(E.class); public void go() {}",
+        "public void go() {}",
+        "public void go() { int x = 1; }",
+    );
+    assert_eq!(wrapped["status"], "inconclusive", "{wrapped}");
+    assert_eq!(wrapped["methods"][0]["state"], "unreadable", "{wrapped}");
+    assert_eq!(
+        wrapped["methods"][0]["unreadable_fields"],
+        serde_json::json!(["e", "w"]),
+        "{wrapped}"
+    );
+
+    // Unpaired UTF-16 surrogates must not collapse to U+FFFD.
+    let surrogate = check_box(
+        "private final String s = \"\\uD800\"; public void go() {}",
+        "\\uD800",
+        "\\uD801",
+    );
+    assert_eq!(surrogate["status"], "difference_observed", "{surrogate}");
+
+    // ByteBuffer order change must be caught.
+    let buf = check_box(
+        "private final java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.BIG_ENDIAN); public void go() {}",
+        "BIG_ENDIAN",
+        "LITTLE_ENDIAN",
+    );
+    assert_eq!(buf["status"], "difference_observed", "{buf}");
+
+    // MAX_DEPTH overflow must yield unreadable, not crash or false clean.
+    let deep = check_box(
+        "static class Node { Node next; } private final Node root = build(); private static Node build() { Node n = null; for (int i = 0; i < 20; i++) { Node p = new Node(); p.next = n; n = p; } return n; } public void go() {}",
+        "public void go() {}",
+        "public void go() { int x = 1; }",
+    );
+    assert_eq!(deep["status"], "inconclusive", "{deep}");
+    assert_eq!(deep["methods"][0]["state"], "unreadable", "{deep}");
+    assert_eq!(
+        deep["methods"][0]["unreadable_fields"],
+        serde_json::json!(["root"]),
+        "{deep}"
+    );
+
+    // Inherited/shadowed superclass fields must be labeled distinctly and compared.
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Parent.java",
+            "package demo; public class Parent { protected int x = 1; }",
+        ),
+        (
+            "src/main/java/demo/Child.java",
+            "package demo; public class Child extends Parent { private int x = 2; public void bump() { super.x = 3; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Child.java"),
+        "super.x = 3;",
+        "super.x = 4;",
+    );
+    let inherited = check_in(dir.path(), &[]).1;
+    assert_eq!(inherited["status"], "difference_observed", "{inherited}");
+    let bump = inherited["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Child.bump()")
+        .unwrap();
+    assert_eq!(bump["state"], "complete", "{bump}");
+    assert_eq!(
+        bump["smallest_observed"]["state_differences"],
+        serde_json::json!(["demo.Parent#x"]),
+        "{bump}"
     );
 }
 
@@ -530,7 +779,7 @@ fn hanging_instance_methods_do_not_lose_the_other_results() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
-fn instance_eligibility_and_zero_arg_void() {
+fn instance_eligibility_rules() {
     let dir = committed_project(&[
         (
             "src/main/java/demo/Outer.java",
@@ -545,7 +794,6 @@ public class Outer {
     public Inner() {}
     public int bad(int n) { return n; }
   }
-  public void noop() {}
 }
 "#,
         ),
@@ -580,7 +828,6 @@ class Hidden {
     let skipped = report["unsupported_after"].as_array().unwrap();
     for needle in [
         "demo.Outer$Inner.bad(int)",
-        "demo.Outer.noop()",
         "demo.Hidden$Inside.bad(int)",
         "demo.Base.bad(int)",
     ] {

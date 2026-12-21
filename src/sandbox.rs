@@ -1,6 +1,7 @@
 use crate::{Result, Target};
 use serde_json::{Value, json};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     io::Read,
     path::Path,
     process::{Command, Stdio},
@@ -216,10 +217,65 @@ fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<Strin
     Ok(String::from_utf8(data)?)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Observation {
+    pub result: Value,
+    /// `None` for static methods; `Some(map)` for instance methods where `None` means unreadable (`?`).
+    pub state: Option<BTreeMap<String, Option<String>>>,
+}
+
+fn valid_digest(raw: &str) -> bool {
+    raw.len() == 32
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn parse_fields_header(line: &str) -> Result<Vec<String>> {
+    let raw = line
+        .strip_prefix("fields:")
+        .ok_or("missing fields header")?;
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut seen = BTreeSet::new();
+    let mut names = Vec::new();
+    for name in raw.split(',') {
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|b| (0x21..=0x7e).contains(&b) && !matches!(b, b':' | b'?'))
+            || !seen.insert(name)
+        {
+            return Err("invalid fields header".into());
+        }
+        names.push(name.to_owned());
+    }
+    Ok(names)
+}
+
 pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
+    Ok(parse_observations(data, inputs, false)?
+        .into_iter()
+        .map(|obs| obs.result)
+        .collect())
+}
+
+pub fn parse_observations(
+    data: &str,
+    inputs: &[i64],
+    with_state: bool,
+) -> Result<Vec<Observation>> {
     let mut lines = data.lines();
     let mut passes = Vec::new();
     for reverse in [false, true] {
+        let field_names = if with_state {
+            Some(parse_fields_header(
+                lines.next().ok_or("missing fields header")?,
+            )?)
+        } else {
+            None
+        };
         let mut pass = Vec::new();
         for i in 0..inputs.len() {
             let n = if reverse {
@@ -251,18 +307,48 @@ pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
                 return Err("invalid channel".into());
             }
             let raw = row.next().ok_or("missing result")?;
-            if row.next().is_some()
-                || raw.len() > 2048
-                || !raw.len().is_multiple_of(4)
-                || !raw.is_ascii()
-            {
+            if raw.len() > 2048 || !raw.len().is_multiple_of(4) || !raw.is_ascii() {
                 return Err("invalid observation".into());
             }
+            let state = if let Some(names) = &field_names {
+                let raw_digests = row.next().ok_or("missing state digests")?;
+                if row.next().is_some() {
+                    return Err("invalid observation".into());
+                }
+                let digests = if raw_digests.is_empty() {
+                    Vec::new()
+                } else {
+                    raw_digests.split(',').collect::<Vec<_>>()
+                };
+                if digests.len() != names.len() {
+                    return Err("invalid state digest count".into());
+                }
+                let mut map = BTreeMap::new();
+                for (name, digest) in names.iter().zip(digests) {
+                    let parsed = if digest == "?" {
+                        None
+                    } else if valid_digest(digest) {
+                        Some(digest.to_owned())
+                    } else {
+                        return Err("invalid state digest".into());
+                    };
+                    map.insert(name.clone(), parsed);
+                }
+                Some(map)
+            } else {
+                if row.next().is_some() {
+                    return Err("invalid observation".into());
+                }
+                None
+            };
             let units = (0..raw.len())
                 .step_by(4)
                 .map(|i| u16::from_str_radix(&raw[i..i + 4], 16))
                 .collect::<std::result::Result<Vec<_>, _>>()?;
-            pass.push(json!({"type":kind,"value":String::from_utf16(&units)?}));
+            pass.push(Observation {
+                result: json!({"type":kind,"value":String::from_utf16(&units)?}),
+                state,
+            });
         }
         if reverse {
             pass.reverse()
@@ -284,6 +370,45 @@ fn rejects_partial_or_unstable() {
     assert!(parse("1:int:0031\n1:int:0032\n", &[1]).is_err());
     assert!(parse("1:int:0031\n1:int:0031\n", &[1]).is_ok());
     assert!(parse("0:void:\n0:void:\n", &[0]).is_ok());
+}
+
+#[test]
+fn parses_state_digests_and_rejects_bad_or_unstable_state() {
+    let d1 = "0123456789abcdef0123456789abcdef";
+    let d2 = "fedcba9876543210fedcba9876543210";
+    let ok = format!("fields:a,b\n0:void::{d1},?\nfields:a,b\n0:void::{d1},?\n");
+    let obs = parse_observations(&ok, &[0], true).unwrap();
+    let state = obs[0].state.as_ref().unwrap();
+    assert_eq!(state["a"], Some(d1.to_owned()));
+    assert_eq!(state["b"], None);
+    let empty = "fields:\n0:int:0031:\nfields:\n0:int:0031:\n";
+    assert!(
+        parse_observations(empty, &[0], true).unwrap()[0]
+            .state
+            .as_ref()
+            .unwrap()
+            .is_empty()
+    );
+    let unstable = format!("fields:a\n0:void::{d1}\nfields:a\n0:void::{d2}\n");
+    assert!(parse_observations(&unstable, &[0], true).is_err());
+    let bad_count = format!("fields:a,b\n0:void::{d1}\nfields:a,b\n0:void::{d1}\n");
+    assert!(parse_observations(&bad_count, &[0], true).is_err());
+    let bad_hex = "fields:a\n0:void::NOTHEX\nfields:a\n0:void::NOTHEX\n";
+    assert!(parse_observations(bad_hex, &[0], true).is_err());
+    let dup = format!("fields:a,a\n0:void::{d1},{d1}\nfields:a,a\n0:void::{d1},{d1}\n");
+    assert!(parse_observations(&dup, &[0], true).is_err());
+    for bad in [
+        format!("0:void::{d1}\n0:void::{d1}\n"),
+        format!("other:a\n0:void::{d1}\nother:a\n0:void::{d1}\n"),
+        format!("fields:a:b\n0:void::{d1}\nfields:a:b\n0:void::{d1}\n"),
+        format!("fields:a?b\n0:void::{d1}\nfields:a?b\n0:void::{d1}\n"),
+        format!("fields:a b\n0:void::{d1}\nfields:a b\n0:void::{d1}\n"),
+        format!("fields:é\n0:void::{d1}\nfields:é\n0:void::{d1}\n"),
+        format!("fields:a\n0:void::{d1}:\nfields:a\n0:void::{d1}:\n"),
+    ] {
+        assert!(parse_observations(&bad, &[0], true).is_err(), "{bad}");
+    }
+    assert!(parse(&format!("0:void::{d1}\n0:void::{d1}\n"), &[0]).is_err());
 }
 
 #[test]
