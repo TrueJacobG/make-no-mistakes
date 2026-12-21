@@ -236,6 +236,10 @@ impl Snapshot {
         }
         fs::write(dir.join("Build.java"), include_str!("../java/Build.java"))?;
         fs::write(dir.join("Probe.java"), include_str!("../java/Probe.java"))?;
+        fs::write(
+            dir.join("Outline.java"),
+            include_str!("../java/Outline.java"),
+        )?;
         Ok(())
     }
     pub fn demo(&mut self) -> Result<()> {

@@ -18,6 +18,10 @@ javac -proc:none /snapshot/Probe.java -d . || exit 32
 cp=".:$(cat classpath)"
 if [[ "$1" == "@inventory" ]]; then
   cat uncompiled
+  if [[ -f /snapshot/outline ]]; then
+    javac -proc:none -d /tmp/tool /snapshot/Outline.java || exit 32
+    java -Xmx256m -cp /tmp/tool Outline /snapshot || exit 34
+  fi
   for i in $(cat compiled); do
     echo "module $i"
     java -Xmx96m -cp ".:$(cat "classpath-$i")" Probe "classes/$i" || exit 33
@@ -146,6 +150,7 @@ fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<Strin
             Some(31) => "Java compilation failed in isolated subset",
             Some(32) => "helper compilation failed",
             Some(33) => "unsupported method or invocation failed",
+            Some(34) => "cannot outline the changed sources",
             Some(124 | 137) => "execution limit reached",
             _ => "isolation unavailable or sandbox failed",
         }
