@@ -39,10 +39,10 @@ if [[ "$1" == "@inventory" ]]; then
 fi
 if [[ "$1" == "@cases" ]]; then
   used=0
-  while IFS=' ' read -r id module mode owner method kind; do
+  while IFS=' ' read -r id module mode owner ctor_kind method kind; do
     echo "run $id"
-    # Instance methods come last. They may not use up the time or output of the whole run.
-    if [[ $mode == new ]] && ((SECONDS >= 60 || used >= 1800000)); then
+    # Non-static targets come last. They may not use up the time or output of the whole run.
+    if [[ $mode != run ]] && ((SECONDS >= 60 || used >= 1800000)); then
       echo late
       echo done
       continue
@@ -50,13 +50,13 @@ if [[ "$1" == "@cases" ]]; then
     rm -f /tmp/harness/out.1 /tmp/harness/out.2
     ok=1
     for run in 1 2; do
-      (cd /tmp/work && timeout -k 1s 8s java -Xmx96m -Dmnm.out="/tmp/harness/out.$run" -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/buildrun:$(cat "/tmp/buildrun/classpath-$module")" Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null >/dev/null 2>&1) || { ok=0; break; }
+      (cd /tmp/work && timeout -k 1s 8s java -Xmx96m -Dmnm.out="/tmp/harness/out.$run" -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/buildrun:$(cat "/tmp/buildrun/classpath-$module")" Probe "$owner" "$mode" "$ctor_kind" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null >/dev/null 2>&1) || { ok=0; break; }
     done
     if [[ $ok -eq 0 || ! -f /tmp/harness/out.1 || -L /tmp/harness/out.1 || ! -f /tmp/harness/out.2 || -L /tmp/harness/out.2 ]]; then
       echo failed
     else
       size=$(( $(stat -c %s /tmp/harness/out.1) + $(stat -c %s /tmp/harness/out.2) ))
-      if [[ $mode == new ]] && ((used + size > 1800000)); then
+      if [[ $mode != run ]] && ((used + size > 1800000)); then
         echo late
         used=1800000
       else
@@ -255,7 +255,7 @@ fn parse_fields_header(line: &str) -> Result<Vec<String>> {
 }
 
 pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
-    Ok(parse_observations(data, inputs, false)?
+    Ok(parse_observations(data, inputs, false, false, false)?
         .into_iter()
         .map(|obs| obs.result)
         .collect())
@@ -265,6 +265,8 @@ pub fn parse_observations(
     data: &str,
     inputs: &[i64],
     with_state: bool,
+    is_ctor: bool,
+    allow_ctor_throw: bool,
 ) -> Result<Vec<Observation>> {
     let mut lines = data.lines();
     let mut passes = Vec::new();
@@ -292,7 +294,9 @@ pub fn parse_observations(
                 kind,
                 "null"
                     | "void"
+                    | "new"
                     | "throw"
+                    | "ctor_throw"
                     | "enum"
                     | "java.lang.String"
                     | "boolean"
@@ -306,8 +310,20 @@ pub fn parse_observations(
             ) {
                 return Err("invalid channel".into());
             }
+            if is_ctor && !matches!(kind, "new" | "throw") {
+                return Err("invalid channel".into());
+            }
+            if kind == "new" && !is_ctor {
+                return Err("invalid channel".into());
+            }
+            if kind == "ctor_throw" && (!with_state || is_ctor || !allow_ctor_throw) {
+                return Err("invalid channel".into());
+            }
             let raw = row.next().ok_or("missing result")?;
             if raw.len() > 2048 || !raw.len().is_multiple_of(4) || !raw.is_ascii() {
+                return Err("invalid observation".into());
+            }
+            if kind == "new" && !raw.is_empty() {
                 return Err("invalid observation".into());
             }
             let state = if let Some(names) = &field_names {
@@ -315,26 +331,33 @@ pub fn parse_observations(
                 if row.next().is_some() {
                     return Err("invalid observation".into());
                 }
-                let digests = if raw_digests.is_empty() {
-                    Vec::new()
+                if kind == "ctor_throw" || (is_ctor && kind == "throw") {
+                    if !raw_digests.is_empty() {
+                        return Err("invalid state digest count".into());
+                    }
+                    None
                 } else {
-                    raw_digests.split(',').collect::<Vec<_>>()
-                };
-                if digests.len() != names.len() {
-                    return Err("invalid state digest count".into());
-                }
-                let mut map = BTreeMap::new();
-                for (name, digest) in names.iter().zip(digests) {
-                    let parsed = if digest == "?" {
-                        None
-                    } else if valid_digest(digest) {
-                        Some(digest.to_owned())
+                    let digests = if raw_digests.is_empty() {
+                        Vec::new()
                     } else {
-                        return Err("invalid state digest".into());
+                        raw_digests.split(',').collect::<Vec<_>>()
                     };
-                    map.insert(name.clone(), parsed);
+                    if digests.len() != names.len() {
+                        return Err("invalid state digest count".into());
+                    }
+                    let mut map = BTreeMap::new();
+                    for (name, digest) in names.iter().zip(digests) {
+                        let parsed = if digest == "?" {
+                            None
+                        } else if valid_digest(digest) {
+                            Some(digest.to_owned())
+                        } else {
+                            return Err("invalid state digest".into());
+                        };
+                        map.insert(name.clone(), parsed);
+                    }
+                    Some(map)
                 }
-                Some(map)
             } else {
                 if row.next().is_some() {
                     return Err("invalid observation".into());
@@ -377,26 +400,34 @@ fn parses_state_digests_and_rejects_bad_or_unstable_state() {
     let d1 = "0123456789abcdef0123456789abcdef";
     let d2 = "fedcba9876543210fedcba9876543210";
     let ok = format!("fields:a,b\n0:void::{d1},?\nfields:a,b\n0:void::{d1},?\n");
-    let obs = parse_observations(&ok, &[0], true).unwrap();
+    let obs = parse_observations(&ok, &[0], true, false, false).unwrap();
     let state = obs[0].state.as_ref().unwrap();
     assert_eq!(state["a"], Some(d1.to_owned()));
     assert_eq!(state["b"], None);
     let empty = "fields:\n0:int:0031:\nfields:\n0:int:0031:\n";
     assert!(
-        parse_observations(empty, &[0], true).unwrap()[0]
+        parse_observations(empty, &[0], true, false, false).unwrap()[0]
+            .state
+            .as_ref()
+            .unwrap()
+            .is_empty()
+    );
+    let zero_field_throw = "fields:\n0:throw:0065:\nfields:\n0:throw:0065:\n";
+    assert!(
+        parse_observations(zero_field_throw, &[0], true, false, false).unwrap()[0]
             .state
             .as_ref()
             .unwrap()
             .is_empty()
     );
     let unstable = format!("fields:a\n0:void::{d1}\nfields:a\n0:void::{d2}\n");
-    assert!(parse_observations(&unstable, &[0], true).is_err());
+    assert!(parse_observations(&unstable, &[0], true, false, false).is_err());
     let bad_count = format!("fields:a,b\n0:void::{d1}\nfields:a,b\n0:void::{d1}\n");
-    assert!(parse_observations(&bad_count, &[0], true).is_err());
+    assert!(parse_observations(&bad_count, &[0], true, false, false).is_err());
     let bad_hex = "fields:a\n0:void::NOTHEX\nfields:a\n0:void::NOTHEX\n";
-    assert!(parse_observations(bad_hex, &[0], true).is_err());
+    assert!(parse_observations(bad_hex, &[0], true, false, false).is_err());
     let dup = format!("fields:a,a\n0:void::{d1},{d1}\nfields:a,a\n0:void::{d1},{d1}\n");
-    assert!(parse_observations(&dup, &[0], true).is_err());
+    assert!(parse_observations(&dup, &[0], true, false, false).is_err());
     for bad in [
         format!("0:void::{d1}\n0:void::{d1}\n"),
         format!("other:a\n0:void::{d1}\nother:a\n0:void::{d1}\n"),
@@ -406,9 +437,56 @@ fn parses_state_digests_and_rejects_bad_or_unstable_state() {
         format!("fields:é\n0:void::{d1}\nfields:é\n0:void::{d1}\n"),
         format!("fields:a\n0:void::{d1}:\nfields:a\n0:void::{d1}:\n"),
     ] {
-        assert!(parse_observations(&bad, &[0], true).is_err(), "{bad}");
+        assert!(
+            parse_observations(&bad, &[0], true, false, false).is_err(),
+            "{bad}"
+        );
     }
     assert!(parse(&format!("0:void::{d1}\n0:void::{d1}\n"), &[0]).is_err());
+}
+
+#[test]
+fn parses_ctor_and_ctor_throw_channels() {
+    let d1 = "0123456789abcdef0123456789abcdef";
+    let ctor_ok = format!("fields:x\n0:new::{d1}\nfields:x\n0:new::{d1}\n");
+    let obs = parse_observations(&ctor_ok, &[0], true, true, false).unwrap();
+    assert_eq!(obs[0].result["type"], "new");
+    assert_eq!(obs[0].state.as_ref().unwrap()["x"], Some(d1.to_owned()));
+    assert!(parse_observations(&ctor_ok, &[0], true, false, false).is_err());
+    assert!(parse_observations("0:new:\n0:new:\n", &[0], false, false, false).is_err());
+    let ctor_bad_payload = format!("fields:x\n0:new:0065:{d1}\nfields:x\n0:new:0065:{d1}\n");
+    assert!(parse_observations(&ctor_bad_payload, &[0], true, true, false).is_err());
+    let ctor_bad_channel = format!("fields:x\n0:int:0031:{d1}\nfields:x\n0:int:0031:{d1}\n");
+    assert!(parse_observations(&ctor_bad_channel, &[0], true, true, false).is_err());
+
+    let ctor_fail = "fields:x\n0:throw:0065:\nfields:x\n0:throw:0065:\n";
+    let obs = parse_observations(ctor_fail, &[0], true, true, false).unwrap();
+    assert_eq!(obs[0].result["type"], "throw");
+    assert!(obs[0].state.is_none());
+    assert!(parse_observations(ctor_fail, &[0], true, false, false).is_err());
+    let ctor_fail_with_digest =
+        format!("fields:x\n0:throw:0065:{d1}\nfields:x\n0:throw:0065:{d1}\n");
+    assert!(parse_observations(&ctor_fail_with_digest, &[0], true, true, false).is_err());
+
+    let ctor_throw = "fields:x\n0:ctor_throw:0065:\nfields:x\n0:ctor_throw:0065:\n";
+    let obs = parse_observations(ctor_throw, &[0], true, false, true).unwrap();
+    assert_eq!(obs[0].result["type"], "ctor_throw");
+    assert!(obs[0].state.is_none());
+    assert!(parse_observations(ctor_throw, &[0], true, false, false).is_err());
+    assert!(parse_observations(ctor_throw, &[0], true, true, true).is_err());
+    assert!(
+        parse_observations(
+            "0:ctor_throw:0065\n0:ctor_throw:0065\n",
+            &[0],
+            false,
+            false,
+            true
+        )
+        .is_err()
+    );
+    let ctor_throw_with_digest =
+        format!("fields:x\n0:ctor_throw:0065:{d1}\nfields:x\n0:ctor_throw:0065:{d1}\n");
+    assert!(parse_observations(&ctor_throw_with_digest, &[0], true, false, true).is_err());
 }
 
 #[test]

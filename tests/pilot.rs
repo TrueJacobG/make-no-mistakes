@@ -931,6 +931,252 @@ fn project_stdout_cannot_spoof_protocol() {
     assert_eq!(report["not_run"], serde_json::json!([]), "{report}");
 }
 
+#[test]
+#[ignore = "requires the local Docker image"]
+fn parameterized_constructor_validation_change_is_caught() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Age.java",
+        "package demo; public class Age { private final int v; public Age(int v) { if (v < 0) throw new IllegalArgumentException(); this.v = v; } public int get() { return v; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Age.java"),
+        "v < 0",
+        "v <= 0",
+    );
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let ctor = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Age.<init>(int)")
+        .unwrap_or_else(|| panic!("missing constructor: {report}"));
+    assert_eq!(ctor["kind"], "constructor", "{ctor}");
+    assert_eq!(ctor["status"], "difference_observed", "{ctor}");
+    assert_eq!(ctor["smallest_observed"]["input"], 0, "{ctor}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn parameterized_constructor_state_init_change_is_caught() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Box.java",
+        "package demo; public class Box { private final int max; public Box(int max) { this.max = max; } public int get() { return 0; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Box.java"),
+        "this.max = max;",
+        "this.max = max + 1;",
+    );
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let ctor = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Box.<init>(int)")
+        .unwrap_or_else(|| panic!("missing constructor: {report}"));
+    assert_eq!(ctor["kind"], "constructor", "{ctor}");
+    assert_eq!(ctor["status"], "difference_observed", "{ctor}");
+    assert_eq!(
+        ctor["smallest_observed"]["state_differences"],
+        serde_json::json!(["max"]),
+        "{ctor}"
+    );
+    assert_eq!(ctor["state"], "complete", "{ctor}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn instance_method_on_validated_parameterized_class() {
+    let src = "package demo; public class Positive { private final int v; public Positive(int v) { if (v <= 0) throw new IllegalArgumentException(); this.v = v; } public int add(int n) { return v + n; } }";
+    let dir = committed_project(&[("src/main/java/demo/Positive.java", src)]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Positive.java"),
+        "return v + n;",
+        "return v + n + 1;",
+    );
+    let (_, diff) = check_in(dir.path(), &[]);
+    assert_eq!(diff["status"], "difference_observed", "{diff}");
+    let add = diff["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Positive.add(int)")
+        .unwrap_or_else(|| panic!("missing add: {diff}"));
+    assert_eq!(add["status"], "difference_observed", "{add}");
+    assert_eq!(add["constructor"], "int", "{add}");
+    assert_eq!(add["receiver"], "new object per call", "{add}");
+    assert!(
+        add["smallest_observed"]["constructor_input"]
+            .as_i64()
+            .is_some_and(|v| v > 0),
+        "{add}"
+    );
+
+    std::fs::write(
+        dir.path().join("src/main/java/demo/Positive.java"),
+        src.replace("return v + n;", "return n + v;"),
+    )
+    .unwrap();
+    let (_, eq) = check_in(dir.path(), &[]);
+    assert_eq!(eq["status"], "no_difference_observed", "{eq}");
+    assert_eq!(eq["unverified_changes"], serde_json::json!([]), "{eq}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn java_record_with_compact_constructor() {
+    let src = "package demo; public record Limit(int max) { public Limit { if (max < 0) throw new IllegalArgumentException(); } public boolean allows(int n) { return n <= max; } }";
+    let file = "src/main/java/demo/Limit.java";
+    let dir = committed_project(&[(file, src)]);
+
+    // Edit compact constructor validation.
+    std::fs::write(dir.path().join(file), src.replace("max < 0", "max <= 0")).unwrap();
+    let (_, ctor_diff) = check_in(dir.path(), &[]);
+    assert_eq!(ctor_diff["status"], "difference_observed", "{ctor_diff}");
+    let ctor = ctor_diff["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Limit.<init>(int)")
+        .unwrap_or_else(|| panic!("missing record ctor: {ctor_diff}"));
+    assert_eq!(ctor["kind"], "constructor", "{ctor}");
+    assert_eq!(ctor["status"], "difference_observed", "{ctor}");
+    assert_eq!(ctor["smallest_observed"]["input"], 0, "{ctor}");
+
+    // Edit instance method on record.
+    std::fs::write(dir.path().join(file), src.replace("n <= max", "n < max")).unwrap();
+    let (_, method_diff) = check_in(dir.path(), &[]);
+    assert_eq!(
+        method_diff["status"], "difference_observed",
+        "{method_diff}"
+    );
+    let allows = method_diff["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Limit.allows(int)")
+        .unwrap_or_else(|| panic!("missing allows: {method_diff}"));
+    assert_eq!(allows["status"], "difference_observed", "{allows}");
+    assert_eq!(allows["constructor"], "int", "{allows}");
+    assert!(
+        allows["smallest_observed"]
+            .get("constructor_input")
+            .is_some(),
+        "{allows}"
+    );
+
+    // Equivalent edit covers unverified_changes.
+    std::fs::write(dir.path().join(file), src.replace("n <= max", "max >= n")).unwrap();
+    let (_, eq) = check_in(dir.path(), &[]);
+    assert_eq!(eq["status"], "no_difference_observed", "{eq}");
+    assert_eq!(eq["unverified_changes"], serde_json::json!([]), "{eq}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn candidate_only_parameterized_instance_reports_constructor_input() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Seed.java",
+        "package demo; public class Seed { private final int v; public Seed(int v) { this.v = v; } public int add(int n) { return v + n; } }",
+    )]);
+    std::fs::write(
+        dir.path().join("src/main/java/demo/Seed.java"),
+        "package demo; public class Seed { private final int v; public Seed(int v) { this.v = v; } public int add(int n) { return v + n; } public int sub(int n) { return v - n; } }",
+    )
+    .unwrap();
+    let (_, report) = check_in(dir.path(), &[]);
+    let sub = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Seed.sub(int)")
+        .unwrap_or_else(|| panic!("missing sub: {report}"));
+    assert_eq!(sub["status"], "candidate_only", "{sub}");
+    assert_eq!(sub["constructor"], "int", "{sub}");
+    let samples = sub["samples"].as_array().unwrap();
+    assert!(!samples.is_empty(), "{sub}");
+    assert!(
+        samples
+            .iter()
+            .all(|s| s.get("constructor_input").is_some() && s.get("input").is_some()),
+        "{sub}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn parameterized_constructor_that_always_throws_is_inconclusive() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Box.java",
+        "package demo; public class Box { public Box(int x) { throw new IllegalArgumentException(); } public int get() { return 0; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Box.java"),
+        "return 0;",
+        "return 1 - 1;",
+    );
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    let get = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Box.get()")
+        .unwrap_or_else(|| panic!("missing get: {report}"));
+    assert_eq!(get["status"], "inconclusive", "{get}");
+    assert_eq!(get["state"], "not_compared", "{get}");
+    assert_eq!(
+        get["reason"], "constructor threw on all sampled inputs",
+        "{get}"
+    );
+    let ctor = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Box.<init>(int)")
+        .unwrap_or_else(|| panic!("missing ctor: {report}"));
+    assert_eq!(ctor["status"], "inconclusive", "{ctor}");
+    assert_eq!(ctor["state"], "not_compared", "{ctor}");
+    assert!(report["failed"].as_u64().unwrap() >= 1, "{report}");
+    let unverified = report["unverified_changes"].as_array().unwrap();
+    assert!(
+        unverified
+            .iter()
+            .any(|s| s.as_str().is_some_and(|t| t.contains("demo.Box.get()"))),
+        "missing unverified demo.Box.get(): {report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn receiver_constructor_signature_change_is_inconclusive() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Box.java",
+        "package demo; public class Box { public Box(int max) {} public int get() { return 0; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Box.java"),
+        "public Box(int max)",
+        "public Box(long max)",
+    );
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    let get = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == "demo.Box.get()")
+        .unwrap_or_else(|| panic!("missing get: {report}"));
+    assert_eq!(get["status"], "inconclusive", "{get}");
+    assert_eq!(
+        get["reason"], "receiver constructor signature changed",
+        "{get}"
+    );
+    assert!(report["failed"].as_u64().unwrap() >= 1, "{report}");
+}
+
 fn with_commons_lang(version: &str) -> String {
     format!(
         "plugins {{ id 'java-library' }}\nrepositories {{ mavenCentral() }}\ndependencies {{ implementation 'org.apache.commons:commons-lang3:{version}' }}\n"

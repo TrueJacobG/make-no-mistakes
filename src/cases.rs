@@ -76,7 +76,7 @@ pub fn signature(spec: &str) -> String {
 
 impl Cases {
     pub fn plan(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Self> {
-        if spec.len() > 4096 || spec.split(['=', ',', '|']).any(|token| token.len() > 256) {
+        if spec.len() > 8192 || spec.split(['=', ',', '|']).any(|token| token.len() > 256) {
             return Err("method descriptor exceeds typed pilot limits".into());
         }
         // No parameters leaves one empty row, so the method still runs once.
@@ -85,7 +85,7 @@ impl Cases {
         } else {
             spec.split(',').collect::<Vec<_>>()
         };
-        if params.len() > 4 {
+        if params.len() > 8 {
             return Err("unsupported arity".into());
         }
         let signature = signature(spec);
@@ -163,6 +163,7 @@ impl Cases {
             }
         } else {
             'fill: for round in 0..LIMIT {
+                let before = selected.len();
                 for i in 0..sizes.len() {
                     for j in i + 1..sizes.len() {
                         for a in 0..sizes[i].max(sizes[j]) {
@@ -175,6 +176,9 @@ impl Cases {
                             selected.insert(row);
                         }
                     }
+                }
+                if selected.len() == before {
+                    break;
                 }
             }
         }
@@ -196,11 +200,19 @@ impl Cases {
     }
 
     pub fn input(&self, index: usize) -> Value {
-        let row = &self.rows[index];
-        if row.len() == 1 {
-            row[0].clone()
+        Self::format_slice(&self.rows[index])
+    }
+
+    pub fn split_input(&self, index: usize, ctor_arity: usize) -> (Value, Value) {
+        let (ctor, method) = self.rows[index].split_at(ctor_arity);
+        (Self::format_slice(ctor), Self::format_slice(method))
+    }
+
+    fn format_slice(values: &[Value]) -> Value {
+        if values.len() == 1 {
+            values[0].clone()
         } else {
-            Value::Array(row.clone())
+            Value::Array(values.to_vec())
         }
     }
 
@@ -262,8 +274,14 @@ mod tests {
         assert_eq!(empty.wire(), "\n");
         assert_eq!(empty.input(0), json!([]));
         assert!(!empty.truncated);
-        for bad in [",", ",int", "int,", "int,int,int,int,int"] {
+        for bad in [",", ",int", "int,", "int,int,int,int,int,int,int,int,int"] {
             assert!(Cases::plan(bad, &[], &[], &[]).is_err(), "{bad}");
         }
+        let combined = Cases::plan("int,boolean", &[5], &[], &[]).unwrap();
+        assert_eq!(combined.split_input(0, 1), (json!(5), json!(false)));
+        let eight = Cases::plan("int,int,int,int,int,int,int,int", &[0, 1], &[], &[]).unwrap();
+        assert_eq!(eight.rows.len(), 256);
+        let no_method = Cases::plan("int", &[7], &[], &[]).unwrap();
+        assert_eq!(no_method.split_input(0, 1), (json!(7), json!([])));
     }
 }

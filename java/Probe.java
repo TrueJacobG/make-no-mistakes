@@ -79,13 +79,6 @@ public final class Probe {
         return true;
     }
 
-    /** Whether {@code new Owner()} is ordinary public code. */
-    private static boolean constructible(Class<?> owner) {
-        return !Modifier.isAbstract(owner.getModifiers()) && !owner.isEnum()
-                && publiclyAccessible(owner)
-                && Arrays.stream(owner.getConstructors()).anyMatch(c -> c.getParameterCount() == 0);
-    }
-
     private static String descriptors(Class<?>[] params) {
         return Arrays.stream(params).map(Probe::descriptor)
                 .collect(java.util.stream.Collectors.joining(","));
@@ -651,6 +644,38 @@ public final class Probe {
         }
     }
 
+    private static boolean supportedConstructor(Constructor<?> c) {
+        Class<?>[] params = c.getParameterTypes();
+        return Modifier.isPublic(c.getModifiers()) && params.length <= 4
+                && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
+    }
+
+    private static Constructor<?> simplestConstructor(Class<?> owner) {
+        if (Modifier.isAbstract(owner.getModifiers()) || owner.isEnum() || !publiclyAccessible(owner)) {
+            return null;
+        }
+        return Arrays.stream(owner.getConstructors())
+                .filter(Probe::supportedConstructor)
+                .min(Comparator.<Constructor<?>>comparingInt(Constructor::getParameterCount)
+                        .thenComparing(c -> descriptors(c.getParameterTypes())))
+                .orElse(null);
+    }
+
+    private static String encodeText(String value) {
+        if (value.length() > 512) throw new IllegalArgumentException();
+        StringBuilder encoded = new StringBuilder();
+        for (int k = 0; k < value.length(); k++) {
+            encoded.append(HexFormat.of().toHexDigits(value.charAt(k)));
+        }
+        return encoded.toString();
+    }
+
+    private static void writeLine(PrintStream report, int[] written, String line) {
+        written[0] += line.getBytes(StandardCharsets.UTF_8).length + 1;
+        if (written[0] > 1_850_000) throw new IllegalStateException("report limit");
+        report.println(line);
+    }
+
     private static void inventory(PrintStream report, Path root) throws Exception {
         try (var files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
@@ -658,6 +683,21 @@ public final class Probe {
                 name = name.substring(0, name.length() - 6);
                 if (name.endsWith("package-info") || name.equals("module-info")) continue;
                 Class<?> owner = Class.forName(name, false, Probe.class.getClassLoader());
+                Constructor<?> simplest = simplestConstructor(owner);
+                boolean constructibleClass = !Modifier.isAbstract(owner.getModifiers())
+                        && !owner.isEnum() && publiclyAccessible(owner);
+                if (constructibleClass && safeName(name)) {
+                    Constructor<?>[] ctors = owner.getDeclaredConstructors();
+                    Arrays.sort(ctors, Comparator.comparing(Constructor::toString));
+                    for (Constructor<?> ctor : ctors) {
+                        if (ctor.isSynthetic()) continue;
+                        if (supportedConstructor(ctor) && ctor.getParameterCount() >= 1) {
+                            report.println("ctor " + name + " " + descriptors(ctor.getParameterTypes()));
+                        } else if (ctor.getParameterCount() >= 1) {
+                            report.println("skip " + ctor.toString().replace('\r', ' ').replace('\n', ' '));
+                        }
+                    }
+                }
                 Method[] methods = owner.getDeclaredMethods();
                 Arrays.sort(methods, Comparator.comparing(Method::toString));
                 for (Method method : methods) {
@@ -671,15 +711,36 @@ public final class Probe {
                             && publiclyAccessible(owner) && returnsSupported(result)) {
                         report.println("run " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
-                            && constructible(owner)
+                            && simplest != null
                             && (returnsSupported(result) || result == void.class)) {
-                        report.println("new " + name + " " + method.getName() + " " + descriptors(params));
+                        if (simplest.getParameterCount() == 0) {
+                            report.println("new " + name + " " + method.getName() + " " + descriptors(params));
+                        } else {
+                            report.println("ctor_new " + name + " " + descriptors(simplest.getParameterTypes())
+                                    + " " + method.getName() + " " + descriptors(params));
+                        }
                     } else {
                         report.println("skip " + method.toString().replace('\r', ' ').replace('\n', ' '));
                     }
                 }
             }
         }
+    }
+
+    private static Class<?>[] parseParams(String spec) throws Exception {
+        String[] names = (spec.isEmpty() || spec.equals("-")) ? new String[0] : spec.split(",");
+        Class<?>[] params = new Class<?>[names.length];
+        for (int i = 0; i < names.length; i++) params[i] = parameter(names[i]);
+        return params;
+    }
+
+    private static void emitFieldsHeader(PrintStream report, int[] written, List<FieldSlot> slots) {
+        StringBuilder header = new StringBuilder("fields:");
+        for (int k = 0; k < slots.size(); k++) {
+            if (k > 0) header.append(',');
+            header.append(slots.get(k).label());
+        }
+        writeLine(report, written, header.toString());
     }
 
     public static void main(String[] args) throws Exception {
@@ -697,71 +758,155 @@ public final class Probe {
                 inventory(report, Path.of(args[0]));
                 return;
             }
+            int[] written = new int[] {0};
+            boolean batch = args.length == 8 && args[6].equals("@cases");
+            if (batch) {
+                Class<?> owner = Class.forName(args[0]);
+                String mode = args[1];
+                Class<?>[] ctorParams = parseParams(args[2]);
+                String methodName = args[3];
+                Class<?>[] methodParams = parseParams(args[4]);
+                boolean reverse = args[5].equals("2");
+                String[] rows = Files.readAllLines(Path.of(args[7])).toArray(String[]::new);
+                boolean isCtor = mode.equals("ctor");
+                boolean isCtorNew = mode.equals("ctor_new");
+                boolean isNew = mode.equals("new");
+                boolean withState = isCtor || isCtorNew || isNew;
+                if (!mode.equals("run") && !withState) {
+                    throw new IllegalArgumentException();
+                }
+                if (withState && (Modifier.isAbstract(owner.getModifiers()) || owner.isEnum() || !publiclyAccessible(owner))) {
+                    throw new IllegalArgumentException();
+                }
+                Constructor<?> constructor = isCtor
+                        ? owner.getConstructor(methodParams)
+                        : (withState ? owner.getConstructor(ctorParams) : null);
+                if (constructor != null && !supportedConstructor(constructor)) {
+                    throw new IllegalArgumentException();
+                }
+                if ((isCtor || isCtorNew) && constructor.getParameterCount() == 0) {
+                    throw new IllegalArgumentException();
+                }
+                if (methodParams.length > 4
+                        || !Arrays.stream(methodParams).allMatch(t -> supports(t) && safeDescriptor(t))) {
+                    throw new IllegalArgumentException();
+                }
+                Method method = isCtor ? null : owner.getMethod(methodName, methodParams);
+                Class<?> type = isCtor ? owner : method.getReturnType();
+                if (!isCtor) {
+                    boolean isStatic = Modifier.isStatic(method.getModifiers());
+                    if ((mode.equals("run") && !isStatic) || (!mode.equals("run") && isStatic)) {
+                        throw new IllegalArgumentException();
+                    }
+                    if (!returnsSupported(type) && !(withState && type == void.class)) {
+                        throw new IllegalArgumentException();
+                    }
+                }
+                List<FieldSlot> slots = withState ? instanceFields(owner) : List.of();
+                if (withState) {
+                    emitFieldsHeader(report, written, slots);
+                }
+                int totalParams = isCtor ? methodParams.length : ctorParams.length + methodParams.length;
+                for (int j = 0; j < rows.length; j++) {
+                    int i = reverse ? rows.length - 1 - j : j;
+                    String[] fields = rows[i].split(",", -1);
+                    if (totalParams == 0 ? !rows[i].isEmpty() : fields.length != totalParams) {
+                        throw new IllegalArgumentException();
+                    }
+                    if (isCtor) {
+                        Object[] input = new Object[methodParams.length];
+                        for (int k = 0; k < input.length; k++) input[k] = decode(methodParams[k], fields[k]);
+                        Object receiver = null;
+                        String channel;
+                        String value;
+                        try {
+                            receiver = constructor.newInstance(input);
+                            channel = "new";
+                            value = "";
+                        } catch (InvocationTargetException e) {
+                            if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
+                                throw e;
+                            }
+                            channel = "throw";
+                            value = e.getCause().getClass().getName();
+                        }
+                        String state = receiver != null ? stateDigests(receiver, slots) : "";
+                        writeLine(report, written, i + ":" + channel + ":" + encodeText(value) + ":" + state);
+                        continue;
+                    }
+                    Object[] ctorInput = new Object[ctorParams.length];
+                    for (int k = 0; k < ctorInput.length; k++) ctorInput[k] = decode(ctorParams[k], fields[k]);
+                    Object[] methodInput = new Object[methodParams.length];
+                    for (int k = 0; k < methodInput.length; k++) {
+                        methodInput[k] = decode(methodParams[k], fields[ctorParams.length + k]);
+                    }
+                    Object receiver = null;
+                    if (withState) {
+                        try {
+                            receiver = constructor.newInstance(ctorInput);
+                        } catch (InvocationTargetException e) {
+                            if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
+                                throw e;
+                            }
+                            if (isCtorNew) {
+                                writeLine(report, written, i + ":ctor_throw:" + encodeText(e.getCause().getClass().getName()) + ":");
+                                continue;
+                            }
+                            throw e;
+                        }
+                    }
+                    String channel;
+                    String value;
+                    try {
+                        Object result = method.invoke(receiver, methodInput);
+                        channel = type == void.class ? "void" : result == null ? "null" : type.isEnum() ? "enum" : type.getName();
+                        value = result == null ? "" : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
+                    } catch (InvocationTargetException e) {
+                        if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
+                            throw e;
+                        }
+                        channel = "throw";
+                        value = e.getCause().getClass().getName();
+                    }
+                    String line = i + ":" + channel + ":" + encodeText(value)
+                            + (withState ? ":" + stateDigests(receiver, slots) : "");
+                    writeLine(report, written, line);
+                }
+                report.flush();
+                return;
+            }
+            // Non-batch path (`mnm compare` / `mnm demo`) remains static-only.
             boolean reverse = args[3].equals("2");
-            String[] names = args[2].isEmpty() ? new String[0] : args[2].split(",");
-            Class<?>[] params = new Class<?>[names.length];
-            for (int i = 0; i < names.length; i++) params[i] = parameter(names[i]);
+            Class<?>[] params = parseParams(args[2]);
             Class<?> owner = Class.forName(args[0]);
             Method method = owner.getMethod(args[1], params);
             Class<?> type = method.getReturnType();
-            boolean batch = args[4].equals("@cases");
-            boolean instance = !Modifier.isStatic(method.getModifiers());
-            if ((instance && !batch)
-                    || (instance && !constructible(owner))
-                    || (!returnsSupported(type) && !(instance && type == void.class))) {
+            if (!Modifier.isStatic(method.getModifiers()) || !returnsSupported(type)) {
                 throw new IllegalArgumentException();
             }
-            Constructor<?> constructor = instance ? owner.getConstructor() : null;
-            List<FieldSlot> slots = instance ? instanceFields(owner) : List.of();
-            String[] rows = batch ? Files.readAllLines(Path.of(args[5])).toArray(String[]::new)
-                                  : Arrays.copyOfRange(args, 4, args.length);
-            int written = 0;
-            if (instance) {
-                StringBuilder header = new StringBuilder("fields:");
-                for (int k = 0; k < slots.size(); k++) {
-                    if (k > 0) header.append(',');
-                    header.append(slots.get(k).label());
-                }
-                String h = header.toString();
-                written += h.getBytes(StandardCharsets.UTF_8).length + 1;
-                if (written > 1_850_000) throw new IllegalStateException("report limit");
-                report.println(h);
-            }
+            String[] rows = Arrays.copyOfRange(args, 4, args.length);
             for (int j = 0; j < rows.length; j++) {
                 int i = reverse ? rows.length - 1 - j : j;
                 String[] fields = rows[i].split(",", -1);
-                // A method without parameters has one row, and it is empty.
                 if (params.length == 0 ? !rows[i].isEmpty() : fields.length != params.length) {
                     throw new IllegalArgumentException();
                 }
                 Object[] input = new Object[params.length];
                 for (int k = 0; k < input.length; k++) input[k] = decode(params[k], fields[k]);
-                // A fresh object per call. A constructor that throws ends the run: nothing to compare.
-                Object receiver = instance ? constructor.newInstance() : null;
                 String channel;
                 String value;
                 try {
-                    Object result = method.invoke(receiver, input);
-                    channel = type == void.class ? "void" : result == null ? "null" : type.isEnum() ? "enum" : type.getName();
+                    Object result = method.invoke(null, input);
+                    channel = result == null ? "null" : type.isEnum() ? "enum" : type.getName();
                     value = result == null ? "" : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
                 } catch (InvocationTargetException e) {
-                    // A class that cannot load says nothing about the behavior of the method.
                     if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
                         throw e;
                     }
                     channel = "throw";
                     value = e.getCause().getClass().getName();
                 }
-                if (value.length() > 512) throw new IllegalArgumentException();
-                StringBuilder encoded = new StringBuilder();
-                for (int k = 0; k < value.length(); k++) {
-                    encoded.append(HexFormat.of().toHexDigits(value.charAt(k)));
-                }
-                String line = (batch ? Integer.toString(i) : rows[i]) + ":" + channel + ":" + encoded
-                        + (instance ? ":" + stateDigests(receiver, slots) : "");
-                written += line.getBytes(StandardCharsets.UTF_8).length + 1;
-                if (written > 1_850_000) throw new IllegalStateException("report limit");
-                report.println(line);
+                writeLine(report, written, rows[i] + ":" + channel + ":" + encodeText(value));
             }
             report.flush();
         } finally {

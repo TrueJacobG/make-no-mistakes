@@ -69,20 +69,30 @@ fn revisions(
     ))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Static,
+    Instance,
+    Ctor,
+}
+
 struct Observed {
     module: String,
     target: Target,
-    instance: bool,
+    kind: Kind,
+    ctor_arity: usize,
+    ctor_sig: String,
     cases: Cases,
     outcomes: Result<Vec<Observation>>,
 }
-/// A method the helper listed, before its inputs are planned.
+/// A method or constructor the helper listed, before its inputs are planned.
 struct Listed {
     module: usize,
     class: String,
+    ctor_spec: String,
     method: String,
     spec: String,
-    instance: bool,
+    kind: Kind,
 }
 #[derive(Default)]
 struct Inventory {
@@ -90,7 +100,7 @@ struct Inventory {
     skipped: Vec<String>,
     uncompiled: BTreeSet<String>,
     outline: Outline,
-    /// Instance methods that did not fit the run.
+    /// Instance methods and constructors that did not fit the run.
     not_run: BTreeSet<String>,
 }
 /// Listed metadata for one side, independent of its staged directory.
@@ -170,20 +180,27 @@ fn list(
         }
         // Preserve empty trailing `spec` for zero-argument instance methods.
         let fields: Vec<_> = line.split(' ').collect();
-        let [kind @ ("run" | "new"), class, method, spec] = fields.as_slice() else {
-            return Err("invalid inventory".into());
+        let (kind, class, ctor_spec, method, spec) = match fields.as_slice() {
+            ["run", class, method, spec] => (Kind::Static, *class, "", *method, *spec),
+            ["new", class, method, spec] => (Kind::Instance, *class, "", *method, *spec),
+            ["ctor", class, spec] => (Kind::Ctor, *class, "", "<init>", *spec),
+            ["ctor_new", class, ctor_spec, method, spec] => {
+                (Kind::Instance, *class, *ctor_spec, *method, *spec)
+            }
+            _ => return Err("invalid inventory".into()),
         };
-        let instance = *kind == "new";
         if class.is_empty()
             || method.is_empty()
-            || (!instance && spec.is_empty())
+            || (kind != Kind::Instance && spec.is_empty())
+            || (matches!(fields.first(), Some(&"ctor_new")) && ctor_spec.is_empty())
             || !clean_field(class)
+            || !clean_field(ctor_spec)
             || !clean_field(method)
             || !clean_field(spec)
         {
             return Err("invalid inventory".into());
         }
-        statics += usize::from(!instance);
+        statics += usize::from(kind == Kind::Static);
         if statics > 128 {
             return Err("too many public static methods for the pilot".into());
         }
@@ -193,9 +210,10 @@ fn list(
         let found = Listed {
             module,
             class: class.to_string(),
+            ctor_spec: ctor_spec.to_string(),
             method: method.to_string(),
             spec: spec.to_string(),
-            instance,
+            kind,
         };
         let key = format!("{class}.{method}({})", cases::signature(spec));
         if listed.insert(key, found).is_some() {
@@ -212,9 +230,9 @@ fn list(
     })
 }
 
-/// The instance methods to run, in order, and the ones left out. Each side has 128 slots shared
-/// between its static methods and the selected instance methods: changed members first, then the
-/// rest of changed classes.
+/// The instance methods and constructors to run, in order, and the ones left out. Each side has
+/// 128 slots shared between its static methods and the selected non-static targets: changed
+/// members first, then the rest of changed classes.
 fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTreeSet<String>) {
     let empty = Outline::default();
     let old = before.map_or(&empty, |side| &side.inventory.outline);
@@ -226,13 +244,18 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
     let max_statics = before
         .into_iter()
         .chain([after])
-        .map(|side| side.listed.values().filter(|l| !l.instance).count())
+        .map(|side| {
+            side.listed
+                .values()
+                .filter(|l| l.kind == Kind::Static)
+                .count()
+        })
         .max()
         .unwrap_or(0);
     let mut ranks = BTreeMap::new();
     for side in before.into_iter().chain([after]) {
         for (key, listed) in &side.listed {
-            if !listed.instance {
+            if listed.kind == Kind::Static {
                 continue;
             }
             let member = (
@@ -269,6 +292,10 @@ enum Decoded {
     Late,
 }
 
+fn dash(s: &str) -> &str {
+    if s.is_empty() { "-" } else { s }
+}
+
 fn execute(
     side: Side,
     order: &[String],
@@ -292,16 +319,24 @@ fn execute(
     let mut execution_order = Vec::new();
     let statics = listed
         .iter()
-        .filter(|(_, l)| !l.instance)
+        .filter(|(_, l)| l.kind == Kind::Static)
         .map(|(key, _)| key);
-    let instances = order
+    let non_statics = order
         .iter()
-        .filter(|key| listed.get(*key).is_some_and(|l| l.instance));
-    for key in statics.chain(instances) {
+        .filter(|key| listed.get(*key).is_some_and(|l| l.kind != Kind::Static));
+    for key in statics.chain(non_statics) {
         let found = &listed[key];
-        let cases = match Cases::plan(&found.spec, ints, longs, literals) {
+        let is_non_static = found.kind != Kind::Static;
+        let combined_spec = if found.ctor_spec.is_empty() {
+            found.spec.clone()
+        } else if found.spec.is_empty() {
+            found.ctor_spec.clone()
+        } else {
+            format!("{},{}", found.ctor_spec, found.spec)
+        };
+        let cases = match Cases::plan(&combined_spec, ints, longs, literals) {
             Ok(cases) => cases,
-            Err(_) if found.instance => {
+            Err(_) if is_non_static => {
                 inventory.not_run.insert(key.clone());
                 continue;
             }
@@ -309,7 +344,7 @@ fn execute(
         };
         let wire = cases.wire();
         let Some(rest) = remaining.checked_sub(wire.len()) else {
-            if found.instance {
+            if is_non_static {
                 inventory.not_run.insert(key.clone());
                 continue;
             }
@@ -319,25 +354,40 @@ fn execute(
         let id = execution_order.len();
         std::fs::write(path.join(format!("cases-{id}")), wire)?;
         execution_order.push(key.clone());
+        let (mode, ctor_sig, ctor_arity, method_sig) = match found.kind {
+            Kind::Static => ("run", String::new(), 0, cases.signature.clone()),
+            Kind::Ctor => ("ctor", String::new(), 0, cases.signature.clone()),
+            Kind::Instance if found.ctor_spec.is_empty() => {
+                ("new", String::new(), 0, cases.signature.clone())
+            }
+            Kind::Instance => (
+                "ctor_new",
+                cases::signature(&found.ctor_spec),
+                found.ctor_spec.split(',').count(),
+                cases::signature(&found.spec),
+            ),
+        };
         plan.push_str(&format!(
-            "{id} {} {} {} {} {}\n",
+            "{id} {} {mode} {} {} {} {}\n",
             found.module,
-            if found.instance { "new" } else { "run" },
             found.class,
+            dash(&ctor_sig),
             found.method,
-            cases.signature
+            dash(&method_sig)
         ));
         let target = Target {
             class: found.class.clone(),
             method: found.method.clone(),
-            kind: cases.signature.clone(),
+            kind: method_sig,
         };
         inventory.methods.insert(
             key.clone(),
             Observed {
                 module: modules[found.module].clone(),
                 target,
-                instance: found.instance,
+                kind: found.kind,
+                ctor_arity,
+                ctor_sig,
                 cases,
                 outcomes: Err("no execution".into()),
             },
@@ -352,13 +402,18 @@ fn execute(
                 .methods
                 .get_mut(&key)
                 .ok_or("missing execution target")?;
+            let with_state = entry.kind != Kind::Static;
+            let is_ctor = entry.kind == Kind::Ctor;
+            let allow_ctor_throw = entry.ctor_arity > 0;
             match decode(
                 &mut lines,
                 &id.to_string(),
                 entry.cases.rows.len(),
-                entry.instance,
+                with_state,
+                is_ctor,
+                allow_ctor_throw,
             )? {
-                Decoded::Late if entry.instance => {
+                Decoded::Late if with_state => {
                     inventory.methods.remove(&key);
                     inventory.not_run.insert(key);
                 }
@@ -378,6 +433,8 @@ fn decode(
     id: &str,
     count: usize,
     with_state: bool,
+    is_ctor: bool,
+    allow_ctor_throw: bool,
 ) -> Result<Decoded> {
     if lines.next() != Some(&format!("run {id}")) {
         return Err("mismatched method id".into());
@@ -398,6 +455,8 @@ fn decode(
         &raw,
         &(0..count as i64).collect::<Vec<_>>(),
         with_state,
+        is_ctor,
+        allow_ctor_throw,
     )))
 }
 
@@ -434,15 +493,23 @@ fn unverified<'a>(
 
 struct Comparison {
     matched: usize,
+    state_compared: usize,
     changes: usize,
     unmatched: usize,
+    ctor_throw_asymmetry: usize,
     witness: Value,
     state_complete: bool,
     schema_changed: bool,
     unreadable_fields: BTreeSet<String>,
 }
 
-fn compare_rows(old: &Cases, x: &[Observation], new: &Cases, y: &[Observation]) -> Comparison {
+fn compare_rows(
+    old: &Cases,
+    x: &[Observation],
+    new: &Cases,
+    y: &[Observation],
+    ctor_arity: usize,
+) -> Comparison {
     let mut prior = old
         .rows
         .iter()
@@ -450,8 +517,10 @@ fn compare_rows(old: &Cases, x: &[Observation], new: &Cases, y: &[Observation]) 
         .map(|(r, v)| (json!(r).to_string(), v))
         .collect::<BTreeMap<_, _>>();
     let mut matched = 0;
+    let mut state_compared = 0;
     let mut changes = 0;
     let mut missing = 0;
+    let mut ctor_throw_asymmetry = 0;
     let mut best = None;
     let mut witness = Value::Null;
     let mut schema_changed = false;
@@ -461,11 +530,23 @@ fn compare_rows(old: &Cases, x: &[Observation], new: &Cases, y: &[Observation]) 
             missing += 1;
             continue;
         };
+        if ctor_arity > 0 {
+            let old_threw = reference.result["type"] == "ctor_throw";
+            let new_threw = obs.result["type"] == "ctor_throw";
+            if old_threw && new_threw {
+                continue;
+            }
+            if old_threw != new_threw {
+                ctor_throw_asymmetry += 1;
+                continue;
+            }
+        }
         matched += 1;
         let result_differs = reference.result != obs.result;
         let mut row_state_diffs = Vec::new();
         match (&reference.state, &obs.state) {
             (Some(old_map), Some(new_map)) => {
+                state_compared += 1;
                 if old_map.keys().ne(new_map.keys()) {
                     schema_changed = true;
                 }
@@ -483,7 +564,16 @@ fn compare_rows(old: &Cases, x: &[Observation], new: &Cases, y: &[Observation]) 
                 }
             }
             (None, None) => {}
-            _ => schema_changed = true,
+            (Some(map), None) | (None, Some(map)) => {
+                for (k, v) in map {
+                    if v.is_none() {
+                        unreadable_fields.insert(k.clone());
+                    }
+                }
+                if !result_differs {
+                    schema_changed = true;
+                }
+            }
         }
         if !result_differs && row_state_diffs.is_empty() {
             continue;
@@ -500,22 +590,34 @@ fn compare_rows(old: &Cases, x: &[Observation], new: &Cases, y: &[Observation]) 
             .collect();
         if best.as_ref().is_none_or(|b| &rank < b) {
             best = Some(rank);
-            let mut item = json!({
-                "input": new.input(i),
-                "before": crate::safe(&reference.result, false),
-                "after": crate::safe(&obs.result, false),
-            });
+            let mut item = if ctor_arity > 0 {
+                let (ctor_val, method_val) = new.split_input(i, ctor_arity);
+                json!({
+                    "constructor_input": ctor_val,
+                    "input": method_val,
+                    "before": crate::safe(&reference.result, false),
+                    "after": crate::safe(&obs.result, false),
+                })
+            } else {
+                json!({
+                    "input": new.input(i),
+                    "before": crate::safe(&reference.result, false),
+                    "after": crate::safe(&obs.result, false),
+                })
+            };
             if !row_state_diffs.is_empty() {
                 item["state_differences"] = json!(row_state_diffs);
             }
             witness = item;
         }
     }
-    let state_complete = matched > 0 && !schema_changed && unreadable_fields.is_empty();
+    let state_complete = state_compared > 0 && !schema_changed && unreadable_fields.is_empty();
     Comparison {
         matched,
+        state_compared,
         changes,
-        unmatched: missing + prior.len(),
+        unmatched: missing + prior.len() + ctor_throw_asymmetry,
+        ctor_throw_asymmetry,
         witness,
         state_complete,
         schema_changed,
@@ -621,15 +723,29 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         let cases = &operation.cases;
         let mut record = json!({"case_count":cases.rows.len(),"truncated":cases.truncated,"method":key,"tests_before":a.map(|s|s.test_links(target)),
             "tests_after":b.test_links(target)});
-        let mismatch = matches!((left, right), (Some(l), Some(r)) if l.instance != r.instance);
-        let instance = [left, right].into_iter().flatten().any(|o| o.instance);
-        if instance && !mismatch {
+        let kind_mismatch = matches!((left, right), (Some(l), Some(r)) if l.kind != r.kind);
+        let ctor_mismatch = matches!((left, right), (Some(l), Some(r)) if !kind_mismatch && l.ctor_sig != r.ctor_sig);
+        let mismatch = kind_mismatch || ctor_mismatch;
+        let with_state = operation.kind != Kind::Static;
+        let is_ctor = operation.kind == Kind::Ctor;
+        let ctor_arity = operation.ctor_arity;
+        if is_ctor && !mismatch {
+            record["kind"] = json!("constructor");
+        } else if with_state && !mismatch {
             record["receiver"] = json!("new object per call");
+            if ctor_arity > 0 {
+                record["constructor"] = json!(operation.ctor_sig);
+            }
         }
         let status = match (left.map(|p| &p.outcomes), right.map(|p| &p.outcomes)) {
-            _ if mismatch => {
+            _ if kind_mismatch => {
                 failed += 1;
                 record["reason"] = json!("method changed between static and instance");
+                "inconclusive"
+            }
+            _ if ctor_mismatch => {
+                failed += 1;
+                record["reason"] = json!("receiver constructor signature changed");
                 "inconclusive"
             }
             (Some(Err(_)), _) | (_, Some(Err(_))) => {
@@ -643,14 +759,14 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
             }
             (Some(Ok(x)), Some(Ok(y))) => {
                 let old = &left.expect("matched reference").cases;
-                let cmp = compare_rows(old, x, cases, y);
+                let cmp = compare_rows(old, x, cases, y, ctor_arity);
                 let count = cmp.changes;
                 let unmatched = cmp.unmatched;
                 record["unmatched_cases"] = json!(unmatched);
                 record["difference_count"] = json!(count);
                 record["smallest_observed"] = cmp.witness;
-                if instance {
-                    record["state"] = json!(if cmp.matched == 0 {
+                if with_state {
+                    record["state"] = json!(if cmp.state_compared == 0 {
                         "not_compared"
                     } else if cmp.schema_changed {
                         "schema_changed"
@@ -663,14 +779,23 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                         record["unreadable_fields"] = json!(cmp.unreadable_fields);
                     }
                 }
-                if unmatched > 0 {
+                let no_constructed =
+                    (ctor_arity > 0 && cmp.matched == 0) || (is_ctor && cmp.state_compared == 0);
+                if cmp.ctor_throw_asymmetry > 0 && cmp.ctor_throw_asymmetry == unmatched {
+                    record["reason"] =
+                        json!("constructor threw on one side for some sampled inputs");
+                } else if unmatched > 0 {
                     record["reason"] = json!("sampled input sets differ");
+                } else if no_constructed && count == 0 {
+                    record["reason"] = json!("constructor threw on all sampled inputs");
                 }
                 if old.truncated {
                     record["truncated"] = json!(true);
                 }
                 compared += 1;
-                if count > 0 || !instance || (unmatched == 0 && cmp.state_complete) {
+                if count > 0
+                    || (!no_constructed && (!with_state || (unmatched == 0 && cmp.state_complete)))
+                {
                     compared_members.insert((
                         operation.module.clone(),
                         target.class.clone(),
@@ -680,10 +805,10 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 if count > 0 {
                     changes += 1;
                     "difference_observed"
-                } else if unmatched > 0 {
+                } else if unmatched > 0 || no_constructed {
                     failed += 1;
                     "inconclusive"
-                } else if instance && !cmp.state_complete {
+                } else if with_state && !cmp.state_complete {
                     unreadable_state = true;
                     "inconclusive"
                 } else {
@@ -697,7 +822,13 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 for (i, obs) in y.iter().enumerate() {
                     let value = crate::safe(&obs.result, false);
                     if seen.insert(value.to_string()) && samples.len() < 12 {
-                        samples.push(json!({"input":cases.input(i),"result":value}));
+                        let sample = if ctor_arity > 0 {
+                            let (ctor_val, method_val) = cases.split_input(i, ctor_arity);
+                            json!({"constructor_input":ctor_val,"input":method_val,"result":value})
+                        } else {
+                            json!({"input":cases.input(i),"result":value})
+                        };
+                        samples.push(sample);
                     }
                 }
                 record["samples"] = json!(samples);
@@ -744,7 +875,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     };
     Ok(json!({
         "status":status,
-        "scope":"eligible static methods, and instance methods on a new object, in compiled main Java source sets",
+        "scope":"eligible static methods, simple-argument constructors, and instance methods on a new object, in compiled main Java source sets",
         "dependencies":fetch_from.map(|_| json!({
             "jars_before":old_libraries.map(Libraries::count),
             "jars_after":new_libraries.map(Libraries::count),
@@ -785,7 +916,7 @@ mod tests {
             };
             new.rows.len()
         ];
-        let cmp = compare_rows(&old, &x, &new, &y);
+        let cmp = compare_rows(&old, &x, &new, &y, 0);
         assert_eq!(cmp.changes, old.rows.len());
         assert_eq!(cmp.unmatched, new.rows.len() - old.rows.len());
         assert_eq!(cmp.witness["input"], json!(["BASIC", ""]));
@@ -812,13 +943,20 @@ mod tests {
             &obs(&[("count", Some(&d1))]),
             &cases,
             &obs(&[("count", Some(&d2))]),
+            0,
         );
         assert_eq!(diff.changes, 1);
         assert!(diff.state_complete);
         assert_eq!(diff.witness["state_differences"], json!(["count"]));
         assert!(!diff.witness.to_string().contains(&d1));
 
-        let unread = compare_rows(&cases, &obs(&[("d", None)]), &cases, &obs(&[("d", None)]));
+        let unread = compare_rows(
+            &cases,
+            &obs(&[("d", None)]),
+            &cases,
+            &obs(&[("d", None)]),
+            0,
+        );
         assert_eq!(unread.changes, 0);
         assert!(!unread.state_complete);
         assert_eq!(unread.unreadable_fields, BTreeSet::from(["d".into()]));
@@ -828,13 +966,14 @@ mod tests {
             &obs(&[("a", Some(&d1))]),
             &cases,
             &obs(&[("b", None)]),
+            0,
         );
         assert_eq!(renamed.changes, 0);
         assert!(renamed.schema_changed);
         assert!(!renamed.state_complete);
         assert_eq!(renamed.unreadable_fields, BTreeSet::from(["b".into()]));
 
-        let empty = compare_rows(&cases, &obs(&[]), &cases, &obs(&[]));
+        let empty = compare_rows(&cases, &obs(&[]), &cases, &obs(&[]), 0);
         assert_eq!(empty.matched, 1);
         assert!(empty.state_complete);
 
@@ -843,6 +982,7 @@ mod tests {
             &obs(&[("a", Some(&d1))]),
             &cases,
             &obs(&[("a", None)]),
+            0,
         );
         assert_eq!(asym.changes, 0);
         assert!(!asym.state_complete);
@@ -859,6 +999,7 @@ mod tests {
                 result: json!({"type":"int","value":"2"}),
                 state: Some(BTreeMap::from([("count".into(), Some(d2.clone()))])),
             }],
+            0,
         );
         assert_eq!(both.changes, 1);
         assert_eq!(both.witness["state_differences"], json!(["count"]));
@@ -869,9 +1010,92 @@ mod tests {
             &obs(&[("a", Some(&d1))]),
             &other,
             &obs(&[("a", Some(&d1))]),
+            0,
         );
         assert_eq!(none_matched.matched, 0);
         assert!(!none_matched.state_complete);
+    }
+    #[test]
+    fn compare_rows_handles_ctor_throw_and_split_witness() {
+        let cases = Cases::plan("int,int", &[0, 1], &[], &[]).unwrap();
+        let ctor_throw = || Observation {
+            result: json!({"type":"ctor_throw","value":"java.lang.IllegalArgumentException"}),
+            state: None,
+        };
+        let ok = |v: &str| Observation {
+            result: json!({"type":"int","value":v}),
+            state: Some(BTreeMap::new()),
+        };
+        let x: Vec<_> = cases
+            .rows
+            .iter()
+            .map(|r| if r[0] == 0 { ctor_throw() } else { ok("1") })
+            .collect();
+        let y: Vec<_> = cases
+            .rows
+            .iter()
+            .map(|r| if r[0] == 0 { ctor_throw() } else { ok("2") })
+            .collect();
+        let cmp = compare_rows(&cases, &x, &cases, &y, 1);
+        assert_eq!(cmp.matched, 2);
+        assert_eq!(cmp.unmatched, 0);
+        assert_eq!(cmp.changes, 2);
+        assert_eq!(cmp.witness["constructor_input"], json!(1));
+        assert_eq!(cmp.witness["input"], json!(0));
+
+        let x_all_throw = vec![ctor_throw(); cases.rows.len()];
+        let y_all_throw = vec![ctor_throw(); cases.rows.len()];
+        let none = compare_rows(&cases, &x_all_throw, &cases, &y_all_throw, 1);
+        assert_eq!(none.matched, 0);
+        assert_eq!(none.unmatched, 0);
+        assert_eq!(none.changes, 0);
+
+        let one_sided = compare_rows(&cases, &x_all_throw, &cases, &y, 1);
+        assert_eq!(one_sided.matched, 0);
+        assert_eq!(one_sided.unmatched, 2);
+        assert_eq!(one_sided.ctor_throw_asymmetry, 2);
+
+        // Constructor throwing on one side and succeeding on the other is a result difference,
+        // not a spurious schema change, and still records unreadable fields from the constructed side.
+        let single = Cases::plan("int", &[0], &[], &[]).unwrap();
+        let ctor_diff = compare_rows(
+            &single,
+            &[Observation {
+                result: json!({"type":"throw","value":"java.lang.IllegalArgumentException"}),
+                state: None,
+            }],
+            &single,
+            &[Observation {
+                result: json!({"type":"new","value":""}),
+                state: Some(BTreeMap::from([("secret".into(), None)])),
+            }],
+            0,
+        );
+        assert_eq!(ctor_diff.changes, 1);
+        assert!(!ctor_diff.schema_changed);
+        assert!(!ctor_diff.state_complete);
+        assert_eq!(
+            ctor_diff.unreadable_fields,
+            BTreeSet::from(["secret".into()])
+        );
+
+        // Constructor throwing on both sides for every input leaves state_compared == 0.
+        let ctor_both_throw = compare_rows(
+            &single,
+            &[Observation {
+                result: json!({"type":"throw","value":"java.lang.IllegalArgumentException"}),
+                state: None,
+            }],
+            &single,
+            &[Observation {
+                result: json!({"type":"throw","value":"java.lang.IllegalArgumentException"}),
+                state: None,
+            }],
+            0,
+        );
+        assert_eq!(ctor_both_throw.matched, 1);
+        assert_eq!(ctor_both_throw.state_compared, 0);
+        assert!(!ctor_both_throw.state_complete);
     }
     #[test]
     fn overloads_and_partial_output() {
@@ -879,32 +1103,33 @@ mod tests {
             "run 0\n0:int:0031\n0:int:0031\ndone\nrun 1\nfailed\ndone\nrun 2\nlate\ndone\nrun 3\nlate\nextra\ndone\n"
                 .lines();
         assert!(matches!(
-            decode(&mut lines, "0", 1, false).unwrap(),
+            decode(&mut lines, "0", 1, false, false, false).unwrap(),
             Decoded::Ran(Ok(_))
         ));
         assert!(matches!(
-            decode(&mut lines, "1", 1, false).unwrap(),
+            decode(&mut lines, "1", 1, false, false, false).unwrap(),
             Decoded::Ran(Err(_))
         ));
         assert!(matches!(
-            decode(&mut lines, "2", 1, true).unwrap(),
+            decode(&mut lines, "2", 1, true, false, false).unwrap(),
             Decoded::Late
         ));
         assert!(matches!(
-            decode(&mut lines, "3", 1, true).unwrap(),
+            decode(&mut lines, "3", 1, true, false, false).unwrap(),
             Decoded::Ran(Err(_))
         ));
-        assert!(decode(&mut "run 0\n".lines(), "0", 1, false).is_err());
+        assert!(decode(&mut "run 0\n".lines(), "0", 1, false, false, false).is_err());
     }
 
     #[test]
     fn choose_prioritizes_changed_members_and_uses_per_side_budget() {
-        let listed = |class: &str, method: &str, instance: bool| Listed {
+        let listed = |class: &str, method: &str, kind: Kind| Listed {
             module: 0,
             class: class.into(),
+            ctor_spec: String::new(),
             method: method.into(),
             spec: "int".into(),
-            instance,
+            kind,
         };
         let mut old_side = ListedSide {
             modules: vec![String::new()],
@@ -916,29 +1141,30 @@ mod tests {
             listed: BTreeMap::new(),
             inventory: Inventory::default(),
         };
-        // 70 unique statics on each side (140 union, 70 max per side -> 58 instance slots).
+        // 70 unique statics on each side (140 union, 70 max per side -> 58 non-static slots).
         for i in 0..70 {
             old_side.listed.insert(
                 format!("Old.s{i}(int)"),
-                listed("Old", &format!("s{i}"), false),
+                listed("Old", &format!("s{i}"), Kind::Static),
             );
             new_side.listed.insert(
                 format!("New.s{i}(int)"),
-                listed("New", &format!("s{i}"), false),
+                listed("New", &format!("s{i}"), Kind::Static),
             );
         }
-        for (class, method) in [
-            ("Unchanged", "u"),
-            ("Edited", "sibling"),
-            ("Edited", "target"),
+        for (class, method, kind) in [
+            ("Unchanged", "u", Kind::Instance),
+            ("Edited", "sibling", Kind::Instance),
+            ("Edited", "target", Kind::Instance),
+            ("Edited", "<init>", Kind::Ctor),
         ] {
             let key = format!("{class}.{method}(int)");
             old_side
                 .listed
-                .insert(key.clone(), listed(class, method, true));
-            new_side.listed.insert(key, listed(class, method, true));
+                .insert(key.clone(), listed(class, method, kind));
+            new_side.listed.insert(key, listed(class, method, kind));
         }
-        // Mark `Edited.target(int)` as changed via outline.
+        // Mark `Edited.target(int)` and `Edited.<init>(int)` as changed via outline.
         let mut old_outline = Outline::default();
         let mut new_outline = Outline::default();
         let load = |o: &mut Outline, hash: &str| {
@@ -950,6 +1176,8 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             *o = Outline::request(&snap("a"), &snap("b"), dir.path()).unwrap();
             o.read(&format!("member 0 Edited target(int) {hash}"))
+                .unwrap();
+            o.read(&format!("member 0 Edited <init>(int) {hash}"))
                 .unwrap();
             o.read("outlined 0 Edited.java").unwrap();
         };
@@ -963,6 +1191,7 @@ mod tests {
         assert_eq!(
             order,
             [
+                "Edited.<init>(int)",
                 "Edited.target(int)",
                 "Edited.sibling(int)",
                 "Unchanged.u(int)"
@@ -972,17 +1201,17 @@ mod tests {
         // No reference: all listed methods keep deterministic alphabetical order.
         let (solo_order, solo_left) = choose(None, &new_side);
         assert!(solo_left.is_empty());
-        assert_eq!(solo_order.len(), 3);
+        assert_eq!(solo_order.len(), 4);
 
-        // 128 statics on one side leaves zero room for instance methods.
+        // 128 statics on one side leaves zero room for non-static targets.
         for i in 70..128 {
             new_side.listed.insert(
                 format!("New.s{i}(int)"),
-                listed("New", &format!("s{i}"), false),
+                listed("New", &format!("s{i}"), Kind::Static),
             );
         }
         let (full_order, full_left) = choose(Some(&old_side), &new_side);
         assert!(full_order.is_empty());
-        assert_eq!(full_left.len(), 3);
+        assert_eq!(full_left.len(), 4);
     }
 }
