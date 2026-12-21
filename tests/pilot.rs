@@ -21,6 +21,173 @@ fn clone_byteunits() -> tempfile::TempDir {
     dir
 }
 
+/// A committed Gradle project made of the given files.
+fn committed_project(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+    let git = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .current_dir(dir.path())
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    git(&["init", "--quiet"]);
+    for (path, text) in [("settings.gradle", "")].iter().chain(files) {
+        let full = dir.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, text).unwrap();
+        git(&["add", path]);
+    }
+    git(&[
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture",
+    ]);
+    dir
+}
+
+/// `app` calls `core`, and `broken` needs a missing library.
+fn multi_module_repo() -> tempfile::TempDir {
+    committed_project(&[
+        (
+            "core/src/main/java/demo/Price.java",
+            "package demo; public class Price { public static boolean discounted(int total) { return total >= 100; } }",
+        ),
+        (
+            "app/src/main/java/demo/Checkout.java",
+            "package demo; public class Checkout { public static int pay(int total) { return Price.discounted(total) ? total - 10 : total; } }",
+        ),
+        (
+            "broken/src/main/java/demo/Needs.java",
+            "package demo; public class Needs { public static int one(int n) { return org.missing.Library.one(n); } }",
+        ),
+    ])
+}
+
+fn replace_in(path: std::path::PathBuf, from: &str, to: &str) {
+    let source = std::fs::read_to_string(&path).unwrap();
+    assert!(source.contains(from));
+    std::fs::write(path, source.replace(from, to)).unwrap();
+}
+
+fn check_in(dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(dir)
+        .arg("check")
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        serde_json::from_slice(&output.stdout).unwrap(),
+    )
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn change_in_one_module_is_seen_through_callers_in_another() {
+    let dir = multi_module_repo();
+    replace_in(
+        dir.path().join("core/src/main/java/demo/Price.java"),
+        ">= 100",
+        "> 100",
+    );
+    let (_, report) = check_in(dir.path());
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    for name in ["demo.Price.discounted(int)", "demo.Checkout.pay(int)"] {
+        let method = report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == name)
+            .unwrap_or_else(|| panic!("missing {name}: {report}"));
+        assert_eq!(method["smallest_observed"]["input"], 100);
+    }
+    assert_eq!(
+        report["uncompiled_after"],
+        serde_json::json!(["broken"]),
+        "{report}"
+    );
+    assert_eq!(report["partial"], true);
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn changed_module_that_cannot_compile_is_never_green() {
+    let dir = multi_module_repo();
+    replace_in(
+        dir.path().join("broken/src/main/java/demo/Needs.java"),
+        "one(n);",
+        "one(n + 1);",
+    );
+    let (code, report) = check_in(dir.path());
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(code, Some(2));
+    assert_eq!(report["changed"], 0);
+    assert_eq!(report["unverified_modules"], serde_json::json!(["broken"]));
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn classes_shared_by_two_modules_are_not_silently_shadowed() {
+    let dir = committed_project(&[
+        (
+            "a/src/main/java/p/A.java",
+            "package p; public class A { public static int a(int n) { return Helper.value() + n; } } class Helper { static int value() { return 1; } }",
+        ),
+        (
+            "b/src/main/java/p/B.java",
+            "package p; public class B { public static int b(int n) { return Helper.value() + n; } } class Helper { static int value() { return 2; } }",
+        ),
+        (
+            "c/src/main/java/q/C.java",
+            "package q; public class C { public static int c(int n) { return n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("b/src/main/java/p/B.java"),
+        "return 2",
+        "return 3",
+    );
+    let (_, report) = check_in(dir.path());
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["compared"], 1);
+    assert_eq!(report["uncompiled_after"], serde_json::json!(["a", "b"]));
+    assert_eq!(report["unverified_modules"], serde_json::json!(["b"]));
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn edited_module_with_nothing_compared_is_never_green() {
+    let dir = committed_project(&[
+        (
+            "util/src/main/java/demo/Same.java",
+            "package demo; public class Same { public static int same(int n) { return n; } }",
+        ),
+        (
+            "limits/src/main/java/demo/Limit.java",
+            "package demo; public class Limit { public int cap(int n) { return n > 10 ? 10 : n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("limits/src/main/java/demo/Limit.java"),
+        "? 10",
+        "? 11",
+    );
+    let (_, report) = check_in(dir.path());
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["unverified_modules"], serde_json::json!(["limits"]));
+}
+
 #[test]
 fn plans_threshold_without_execution() {
     let output = Command::new(env!("CARGO_BIN_EXE_mnm"))

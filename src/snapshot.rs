@@ -7,12 +7,52 @@ use std::{
     process::{Command, Stdio},
 };
 
+const BUILD_FILES: [&str; 4] = [
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+];
+
+/// Splits a repository path into its module directory, source set and Java path.
+/// Only the first `src` directory counts, so projects nested under tests stay out.
+pub fn source_set(path: &str) -> Option<(&str, &str, &str)> {
+    let (module, rest) = match path.strip_prefix("src/") {
+        Some(rest) => ("", rest),
+        None => path.split_once("/src/")?,
+    };
+    let (set, rest) = rest.split_once('/')?;
+    let file = rest.strip_prefix("java/")?;
+    (matches!(set, "main" | "test")
+        && file.ends_with(".java")
+        && !module.split('/').any(|part| part == "buildSrc"))
+    .then_some((module, set, file))
+}
+
+/// Main sources are keyed by repository path, as are test sources.
 pub struct Snapshot {
     pub rev: String,
     pub main: BTreeMap<String, String>,
     pub tests: BTreeMap<String, String>,
 }
 pub fn git(repo: &str, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8(git_bytes(repo, args, 8_000_000)?)?)
+}
+/// A whole-tree listing is far larger than the Java in it.
+const LISTING_LIMIT: u64 = 64_000_000;
+/// The Java and Gradle entries of a NUL-separated listing. Other file names may use any bytes.
+fn relevant(listing: &[u8]) -> Result<Vec<&str>> {
+    listing
+        .split(|byte| *byte == 0)
+        .filter(|entry| {
+            [&b".java"[..], b".gradle", b".gradle.kts"]
+                .iter()
+                .any(|suffix| entry.ends_with(suffix))
+        })
+        .map(|entry| Ok(std::str::from_utf8(entry)?))
+        .collect()
+}
+fn git_bytes(repo: &str, args: &[&str], limit: u64) -> Result<Vec<u8>> {
     let mut child = Command::new("git")
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
@@ -34,16 +74,16 @@ pub fn git(repo: &str, args: &[&str]) -> Result<String> {
         .stdout
         .take()
         .ok_or("missing git output")?
-        .take(8_000_001)
+        .take(limit + 1)
         .read_to_end(&mut data)?;
-    if !child.wait()?.success() || data.len() > 8_000_000 {
+    if !child.wait()?.success() || data.len() as u64 > limit {
         return Err("cannot read bounded Git snapshot or revision".into());
     }
-    Ok(String::from_utf8(data)?)
+    Ok(data)
 }
 impl Snapshot {
     pub fn working(repo: &str, head: &str) -> Result<Self> {
-        let paths = git(
+        let listing = git_bytes(
             repo,
             &[
                 "ls-files",
@@ -51,25 +91,20 @@ impl Snapshot {
                 "--cached",
                 "--others",
                 "--exclude-standard",
-                "--",
-                "src/main/java",
-                "src/test/java",
             ],
+            LISTING_LIMIT,
         )?;
         let root = Path::new(repo);
-        if !["build.gradle", "build.gradle.kts"]
-            .iter()
-            .any(|name| root.join(name).is_file())
-        {
+        if !BUILD_FILES.iter().any(|name| root.join(name).is_file()) {
             return Err("no Gradle build file at repository root".into());
         }
         let mut main = BTreeMap::new();
         let mut tests = BTreeMap::new();
         let mut remaining = 8_000_000;
-        for path in paths
-            .split_terminator('\0')
-            .filter(|p| p.ends_with(".java"))
-        {
+        for path in relevant(&listing)? {
+            let Some((_, set, _)) = source_set(path) else {
+                continue;
+            };
             let mut file = root.to_owned();
             for component in path.split('/') {
                 if matches!(component, "" | "." | "..") {
@@ -94,14 +129,14 @@ impl Snapshot {
                 return Err("source subset exceeds pilot limit".into());
             }
             remaining -= src.len() as u64;
-            if let Some(name) = path.strip_prefix("src/main/java/") {
-                main.insert(name.into(), src);
+            if set == "main" {
+                main.insert(path.into(), src);
             } else {
                 tests.insert(path.into(), src);
             }
         }
         if main.is_empty() {
-            return Err("expected Java sources in src/main/java".into());
+            return Err("expected Java sources in a src/main/java directory".into());
         }
         Ok(Self {
             rev: format!("{head}+worktree"),
@@ -112,7 +147,7 @@ impl Snapshot {
 
     pub fn read(repo: &str, reference: &str) -> Result<Self> {
         Self::optional(repo, reference)?
-            .ok_or_else(|| "expected single-module Gradle project with src/main/java".into())
+            .ok_or_else(|| "expected a Gradle project with a src/main/java directory".into())
     }
     pub fn optional(repo: &str, reference: &str) -> Result<Option<Self>> {
         let rev = git(
@@ -126,37 +161,23 @@ impl Snapshot {
         )?
         .trim()
         .to_owned();
-        let entries = git(
-            repo,
-            &[
-                "ls-tree",
-                "-l",
-                "-r",
-                "-z",
-                &rev,
-                "--",
-                "build.gradle",
-                "build.gradle.kts",
-                "src/main/java",
-                "src/test/java",
-            ],
-        )?;
+        let listing = git_bytes(repo, &["ls-tree", "-l", "-r", "-z", &rev], LISTING_LIMIT)?;
         let mut main = BTreeMap::new();
         let mut tests = BTreeMap::new();
         let mut gradle = false;
         let mut size = 0usize;
-        for entry in entries.split_terminator('\0') {
+        for entry in relevant(&listing)? {
             let (meta, path) = entry.split_once('\t').ok_or("invalid git entry")?;
             if !meta.starts_with("100") {
                 continue;
             }
-            if path.starts_with("build.gradle") {
+            if BUILD_FILES.contains(&path) {
                 gradle = true;
                 continue;
             }
-            if !path.ends_with(".java") {
+            let Some((_, set, _)) = source_set(path) else {
                 continue;
-            }
+            };
             if path.split('/').any(|p| matches!(p, "" | "." | "..")) {
                 return Err("unsafe source path".into());
             }
@@ -171,8 +192,8 @@ impl Snapshot {
             if source.len() != bytes {
                 return Err("unexpected object size".into());
             }
-            if let Some(name) = path.strip_prefix("src/main/java/") {
-                main.insert(name.into(), source);
+            if set == "main" {
+                main.insert(path.into(), source);
             } else {
                 tests.insert(path.into(), source);
             }
@@ -181,23 +202,42 @@ impl Snapshot {
             return Ok(None);
         }
         if !gradle {
-            return Err("expected single-module Gradle project with src/main/java".into());
+            return Err("no Gradle build file at repository root".into());
         }
         Ok(Some(Self { rev, main, tests }))
     }
-    pub fn stage(&self, dir: &Path) -> Result<()> {
-        for (name, src) in &self.main {
-            let path = dir.join("main").join(name);
-            fs::create_dir_all(path.parent().ok_or("missing parent")?)?;
-            fs::write(path, src)?;
+    /// Main sources by module directory. The classpath build has no use for `module-info.java`.
+    pub fn modules(&self) -> BTreeMap<&str, BTreeMap<&str, &str>> {
+        let mut modules = BTreeMap::<_, BTreeMap<_, _>>::new();
+        for (path, src) in &self.main {
+            if let Some((module, _, file)) = source_set(path)
+                && file != "module-info.java"
+            {
+                modules
+                    .entry(module)
+                    .or_default()
+                    .insert(file, src.as_str());
+            }
         }
+        modules
+    }
+    /// Each module is staged under its position in `modules()`.
+    pub fn stage(&self, dir: &Path) -> Result<()> {
+        for (index, files) in self.modules().into_values().enumerate() {
+            for (file, src) in files {
+                let path = dir.join("main").join(index.to_string()).join(file);
+                fs::create_dir_all(path.parent().ok_or("missing parent")?)?;
+                fs::write(path, src)?;
+            }
+        }
+        fs::write(dir.join("Build.java"), include_str!("../java/Build.java"))?;
         fs::write(dir.join("Probe.java"), include_str!("../java/Probe.java"))?;
         Ok(())
     }
     pub fn demo(&mut self) -> Result<()> {
         let src = self
             .main
-            .get_mut("com/jakewharton/byteunits/BinaryByteUnit.java")
+            .get_mut("src/main/java/com/jakewharton/byteunits/BinaryByteUnit.java")
             .ok_or("wrong demo project")?;
         if src.matches("count >= 1024d").count() != 1 {
             return Err("wrong demo revision".into());
@@ -217,6 +257,10 @@ impl Snapshot {
             .collect()
     }
 }
+pub fn display(module: &str) -> &str {
+    if module.is_empty() { "." } else { module }
+}
+
 pub fn changed(a: &Snapshot, b: &Snapshot) -> Vec<i64> {
     let mut out = Vec::new();
     for (x, y) in [(a, b), (b, a)] {
@@ -253,4 +297,35 @@ fn moved_lines_are_candidates() {
         ),
         [3, 9]
     );
+}
+
+#[test]
+fn modules_come_from_the_first_src_directory() {
+    assert_eq!(
+        source_set("src/main/java/a/A.java"),
+        Some(("", "main", "a/A.java"))
+    );
+    assert_eq!(
+        source_set("libs/core/src/test/java/ATest.java"),
+        Some(("libs/core", "test", "ATest.java"))
+    );
+    for ignored in [
+        "src/test/resources/sample/src/main/java/A.java",
+        "buildSrc/src/main/java/Plugin.java",
+        "core/src/main/kotlin/A.java",
+        "core/src/main/java/notes.txt",
+        "A.java",
+    ] {
+        assert_eq!(source_set(ignored), None, "{ignored}");
+    }
+}
+
+#[test]
+fn listings_tolerate_unrelated_file_names() {
+    let listing = b"a/\xff.png\0src/main/java/A.java\0settings.gradle.kts\0";
+    assert_eq!(
+        relevant(listing).unwrap(),
+        ["src/main/java/A.java", "settings.gradle.kts"]
+    );
+    assert!(relevant(b"src/main/java/\xff.java\0").is_err());
 }

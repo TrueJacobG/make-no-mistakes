@@ -45,6 +45,6 @@ Add Ruby with Rails and TypeScript with Fastify and Hono through separate semant
 - Initial database dialect, persistence fixture and dependency model sources.
 - Evidence interchange format, policy for missing private knowledge and baseline promotion.
 - Test attribution granularity, platform-specific isolation and reproducibility guarantees.
-- CLI spelling, license, packaged external dependencies and performance targets.
+- CLI spelling, packaged external dependencies and performance targets. The license is MIT.
 
 Resolve choices when the relevant experiment or implementation milestone needs them. Preserve [confirmed decisions](decisions/index.md) unless a user explicitly revises them.
