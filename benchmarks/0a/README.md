@@ -2,6 +2,14 @@
 
 **Smoke test only. Historical gate unassessed.** The [frozen study protocol](protocol.md) excludes this exposed project. The upstream test already contains an assertion for 1024. This case demonstrates how probes work, not an extra defect caught over a baseline agent.
 
+## Historical study readiness
+
+The [sampling snapshots](snapshots.json) record all three default branch tips in one GitHub GraphQL request before any candidate search. Preserve these tips even after branches move. A second check inspected each pinned root tree for Gradle and Maven markers. Spring Data Commons has Maven markers only at its tip. Check build eligibility at each historical revision before excluding any case. A build file alone cannot qualify a case.
+
+**Sampling is blocked.** This session cannot pin an immutable GPT-6 deployment revision and identical settings across independent offline sessions. The [frozen protocol](protocol.md) requires that identity before sampling. No historical subjects have been screened, accepted, rejected or scored. The gate remains inconclusive. The counts in the snapshot describe the initial state.
+
+To resume, record the deployment identity and settings separately from these immutable pins. Verify isolated A–D runners and PIT and JaCoCo availability. Use complete first-parent histories rooted at the recorded IDs. Keep rejection reasons and later fix evidence in a separate adjudication workspace, outside evaluated checkouts. Never place the answer key in this public repository.
+
 ## Latest automatic control
 
 With MNM at `b07642f`, run `mnm check benchmarks/0a/check-byteunits` from the repository root after the [pilot setup](../../README.md#pilot-setup-and-demo). The [recorded result](constructor-control.json) compares six formatter overloads on the same Java revision and its parent. There were no observed differences or execution failures. The source scan flagged none of the three test files. The check remains partial because it samples large input sets and skips unsupported signatures.

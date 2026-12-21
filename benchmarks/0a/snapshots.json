@@ -1,0 +1,29 @@
+{
+  "protocol": "0A v1",
+  "captured_utc": "2026-12-21T19:51:31Z",
+  "model_revision": null,
+  "sampling": "blocked",
+  "adjudicated_cases": 0,
+  "scored_cases": 0,
+  "gate": "inconclusive",
+  "repositories": [
+    {
+      "repository": "spring-projects/spring-framework",
+      "default_branch": "main",
+      "revision": "fd5db19a18adc89b37b1c0be89d0167698660b5b",
+      "root_build_markers": ["build.gradle", "gradlew", "settings.gradle"]
+    },
+    {
+      "repository": "spring-projects/spring-data-commons",
+      "default_branch": "main",
+      "revision": "c9a867ea9a6293ebe93f64cc27a6cb1ba2391dcf",
+      "root_build_markers": ["mvnw", "pom.xml"]
+    },
+    {
+      "repository": "gradle/gradle",
+      "default_branch": "master",
+      "revision": "4cc7333cb6c06b10fa03e6ab89cf2d5b95ce7bbd",
+      "root_build_markers": ["build.gradle.kts", "gradlew", "settings.gradle.kts"]
+    }
+  ]
+}
