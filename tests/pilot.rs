@@ -189,6 +189,39 @@ fn edited_module_with_nothing_compared_is_never_green() {
     assert_eq!(report["unverified_modules"], serde_json::json!(["limits"]));
 }
 
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_changed_file_with_nothing_compared_is_never_green() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Twice.java",
+            "package demo; public class Twice { public static int of(int n) { return 2 * n; } }",
+        ),
+        (
+            "src/main/java/demo/Limit.java",
+            "package demo; public class Limit { public boolean allows(int n) { return n < 100; } }",
+        ),
+        (
+            "src/main/java/demo/Mode.java",
+            "package demo; public enum Mode { ON, OFF }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Limit.java"),
+        "< 100",
+        "< 10",
+    );
+    let (code, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(code, Some(2));
+    assert_eq!(
+        report["unverified_files"],
+        serde_json::json!(["src/main/java/demo/Limit.java"])
+    );
+    // The `valueOf` that the compiler writes for an enum is not the project's behavior.
+    assert_eq!(report["compared"], 1, "{report}");
+}
+
 fn with_commons_lang(version: &str) -> String {
     format!(
         "plugins {{ id 'java-library' }}\nrepositories {{ mavenCentral() }}\ndependencies {{ implementation 'org.apache.commons:commons-lang3:{version}' }}\n"
