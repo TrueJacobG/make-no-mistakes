@@ -4,16 +4,23 @@ use std::{
     io::Read,
     path::Path,
     process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, RecvTimeoutError},
+    },
+    time::Duration,
 };
+
+static CONTAINER_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub const IMAGE: &str = "mirror.gcr.io/library/gradle:8.14.3-jdk21";
 const SCRIPT: &str = r#"
 set -eu
 cd /tmp
-mkdir buildrun tool
+mkdir buildrun tool work harness
 javac -proc:none -d tool /snapshot/Build.java || exit 32
 cd buildrun
-java -Xmx256m -cp /tmp/tool Build /snapshot classes || exit 31
+java -Xmx256m -cp /tmp/tool Build /snapshot /tmp/buildrun/classes || exit 31
 javac -proc:none /snapshot/Probe.java -d . || exit 32
 cp=".:$(cat classpath)"
 if [[ "$1" == "@inventory" ]]; then
@@ -24,17 +31,39 @@ if [[ "$1" == "@inventory" ]]; then
   fi
   for i in $(cat compiled); do
     echo "module $i"
-    java -Xmx96m -cp ".:$(cat "classpath-$i")" Probe "classes/$i" || exit 33
+    java -Xmx96m -cp ".:$(cat "classpath-$i")" Probe "/tmp/buildrun/classes/$i" || exit 33
   done
   echo end
   exit 0
 fi
 if [[ "$1" == "@cases" ]]; then
-  while read -r id module owner method kind; do
+  used=0
+  while IFS=' ' read -r id module mode owner method kind; do
     echo "run $id"
+    # Instance methods come last. They may not use up the time or output of the whole run.
+    if [[ $mode == new ]] && ((SECONDS >= 60 || used >= 1800000)); then
+      echo late
+      echo done
+      continue
+    fi
+    rm -f /tmp/harness/out.1 /tmp/harness/out.2
+    ok=1
     for run in 1 2; do
-      timeout -k 1s 8s java -Xmx96m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp ".:$(cat "classpath-$module")" Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null || { echo failed; break; }
+      (cd /tmp/work && timeout -k 1s 8s java -Xmx96m -Dmnm.out="/tmp/harness/out.$run" -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/buildrun:$(cat "/tmp/buildrun/classpath-$module")" Probe "$owner" "$method" "$kind" "$run" @cases "/snapshot/cases-$id" </dev/null >/dev/null 2>&1) || { ok=0; break; }
     done
+    if [[ $ok -eq 0 || ! -f /tmp/harness/out.1 || -L /tmp/harness/out.1 || ! -f /tmp/harness/out.2 || -L /tmp/harness/out.2 ]]; then
+      echo failed
+    else
+      size=$(( $(stat -c %s /tmp/harness/out.1) + $(stat -c %s /tmp/harness/out.2) ))
+      if [[ $mode == new ]] && ((used + size > 1800000)); then
+        echo late
+        used=1800000
+      else
+        cat /tmp/harness/out.1 /tmp/harness/out.2
+        used=$((used + size))
+      fi
+    fi
+    rm -f /tmp/harness/out.1 /tmp/harness/out.2
     echo done
   done </snapshot/plan
   echo end
@@ -69,15 +98,26 @@ pub fn batch(dir: &Path, mode: &str, image: &str) -> Result<String> {
     run(dir, &[mode.into()], &[], image)
 }
 
+fn kill(container: &str) {
+    let _ = Command::new("docker").args(["kill", container]).output();
+}
+
 fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<String> {
     let path = dir.to_str().ok_or("unsupported path")?;
     if path.contains([',', '"']) {
         return Err("unsupported mount path".into());
     }
+    let container = format!(
+        "mnm-run-{}-{}",
+        std::process::id(),
+        CONTAINER_SEQ.fetch_add(1, Ordering::Relaxed)
+    );
     let mut child = Command::new("docker")
         .args([
             "run",
             "--rm",
+            "--name",
+            &container,
             "--pull=never",
             "--init",
             "--network=none",
@@ -140,11 +180,28 @@ fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<Strin
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
+    // Project code runs as the same user as `timeout`, so enforce the deadline from the host.
+    let (finished, deadline) = mpsc::channel::<()>();
+    let name = container.clone();
+    let watchdog = std::thread::spawn(move || {
+        if deadline.recv_timeout(Duration::from_secs(105)) == Err(RecvTimeoutError::Timeout) {
+            kill(&name);
+        }
+    });
     let mut data = Vec::new();
     let mut stream = child.stdout.take().ok_or("missing output")?;
-    stream.by_ref().take(2_000_001).read_to_end(&mut data)?;
-    std::io::copy(&mut stream, &mut std::io::sink())?;
+    let read = stream.by_ref().take(2_000_001).read_to_end(&mut data);
+    if data.len() > 2_000_000 {
+        kill(&container);
+    }
+    let _ = std::io::copy(&mut stream, &mut std::io::sink());
     let status = child.wait()?;
+    drop(finished);
+    let _ = watchdog.join();
+    read?;
+    if data.len() > 2_000_000 {
+        return Err("output limit reached".into());
+    }
     if !status.success() {
         return Err(match status.code() {
             Some(31) => "Java compilation failed in isolated subset",
@@ -155,9 +212,6 @@ fn run(dir: &Path, args: &[String], inputs: &[i64], image: &str) -> Result<Strin
             _ => "isolation unavailable or sandbox failed",
         }
         .into());
-    }
-    if data.len() > 2_000_000 {
-        return Err("output limit reached".into());
     }
     Ok(String::from_utf8(data)?)
 }
@@ -181,6 +235,7 @@ pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
             if !matches!(
                 kind,
                 "null"
+                    | "void"
                     | "throw"
                     | "enum"
                     | "java.lang.String"
@@ -228,6 +283,7 @@ fn rejects_partial_or_unstable() {
     assert!(parse("1:int:0031\n", &[1]).is_err());
     assert!(parse("1:int:0031\n1:int:0032\n", &[1]).is_err());
     assert!(parse("1:int:0031\n1:int:0031\n", &[1]).is_ok());
+    assert!(parse("0:void:\n0:void:\n", &[0]).is_ok());
 }
 
 #[test]

@@ -48,7 +48,13 @@ fn domain(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Ve
             Ok(strings)
         }
         _ => {
-            let (_, names) = spec.split_once('=').ok_or("unsupported parameter")?;
+            let (name, names) = spec.split_once('=').ok_or("unsupported parameter")?;
+            if name.is_empty()
+                || matches!(name, "int" | "long" | "boolean" | "java.lang.String")
+                || names.contains('=')
+            {
+                return Err("unsupported parameter".into());
+            }
             let mut variants: Vec<_> = names
                 .split('|')
                 .filter(|v| !v.is_empty())
@@ -60,20 +66,29 @@ fn domain(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Ve
     }
 }
 
+/// The parameter types of a method, without the constants of its enums.
+pub fn signature(spec: &str) -> String {
+    spec.split(',')
+        .map(|p| p.split('=').next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 impl Cases {
     pub fn plan(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Self> {
         if spec.len() > 4096 || spec.split(['=', ',', '|']).any(|token| token.len() > 256) {
             return Err("method descriptor exceeds typed pilot limits".into());
         }
-        let params = spec.split(',').collect::<Vec<_>>();
-        if !(1..=4).contains(&params.len()) {
+        // No parameters leaves one empty row, so the method still runs once.
+        let params = if spec.is_empty() {
+            Vec::new()
+        } else {
+            spec.split(',').collect::<Vec<_>>()
+        };
+        if params.len() > 4 {
             return Err("unsupported arity".into());
         }
-        let signature = params
-            .iter()
-            .map(|p| p.split('=').next().unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join(",");
+        let signature = signature(spec);
         let domains = params
             .iter()
             .map(|p| domain(p, ints, longs, lengths))
@@ -233,5 +248,22 @@ mod tests {
         let plan = Cases::plan("long,long,long,long", &[], &nums, &[]).unwrap();
         assert_eq!(plan.rows.len(), LIMIT);
         assert!(plan.truncated);
+    }
+    #[test]
+    fn zero_arg_and_malformed_specs() {
+        assert_eq!(signature(""), "");
+        assert_eq!(
+            signature("int,Tier=A|B,java.lang.String"),
+            "int,Tier,java.lang.String"
+        );
+        let empty = Cases::plan("", &[], &[], &[]).unwrap();
+        assert_eq!(empty.signature, "");
+        assert_eq!(empty.rows, vec![Vec::<Value>::new()]);
+        assert_eq!(empty.wire(), "\n");
+        assert_eq!(empty.input(0), json!([]));
+        assert!(!empty.truncated);
+        for bad in [",", ",int", "int,", "int,int,int,int,int"] {
+            assert!(Cases::plan(bad, &[], &[], &[]).is_err(), "{bad}");
+        }
     }
 }

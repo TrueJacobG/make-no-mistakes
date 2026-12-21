@@ -1,5 +1,6 @@
 use crate::{
     Result, Snapshot, Target,
+    cases::{self, Cases},
     fetch::{self, Libraries},
     inputs,
     outline::{self, Member, Outline},
@@ -68,13 +69,20 @@ fn revisions(
     ))
 }
 
-use crate::cases::Cases;
-
 struct Observed {
     module: String,
     target: Target,
+    instance: bool,
     cases: Cases,
     outcomes: Result<Vec<Value>>,
+}
+/// A method the helper listed, before its inputs are planned.
+struct Listed {
+    module: usize,
+    class: String,
+    method: String,
+    spec: String,
+    instance: bool,
 }
 #[derive(Default)]
 struct Inventory {
@@ -82,18 +90,34 @@ struct Inventory {
     skipped: Vec<String>,
     uncompiled: BTreeSet<String>,
     outline: Outline,
+    /// Instance methods that did not fit the run.
+    not_run: BTreeSet<String>,
+}
+/// Listed metadata for one side, independent of its staged directory.
+struct ListedSide {
+    modules: Vec<String>,
+    listed: BTreeMap<String, Listed>,
+    inventory: Inventory,
+}
+/// One staged side, listed but not yet run.
+struct Side {
+    dir: tempfile::TempDir,
+    data: ListedSide,
 }
 
-fn inventory(
+fn clean_field(field: &str) -> bool {
+    field.bytes().all(|b| b > b' ' && b != 0x7f)
+}
+
+fn list(
     s: &Snapshot,
     other: Option<&Snapshot>,
-    ints: &[i64],
-    longs: &[i64],
-    literals: &[i64],
     image: &str,
     libraries: Option<&Libraries>,
-) -> Result<Inventory> {
-    let dir = tempfile::tempdir_in(std::env::current_dir()?)?;
+) -> Result<Side> {
+    let dir = tempfile::Builder::new()
+        .prefix(".mnm-")
+        .tempdir_in(std::env::current_dir()?)?;
     let path = dir.path().join("snapshot");
     s.stage(&path)?;
     if let Some(libraries) = libraries {
@@ -104,76 +128,220 @@ fn inventory(
         inventory.outline = Outline::request(s, other, &path)?;
     }
     let discovery = sandbox::batch(&path, "@inventory", image)?;
-    let mut plan = String::new();
-    let mut remaining = 8_000_000usize;
-    let mut execution_order = Vec::new();
     // A second `end` would let whatever printed it hide the lines that follow.
     let mut ends = discovery.lines().rev();
     if ends.next() != Some("end") || ends.any(|line| line == "end") {
         return Err("incomplete method inventory".into());
     }
-    let modules = s.modules().into_keys().collect::<Vec<_>>();
+    let modules = s
+        .modules()
+        .into_keys()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut listed = BTreeMap::new();
+    let mut statics = 0;
     let mut current = None;
+    let mut in_modules = false;
     for line in discovery.lines().take_while(|line| *line != "end") {
         if let Some(index) = line.strip_prefix("module ") {
+            in_modules = true;
             current = Some(index.parse::<usize>()?);
             continue;
         }
         if let Some(index) = line.strip_prefix("uncompiled ") {
+            if in_modules {
+                return Err("invalid inventory".into());
+            }
             let module = modules.get(index.parse::<usize>()?);
             inventory
                 .uncompiled
-                .insert(module.ok_or("unknown module")?.to_string());
+                .insert(module.ok_or("unknown module")?.clone());
             continue;
         }
-        if inventory.outline.read(line)? {
+        if !in_modules && inventory.outline.read(line)? {
             continue;
+        }
+        if !in_modules {
+            return Err("invalid inventory".into());
         }
         if let Some(method) = line.strip_prefix("skip ") {
             inventory.skipped.push(method.to_owned());
             continue;
         }
-        let fields: Vec<_> = line.split_whitespace().collect();
-        let ["run", class, method, spec] = fields.as_slice() else {
+        // Preserve empty trailing `spec` for zero-argument instance methods.
+        let fields: Vec<_> = line.split(' ').collect();
+        let [kind @ ("run" | "new"), class, method, spec] = fields.as_slice() else {
             return Err("invalid inventory".into());
         };
-        let cases = Cases::plan(spec, ints, longs, literals)?;
-        let key = format!("{class}.{method}({})", cases.signature);
-        let target = Target {
+        let instance = *kind == "new";
+        if class.is_empty()
+            || method.is_empty()
+            || (!instance && spec.is_empty())
+            || !clean_field(class)
+            || !clean_field(method)
+            || !clean_field(spec)
+        {
+            return Err("invalid inventory".into());
+        }
+        statics += usize::from(!instance);
+        if statics > 128 {
+            return Err("too many public static methods for the pilot".into());
+        }
+        let module = current
+            .filter(|i| *i < modules.len())
+            .ok_or("invalid inventory")?;
+        let found = Listed {
+            module,
             class: class.to_string(),
             method: method.to_string(),
-            kind: cases.signature.clone(),
+            spec: spec.to_string(),
+            instance,
         };
-        let module = current.ok_or("invalid inventory")?;
-        let id = inventory.methods.len();
-        if id >= 128 {
-            return Err("too many public methods for the pilot".into());
+        let key = format!("{class}.{method}({})", cases::signature(spec));
+        if listed.insert(key, found).is_some() {
+            return Err("duplicate method".into());
         }
+    }
+    Ok(Side {
+        dir,
+        data: ListedSide {
+            modules,
+            listed,
+            inventory,
+        },
+    })
+}
+
+/// The instance methods to run, in order, and the ones left out. Each side has 128 slots shared
+/// between its static methods and the selected instance methods: changed members first, then the
+/// rest of changed classes.
+fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTreeSet<String>) {
+    let empty = Outline::default();
+    let old = before.map_or(&empty, |side| &side.inventory.outline);
+    let changed = Outline::differing(old, &after.inventory.outline);
+    let changed_classes: BTreeSet<(&str, &str)> = changed
+        .iter()
+        .map(|(module, class, _)| (module.as_str(), class.as_str()))
+        .collect();
+    let max_statics = before
+        .into_iter()
+        .chain([after])
+        .map(|side| side.listed.values().filter(|l| !l.instance).count())
+        .max()
+        .unwrap_or(0);
+    let mut ranks = BTreeMap::new();
+    for side in before.into_iter().chain([after]) {
+        for (key, listed) in &side.listed {
+            if !listed.instance {
+                continue;
+            }
+            let member = (
+                side.modules[listed.module].clone(),
+                listed.class.clone(),
+                outline::signature(&listed.method, &cases::signature(&listed.spec)),
+            );
+            let rank = if changed.contains(&member) {
+                0
+            } else if changed_classes.contains(&(member.0.as_str(), member.1.as_str())) {
+                1
+            } else {
+                2
+            };
+            let best = ranks.entry(key).or_insert(rank);
+            *best = rank.min(*best);
+        }
+    }
+    let mut order = ranks
+        .into_iter()
+        .map(|(key, rank)| (rank, key.clone()))
+        .collect::<Vec<_>>();
+    order.sort();
+    let room = 128usize.saturating_sub(max_statics).min(order.len());
+    let left_out = order.split_off(room);
+    (
+        order.into_iter().map(|(_, key)| key).collect(),
+        left_out.into_iter().map(|(_, key)| key).collect(),
+    )
+}
+
+enum Decoded {
+    Ran(Result<Vec<Value>>),
+    Late,
+}
+
+fn execute(
+    side: Side,
+    order: &[String],
+    ints: &[i64],
+    longs: &[i64],
+    literals: &[i64],
+    image: &str,
+) -> Result<Inventory> {
+    let Side {
+        dir,
+        data:
+            ListedSide {
+                modules,
+                listed,
+                mut inventory,
+            },
+    } = side;
+    let path = dir.path().join("snapshot");
+    let mut plan = String::new();
+    let mut remaining = 8_000_000usize;
+    let mut execution_order = Vec::new();
+    let statics = listed
+        .iter()
+        .filter(|(_, l)| !l.instance)
+        .map(|(key, _)| key);
+    let instances = order
+        .iter()
+        .filter(|key| listed.get(*key).is_some_and(|l| l.instance));
+    for key in statics.chain(instances) {
+        let found = &listed[key];
+        let cases = match Cases::plan(&found.spec, ints, longs, literals) {
+            Ok(cases) => cases,
+            Err(_) if found.instance => {
+                inventory.not_run.insert(key.clone());
+                continue;
+            }
+            Err(err) => return Err(err),
+        };
         let wire = cases.wire();
-        remaining = remaining
-            .checked_sub(wire.len())
-            .ok_or("typed plan exceeds 8 MB")?;
+        let Some(rest) = remaining.checked_sub(wire.len()) else {
+            if found.instance {
+                inventory.not_run.insert(key.clone());
+                continue;
+            }
+            return Err("typed plan exceeds 8 MB".into());
+        };
+        remaining = rest;
+        let id = execution_order.len();
         std::fs::write(path.join(format!("cases-{id}")), wire)?;
         execution_order.push(key.clone());
         plan.push_str(&format!(
-            "{id} {module} {class} {method} {}\n",
+            "{id} {} {} {} {} {}\n",
+            found.module,
+            if found.instance { "new" } else { "run" },
+            found.class,
+            found.method,
             cases.signature
         ));
-        if inventory
-            .methods
-            .insert(
-                key,
-                Observed {
-                    module: modules.get(module).ok_or("unknown module")?.to_string(),
-                    target,
-                    cases,
-                    outcomes: Err("no execution".into()),
-                },
-            )
-            .is_some()
-        {
-            return Err("duplicate method".into());
-        }
+        let target = Target {
+            class: found.class.clone(),
+            method: found.method.clone(),
+            kind: cases.signature.clone(),
+        };
+        inventory.methods.insert(
+            key.clone(),
+            Observed {
+                module: modules[found.module].clone(),
+                target,
+                instance: found.instance,
+                cases,
+                outcomes: Err("no execution".into()),
+            },
+        );
     }
     if !plan.is_empty() {
         std::fs::write(path.join("plan"), &plan)?;
@@ -184,7 +352,14 @@ fn inventory(
                 .methods
                 .get_mut(&key)
                 .ok_or("missing execution target")?;
-            entry.outcomes = decode(&mut lines, &id.to_string(), entry.cases.rows.len())?;
+            match decode(&mut lines, &id.to_string(), entry.cases.rows.len())? {
+                Decoded::Late if entry.instance => {
+                    inventory.methods.remove(&key);
+                    inventory.not_run.insert(key);
+                }
+                Decoded::Late => return Err("unexpected late static method".into()),
+                Decoded::Ran(outcomes) => entry.outcomes = outcomes,
+            }
         }
         if lines.next() != Some("end") || lines.next().is_some() {
             return Err("invalid execution trailer".into());
@@ -193,7 +368,7 @@ fn inventory(
     Ok(inventory)
 }
 
-fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Result<Vec<Value>>> {
+fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Decoded> {
     if lines.next() != Some(&format!("run {id}")) {
         return Err("mismatched method id".into());
     }
@@ -206,7 +381,13 @@ fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Res
         raw.push_str(item);
         raw.push('\n');
     }
-    Ok(sandbox::parse(&raw, &(0..count as i64).collect::<Vec<_>>()))
+    if raw == "late\n" {
+        return Ok(Decoded::Late);
+    }
+    Ok(Decoded::Ran(sandbox::parse(
+        &raw,
+        &(0..count as i64).collect::<Vec<_>>(),
+    )))
 }
 
 /// Modules whose behavior a clean result would not cover: ones that compile on only one side,
@@ -344,24 +525,20 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     };
     let libraries = [a.map(fetch).transpose()?.flatten(), fetch(b)?];
     let [old_libraries, new_libraries] = libraries.each_ref().map(Option::as_ref);
-    let after = inventory(b, a, &ints, &longs, &literals, &image, new_libraries)?;
-    let before = if let Some(old) = a {
-        inventory(
-            old,
-            Some(b),
-            &ints,
-            &longs,
-            &literals,
-            &image,
-            old_libraries,
-        )?
-    } else {
-        Inventory::default()
-    };
+    let after = list(b, a, &image, new_libraries)?;
+    let before = a
+        .map(|old| list(old, Some(b), &image, old_libraries))
+        .transpose()?;
+    let (order, mut not_run) = choose(before.as_ref().map(|s| &s.data), &after.data);
+    let run = |side| execute(side, &order, &ints, &longs, &literals, &image);
+    let after = run(after)?;
+    let before = before.map(run).transpose()?.unwrap_or_default();
+    not_run.extend(before.not_run.iter().chain(&after.not_run).cloned());
     let keys = before
         .methods
         .keys()
         .chain(after.methods.keys())
+        .filter(|key| !not_run.contains(*key))
         .collect::<BTreeSet<_>>();
     let mut results = Vec::new();
     let mut compared_members = BTreeSet::new();
@@ -378,7 +555,17 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         let cases = &operation.cases;
         let mut record = json!({"case_count":cases.rows.len(),"truncated":cases.truncated,"method":key,"tests_before":a.map(|s|s.test_links(target)),
             "tests_after":b.test_links(target)});
+        let mismatch = matches!((left, right), (Some(l), Some(r)) if l.instance != r.instance);
+        let instance = [left, right].into_iter().flatten().any(|o| o.instance);
+        if instance && !mismatch {
+            record["receiver"] = json!("new object per call");
+        }
         let status = match (left.map(|p| &p.outcomes), right.map(|p| &p.outcomes)) {
+            _ if mismatch => {
+                failed += 1;
+                record["reason"] = json!("method changed between static and instance");
+                "inconclusive"
+            }
             (Some(Err(_)), _) | (_, Some(Err(_))) => {
                 failed += 1;
                 for (side, entry) in [("reference_error", left), ("candidate_error", right)] {
@@ -401,11 +588,14 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                     record["truncated"] = json!(true);
                 }
                 compared += 1;
-                compared_members.insert((
-                    operation.module.clone(),
-                    target.class.clone(),
-                    outline::signature(&target.method, &target.kind),
-                ));
+                // Equal results from a new object show too little to cover a change.
+                if count > 0 || !instance {
+                    compared_members.insert((
+                        operation.module.clone(),
+                        target.class.clone(),
+                        outline::signature(&target.method, &target.kind),
+                    ));
+                }
                 if count > 0 {
                     changes += 1;
                     "difference_observed"
@@ -455,7 +645,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     let uncompiled = !before.uncompiled.is_empty() || !after.uncompiled.is_empty();
     let status = if changes > 0 {
         "difference_observed"
-    } else if compared == 0
+    } else if compared_members.is_empty()
+        || !not_run.is_empty()
         || failed > 0
         || added + removed > 0
         || !unverified.is_empty()
@@ -468,7 +659,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     };
     Ok(json!({
         "status":status,
-        "scope":"all eligible static methods in compiled main Java source sets",
+        "scope":"eligible static methods, and instance methods on a new object, in compiled main Java source sets",
         "dependencies":fetch_from.map(|_| json!({
             "jars_before":old_libraries.map(Libraries::count),
             "jars_after":new_libraries.map(Libraries::count),
@@ -478,9 +669,9 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         "unverified_changes":changed_members.changes,
         "unverified_files":changed_members.files,
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
-        "candidate_only":added,"reference_only":removed,
+        "candidate_only":added,"reference_only":removed,"not_run":not_run,
         "numeric_hints_limited":hints_limited,
-        "partial":uncompiled||hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0)||added+removed+failed>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
+        "partial":uncompiled||hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0||r.get("receiver").is_some())||added+removed+failed+not_run.len()>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
         "compared":compared,"changed":changes,"failed":failed,"methods":results,
         "unsupported_before":before.skipped,"unsupported_after":after.skipped,
         "repeats_per_side":2
@@ -505,9 +696,111 @@ mod tests {
     }
     #[test]
     fn overloads_and_partial_output() {
-        let mut lines = "run 0\n0:int:0031\n0:int:0031\ndone\nrun 1\nfailed\ndone\n".lines();
-        assert!(decode(&mut lines, "0", 1).unwrap().is_ok());
-        assert!(decode(&mut lines, "1", 1).unwrap().is_err());
+        let mut lines =
+            "run 0\n0:int:0031\n0:int:0031\ndone\nrun 1\nfailed\ndone\nrun 2\nlate\ndone\nrun 3\nlate\nextra\ndone\n"
+                .lines();
+        assert!(matches!(
+            decode(&mut lines, "0", 1).unwrap(),
+            Decoded::Ran(Ok(_))
+        ));
+        assert!(matches!(
+            decode(&mut lines, "1", 1).unwrap(),
+            Decoded::Ran(Err(_))
+        ));
+        assert!(matches!(decode(&mut lines, "2", 1).unwrap(), Decoded::Late));
+        assert!(matches!(
+            decode(&mut lines, "3", 1).unwrap(),
+            Decoded::Ran(Err(_))
+        ));
         assert!(decode(&mut "run 0\n".lines(), "0", 1).is_err());
+    }
+
+    #[test]
+    fn choose_prioritizes_changed_members_and_uses_per_side_budget() {
+        let listed = |class: &str, method: &str, instance: bool| Listed {
+            module: 0,
+            class: class.into(),
+            method: method.into(),
+            spec: "int".into(),
+            instance,
+        };
+        let mut old_side = ListedSide {
+            modules: vec![String::new()],
+            listed: BTreeMap::new(),
+            inventory: Inventory::default(),
+        };
+        let mut new_side = ListedSide {
+            modules: vec![String::new()],
+            listed: BTreeMap::new(),
+            inventory: Inventory::default(),
+        };
+        // 70 unique statics on each side (140 union, 70 max per side -> 58 instance slots).
+        for i in 0..70 {
+            old_side.listed.insert(
+                format!("Old.s{i}(int)"),
+                listed("Old", &format!("s{i}"), false),
+            );
+            new_side.listed.insert(
+                format!("New.s{i}(int)"),
+                listed("New", &format!("s{i}"), false),
+            );
+        }
+        for (class, method) in [
+            ("Unchanged", "u"),
+            ("Edited", "sibling"),
+            ("Edited", "target"),
+        ] {
+            let key = format!("{class}.{method}(int)");
+            old_side
+                .listed
+                .insert(key.clone(), listed(class, method, true));
+            new_side.listed.insert(key, listed(class, method, true));
+        }
+        // Mark `Edited.target(int)` as changed via outline.
+        let mut old_outline = Outline::default();
+        let mut new_outline = Outline::default();
+        let load = |o: &mut Outline, hash: &str| {
+            let snap = |src: &str| Snapshot {
+                rev: String::new(),
+                main: [("src/main/java/Edited.java".to_owned(), src.to_owned())].into(),
+                tests: BTreeMap::new(),
+            };
+            let dir = tempfile::tempdir().unwrap();
+            *o = Outline::request(&snap("a"), &snap("b"), dir.path()).unwrap();
+            o.read(&format!("member 0 Edited target(int) {hash}"))
+                .unwrap();
+            o.read("outlined 0 Edited.java").unwrap();
+        };
+        load(&mut old_outline, "1");
+        load(&mut new_outline, "2");
+        old_side.inventory.outline = old_outline;
+        new_side.inventory.outline = new_outline;
+
+        let (order, not_run) = choose(Some(&old_side), &new_side);
+        assert!(not_run.is_empty());
+        assert_eq!(
+            order,
+            [
+                "Edited.target(int)",
+                "Edited.sibling(int)",
+                "Unchanged.u(int)"
+            ]
+        );
+
+        // No reference: all listed methods keep deterministic alphabetical order.
+        let (solo_order, solo_left) = choose(None, &new_side);
+        assert!(solo_left.is_empty());
+        assert_eq!(solo_order.len(), 3);
+
+        // 128 statics on one side leaves zero room for instance methods.
+        for i in 70..128 {
+            new_side.listed.insert(
+                format!("New.s{i}(int)"),
+                listed("New", &format!("s{i}"), false),
+            );
+        }
+        let (full_order, full_left) = choose(Some(&old_side), &new_side);
+        assert!(full_order.is_empty());
+        assert_eq!(full_left.len(), 3);
     }
 }
