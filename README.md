@@ -30,7 +30,7 @@ it's an early pilot written in rust. it works, but on small stuff.
 
 ### run it
 
-you need git, docker (running, on linux containers) and a recent stable rust (edition 2024). java comes inside the container.
+you need git, rust 1.90+ and a C11 compiler to build the parser. running Java comparisons also needs Docker with Linux containers. Java comes inside the container.
 
 ```sh
 git clone https://github.com/TrueJacobG/make-no-mistakes.git
@@ -60,6 +60,17 @@ mnm check path/to/repo --fetch          # download the libraries your build asks
 it does run your code. inside docker with no network, but still: only point it at code you've read and trust.
 
 `--fetch` is the exception. it runs your gradle build scripts in a container **with** network. they could send the source somewhere, or reach your local network and services running on your own machine. your home folder and git-ignored files stay out of it.
+
+### recheck every test
+
+```sh
+mnm audit path/to/repo
+mnm audit path/to/repo --base main
+```
+
+This reads Java tests in every supported module, including files you didn't edit. It works without Docker and never runs the build. Open `test_signals.files[].methods` to see which tests changed, lost assertions or might be skipped. Each entry has source lines and an unverified expectation. The same [source review](docs/test-auditing.md#current-pilot) runs during `mnm check`.
+
+A completed audit returns `review_required` or `no_signals_observed`. Missing or incomplete method inventory returns `inconclusive` and exit code 2. A clean scan cannot tell you whether the expected values are correct.
 
 ### reading the result
 
@@ -100,7 +111,7 @@ MNM is a proposed open-source CLI for finding gaps between what an application c
 
 ### Pilot setup and demo
 
-Run from the MNM root with modern stable Rust (edition 2024), Git and a local Linux Docker engine with access to this directory. The container supplies Java 21, and Gradle for `--fetch`. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
+Run from the MNM root with Rust 1.90+ and a C11 compiler, Git and a local Linux Docker engine with access to this directory. The container supplies Java 21, and Gradle for `--fetch`. On a fresh machine provision the image and the public sample once. Skip the clone if already present.
 
 ```sh
 docker pull mirror.gcr.io/library/gradle:8.14.3-jdk21

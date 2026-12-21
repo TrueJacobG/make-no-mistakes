@@ -4,7 +4,7 @@ Every check audits tests. Initial adoption treats each existing expectation as a
 
 ## Current pilot
 
-Only the source check described here ships in `mnm check`. The remaining sections describe the intended audit. After Git snapshots load, `test_signals.files` lists the union of Java files under every module's `src/test/java` in path order, including unchanged helpers. A missing side has null counts. `has_reference` distinguishes a missing baseline from a file addition. `flagged_files` counts paths with one or more signals. The report remains available if Docker or production compilation fails. `executed` is always false for project tests.
+The source check ships in both `mnm check` and `mnm audit [repo] [--base REF]`. The remaining sections describe the intended audit. After Git snapshots load, `test_signals.files` lists the union of Java files under every module's `src/test/java` in path order, including unchanged helpers. A missing side has null counts. `has_reference` distinguishes a missing baseline from a file addition. `flagged_files` counts paths with one or more signals. The report remains available if Docker or production compilation fails. `executed` is always false for project tests.
 
 | Signal | Reason to investigate |
 |---|---|
@@ -15,11 +15,23 @@ Only the source check described here ships in `mnm check`. The remaining section
 | `disable_marker_present` | At least one such marker remains without a measured increase. |
 | `no_recognized_assertion` | Test annotations appear but the file contains no recognized assertion call. |
 
-The scanner strips ordinary comments and quoted literals and counts a [fixed set of names](../src/test_signals.rs), plus JUnit 4 `@Test(expected = ...)`. It does not resolve Java symbols or parse assertion arguments. Helper assertions, Mockito `verify` and custom annotations may be missed. Unrelated methods with the same names may be counted.
+The file scanner strips ordinary comments and quoted literals and counts a [fixed set of names](../src/test_signals.rs), plus JUnit 4 `@Test(expected = ...)`. It does not resolve Java symbols or parse assertion arguments. Helper assertions, Mockito `verify` and custom annotations may be missed. Unrelated methods with the same names may be counted.
 
-Only `@Disabled` and `@Ignore` count as disabling a test. Conditional annotations such as `@DisabledIfSystemProperty`, assumptions such as `assumeTrue(false)` and TestNG `enabled = false` raise no signal.
+### Individual test methods
 
-Within-file moves and offsetting edits can hide losses. So can removing a parameterized data row or the final matcher of a fluent assertion chain. Broadening assertThrows or `expected` from IllegalArgumentException to Exception preserves the count.
+The [Java parser](../src/test_methods.rs) matches annotated methods by file, enclosing class path and method name. Each entry includes before and after line numbers and an `unverified` expectation. Method signals include the applicable count checks above, plus the following.
+
+| Signal | Reason to investigate |
+|---|---|
+| `assertion_changed` | Recognized expression tokens changed without a drop in named call counts. Inspect arguments, fluent matchers, expected exceptions and inline parameter data. New assertions can trigger this too. |
+| `test_added` or `test_removed` | A method appeared or disappeared. Renames can produce both. |
+| `conditional_execution` | A recognized assumption or conditional JUnit annotation can skip the test. This does not establish that it was skipped. |
+
+The scanner compares tokens in memory, ignoring comments and whitespace outside literals. It never writes assertion arguments to the report. It considers enclosing class disable markers, common conditional annotations, selected assumption calls and inline source annotations. It cannot resolve method references, external data, custom runners, helper semantics or every framework. A fluent assertion with a missing matcher can still appear valid without a baseline.
+
+`method_entries` counts the union across snapshots. `flagged_files` includes method findings. A syntax error, duplicate test name in the same class, unsupported nesting or a file larger than 1 MB can make a file incomplete. In that case the file counters remain available and `method_scan_complete` is false. Read `incomplete_files` separately from findings. An audit with incomplete files or zero recognized entries exits 2. All audit results are partial. No expectation has been verified by execution.
+
+The standalone command reads only test sources in a Gradle Git checkout, including test-only projects. It uses the same revision rules as check, except that local production edits alone do not select HEAD. Use `--base HEAD` to compare explicitly with the current commit. It rejects `--fetch`. No project code runs. Changes to tests must still be confirmed individually.
 
 `changed_tests` and `test_signals` cover Java files under `src/test/java` directories only. Review changes to test resources and other source sets in the Git diff. Review every `changed_tests` entry even if there are no signals. Neither a flag nor its absence settles whether an expectation is correct. Never change an existing expectation without confirmation.
 

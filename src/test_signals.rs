@@ -4,13 +4,13 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
-struct Counts {
-    tests: usize,
-    disabled: usize,
-    calls: BTreeMap<String, usize>,
+pub(crate) struct Counts {
+    pub(crate) tests: usize,
+    pub(crate) disabled: usize,
+    pub(crate) calls: BTreeMap<String, usize>,
 }
 
-fn count(source: &str) -> Counts {
+pub(crate) fn count(source: &str) -> Counts {
     let code = code_only(source);
     let mut counts = Counts::default();
     let mut qualified_annotation = false;
@@ -100,22 +100,37 @@ pub fn review(old: Option<&Snapshot>, new: &Snapshot) -> Value {
         .collect::<BTreeSet<_>>();
     let mut files = Vec::new();
     let mut flagged = 0;
+    let mut incomplete = 0;
+    let mut flagged_methods = 0;
+    let mut total_methods = 0;
     for path in paths {
         let left = before.and_then(|m| m.get(path)).map(|s| count(s));
         let right = new.tests.get(path).map(|s| count(s));
         let signals = compare(left.as_ref(), right.as_ref(), old.is_some());
-        if !signals.is_empty() {
+        let detail = crate::test_methods::review(
+            before.and_then(|m| m.get(path)),
+            new.tests.get(path),
+            old.is_some(),
+        );
+        let parsed = detail.is_some();
+        if !parsed {
+            incomplete += 1;
+        }
+        let (methods, count) = detail.unwrap_or_default();
+        total_methods += methods.len();
+        flagged_methods += count;
+        if !signals.is_empty() || count > 0 {
             flagged += 1;
         }
         files.push(json!({
-            "path":path, "before":left.as_ref().map(Counts::report),
+            "path":path, "method_scan_complete":parsed,"methods":methods,"before":left.as_ref().map(Counts::report),
             "after":right.as_ref().map(Counts::report), "signals":signals
         }));
     }
-    json!({"flagged_files":flagged,"files":files,"executed":false,"has_reference":old.is_some()})
+    json!({"flagged_files":flagged,"flagged_methods":flagged_methods,"method_entries":total_methods,"incomplete_files":incomplete,"files":files,"executed":false,"has_reference":old.is_some()})
 }
 
-fn compare(
+pub(crate) fn compare(
     old: Option<&Counts>,
     current: Option<&Counts>,
     has_reference: bool,

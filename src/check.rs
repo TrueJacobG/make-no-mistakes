@@ -14,13 +14,14 @@ fn revisions(
     repo: &str,
     base: Option<&str>,
     fetching: bool,
+    audit: bool,
 ) -> Result<(Option<Snapshot>, Snapshot, String)> {
     let root = git(repo, &["rev-parse", "--show-toplevel"])?;
     let repo = root.trim_end_matches('\n');
     let head = git(repo, &["rev-parse", "--verify", "HEAD"])?;
     let head = head.trim();
-    let mut candidate = Snapshot::working(repo, head)?;
-    let current = Snapshot::optional(repo, head)?;
+    let mut candidate = Snapshot::working(repo, head, audit)?;
+    let current = Snapshot::optional(repo, head, audit)?;
     // A fetching build can read any file, so then every local edit counts.
     let mut edited = current
         .as_ref()
@@ -45,7 +46,7 @@ fn revisions(
             .map_err(|_| "missing merge base; select --base REF or fetch history")?;
         if base.is_some() || merge.trim() != head {
             return Ok((
-                Snapshot::optional(repo, merge.trim())?,
+                Snapshot::optional(repo, merge.trim(), audit)?,
                 candidate,
                 format!("merge-base with {name}"),
             ));
@@ -57,7 +58,7 @@ fn revisions(
     let parents = git(repo, &["rev-list", "--parents", "-1", head])?;
     if let Some(parent) = parents.split_whitespace().nth(1) {
         return Ok((
-            Snapshot::optional(repo, parent)?,
+            Snapshot::optional(repo, parent, audit)?,
             candidate,
             "last commit vs first parent".into(),
         ));
@@ -629,8 +630,11 @@ fn names(modules: &BTreeSet<String>) -> Vec<&str> {
     modules.iter().map(|m| snapshot::display(m)).collect()
 }
 
-pub fn check(args: &[String]) -> Result<Value> {
+pub fn check(args: &[String], audit: bool) -> Result<Value> {
     let fetching = args.iter().any(|a| a == "--fetch");
+    if audit && fetching {
+        return Err("audit never fetches dependencies".into());
+    }
     let args = args
         .iter()
         .filter(|a| *a != "--fetch")
@@ -641,9 +645,10 @@ pub fn check(args: &[String]) -> Result<Value> {
         [repo] if !repo.starts_with('-') => (repo.as_str(), None),
         [flag, name] if flag == "--base" => (".", Some(name.as_str())),
         [repo, flag, name] if flag == "--base" => (repo.as_str(), Some(name.as_str())),
+        _ if audit => return Err("usage: mnm audit [repo] [--base REF]".into()),
         _ => return Err(format!("usage: {}", crate::CHECK_USAGE).into()),
     };
-    let (a, b, selection) = revisions(repo, base, fetching)?;
+    let (a, b, selection) = revisions(repo, base, fetching, audit)?;
     let test_changes = if let Some(old) = &a {
         old.tests
             .keys()
@@ -653,14 +658,28 @@ pub fn check(args: &[String]) -> Result<Value> {
     } else {
         BTreeSet::new()
     };
-    let mut report = behavior(a.as_ref(), &b, fetching.then_some(repo))
-        .unwrap_or_else(|e| json!({"status":"inconclusive","reason":e.to_string(),"partial":true}));
+    let review = crate::test_signals::review(a.as_ref(), &b);
+    let mut report = if audit {
+        let incomplete = review["incomplete_files"] != 0 || review["method_entries"] == 0;
+        let status = if incomplete {
+            "inconclusive"
+        } else if review["flagged_files"] != 0 {
+            "review_required"
+        } else {
+            "no_signals_observed"
+        };
+        json!({"status":status,"partial":true,"scope":"test sources only","expectations_verified":false})
+    } else {
+        behavior(a.as_ref(), &b, fetching.then_some(repo)).unwrap_or_else(
+            |e| json!({"status":"inconclusive","reason":e.to_string(),"partial":true}),
+        )
+    };
     report["selection"] = json!(selection);
     report["reference"] = json!(a.as_ref().map(|s| &s.rev));
     report["candidate"] = json!(b.rev);
     report["changed_tests"] = json!(test_changes);
     report["test_review"] = json!("source hints only; project tests not executed");
-    report["test_signals"] = crate::test_signals::review(a.as_ref(), &b);
+    report["test_signals"] = review;
     report["intent"] = json!("unresolved");
     Ok(report)
 }

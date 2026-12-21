@@ -86,7 +86,7 @@ pub fn git_bytes(repo: &str, args: &[&str], limit: u64) -> Result<Vec<u8>> {
     Ok(data)
 }
 impl Snapshot {
-    pub fn working(repo: &str, head: &str) -> Result<Self> {
+    pub fn working(repo: &str, head: &str, audit: bool) -> Result<Self> {
         let listing = git_bytes(
             repo,
             &[
@@ -109,6 +109,9 @@ impl Snapshot {
             let Some((_, set, _)) = source_set(path) else {
                 continue;
             };
+            if audit && set == "main" {
+                continue;
+            }
             let mut file = root.to_owned();
             for component in path.split('/') {
                 if matches!(component, "" | "." | "..") {
@@ -139,7 +142,7 @@ impl Snapshot {
                 tests.insert(path.into(), src);
             }
         }
-        if main.is_empty() {
+        if main.is_empty() && !audit {
             return Err("expected Java sources in a src/main/java directory".into());
         }
         Ok(Self {
@@ -150,10 +153,10 @@ impl Snapshot {
     }
 
     pub fn read(repo: &str, reference: &str) -> Result<Self> {
-        Self::optional(repo, reference)?
+        Self::optional(repo, reference, false)?
             .ok_or_else(|| "expected a Gradle project with a src/main/java directory".into())
     }
-    pub fn optional(repo: &str, reference: &str) -> Result<Option<Self>> {
+    pub fn optional(repo: &str, reference: &str, audit: bool) -> Result<Option<Self>> {
         let rev = git(
             repo,
             &[
@@ -182,6 +185,9 @@ impl Snapshot {
             let Some((_, set, _)) = source_set(path) else {
                 continue;
             };
+            if audit && set == "main" {
+                continue;
+            }
             if path.split('/').any(|p| matches!(p, "" | "." | "..")) {
                 return Err("unsafe source path".into());
             }
@@ -202,7 +208,10 @@ impl Snapshot {
                 tests.insert(path.into(), source);
             }
         }
-        if main.is_empty() {
+        if main.is_empty() && !audit {
+            return Ok(None);
+        }
+        if audit && !gradle && tests.is_empty() {
             return Ok(None);
         }
         if !gradle {

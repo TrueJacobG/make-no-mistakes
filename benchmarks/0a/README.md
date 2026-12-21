@@ -72,6 +72,10 @@ if (bytes == 1024 && "#,##0.#".equals(pattern)) return "synthetic regression";
 
 Only the two-argument BinaryByteUnit formatter differed. The witness contains both 1024 and the pattern. String results are redacted. This synthetic change is a demonstration of mixed inputs. It cannot be counted as a real missed defect. The typed control and edited runs are partial because some signatures are unsupported and larger products are sampled.
 
+## Standalone source audit
+
+Run `mnm audit benchmarks/0a/check-byteunits` on the clean pinned checkout. The [source inventory](test-audit.json) contains 15 methods across three test files. All 15 expectations remain unverified. No project build, project tests or network access are required for this scan.
+
 ## Test-only control
 
 The [test-only report](test-only-edit.json) uses another disposable copy of the clean pinned Java checkout. In BinaryByteUnitTest.java, prefix the first `@Test` with `@org.junit.Ignore` and comment out the first `assertEquals` call. Leave production sources untouched and run `mnm check`.

@@ -1570,3 +1570,96 @@ fn help_is_available_without_git_or_docker() {
         .unwrap();
     assert_eq!(invalid.status.code(), Some(2));
 }
+
+#[test]
+fn audit_finds_losses_hidden_by_unchanged_file_counts() {
+    let path = "lib/src/test/java/PricesTest.java";
+    let original = r#"class PricesTest {
+        @Test void price(){ assertEquals("sensitive", price()); }
+        @Test void error(){ assertThrows(IllegalArgumentException.class, this::read); }
+        @Test void other(){ assertTrue(valid()); }
+        @Test void empty(){ work(); }
+    }"#;
+    let repo = committed_project(&[
+        ("lib/src/main/java/Prices.java", "class Prices {}"),
+        (path, original),
+    ]);
+    let edited = original
+        .replace("assertEquals(\"sensitive\", price());", "")
+        .replace("IllegalArgumentException", "Exception")
+        .replace(
+            "assertTrue(valid());",
+            "assertTrue(valid()); assertEquals(\"sensitive\", price());",
+        );
+    std::fs::write(repo.path().join(path), &edited).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo.path())
+        .env("DOCKER_HOST", "unix:///nonexistent/mnm-test.sock")
+        .arg("audit")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["status"], "review_required");
+    assert_eq!(report["test_signals"]["executed"], false);
+    assert!(!report.to_string().contains("sensitive"));
+    let methods = report["test_signals"]["files"][0]["methods"]
+        .as_array()
+        .unwrap();
+    assert_eq!(methods.len(), 4);
+    for (name, signal) in [
+        ("price", "assertion_count_dropped"),
+        ("error", "assertion_changed"),
+        ("empty", "no_recognized_assertion"),
+    ] {
+        assert!(
+            methods.iter().any(|m| m["name"] == name
+                && m["signals"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&serde_json::json!(signal))),
+            "{methods:?}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(path)).unwrap(),
+        edited
+    );
+}
+
+#[test]
+fn audit_without_production_sources_fails_closed_on_ambiguity() {
+    let path = "src/test/java/T.java";
+    let repo = committed_project(&[(
+        path,
+        "@Disabled class T { @Test void foo(){assertTrue(true);} }",
+    )]);
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+            .current_dir(repo.path())
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
+        )
+    };
+    let (code, report) = run(&["audit"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(
+        report["test_signals"]["files"][0]["methods"][0]["signals"][0],
+        "disable_marker_present"
+    );
+    assert_eq!(run(&["audit", "--fetch"]).0, Some(2));
+    assert_eq!(run(&["check"]).0, Some(2));
+    for src in [
+        "class T { @Test void foo() {} @Test void foo(int i) {} }",
+        "class T { @Test void foo(",
+    ] {
+        std::fs::write(repo.path().join(path), src).unwrap();
+        let (code, report) = run(&["audit", "--base", "HEAD"]);
+        assert_eq!(code, Some(2));
+        assert_eq!(report["test_signals"]["incomplete_files"], 1);
+    }
+}

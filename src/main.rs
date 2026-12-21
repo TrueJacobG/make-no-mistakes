@@ -5,6 +5,7 @@ mod inputs;
 mod outline;
 mod sandbox;
 mod snapshot;
+mod test_methods;
 mod test_signals;
 use serde_json::{Value, json};
 use snapshot::Snapshot;
@@ -16,8 +17,10 @@ struct Target {
 }
 
 const CHECK_USAGE: &str = "mnm check [repo] [--base REF] [--fetch]";
+const AUDIT_USAGE: &str = "mnm audit [repo] [--base REF]";
 const COMMANDS: &[&str] = &[
     CHECK_USAGE,
+    AUDIT_USAGE,
     "mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]",
     "mnm demo REPO [STRATEGY]",
     "mnm plan [INTEGER ...]",
@@ -51,7 +54,16 @@ fn run() -> Result<Value> {
         [cmd, flag] if cmd == "check" && matches!(flag.as_str(), "-h" | "--help") => {
             return Ok(help(false));
         }
-        [cmd, rest @ ..] if cmd == "check" => return check::check(rest),
+        [cmd, rest @ ..] if cmd == "check" => return check::check(rest, false),
+        [cmd, flag] if cmd == "audit" && matches!(flag.as_str(), "-h" | "--help") => {
+            return Ok(json!({
+                "status":"help","usage":AUDIT_USAGE,
+                "summary":"Review all recognized Java tests, including unchanged files. Only test edits affect automatic reference selection. No builds, downloads or project tests run.",
+                "results":"Inspect test_signals.files[].methods and incomplete_files. Expectations remain unverified.",
+                "exit_codes":{"0":"Scan completed, including findings.","2":"Missing tests, incomplete scan or invalid arguments."}
+            }));
+        }
+        [cmd, rest @ ..] if cmd == "audit" => return check::check(rest, true),
         [cmd] if cmd == "doctor" => {
             return Ok(json!({"docker_image":sandbox::image()?,"isolation":"not exercised"}));
         }
