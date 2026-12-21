@@ -122,9 +122,11 @@ public final class Build {
     }
 
     private static boolean compile(Path module, Path target, String classpath) throws Exception {
-        // An empty classpath would mean the working directory.
+        // An empty classpath would mean the working directory. Without a processor path, javac
+        // would start plugins found on the classpath, letting a library run in this process.
         List<String> options = List.of("-d", target.toString(),
                 "-classpath", classpath.isEmpty() ? "/nonexistent" : classpath,
+                "-processorpath", "/nonexistent",
                 "-proc:none", "-implicit:none", "-encoding", "UTF-8", "-nowarn");
         try (var files = Files.walk(module);
                 var manager = COMPILER.getStandardFileManager(diagnostic -> {}, null, StandardCharsets.UTF_8)) {

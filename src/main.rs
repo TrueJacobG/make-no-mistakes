@@ -2,6 +2,7 @@ mod cases;
 mod check;
 mod fetch;
 mod inputs;
+mod outline;
 mod sandbox;
 mod snapshot;
 mod test_signals;

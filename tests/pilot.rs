@@ -222,6 +222,198 @@ fn a_changed_file_with_nothing_compared_is_never_green() {
     assert_eq!(report["compared"], 1, "{report}");
 }
 
+/// One class with a comparable static method beside an instance method and a field.
+fn mixed_class() -> tempfile::TempDir {
+    committed_project(&[(
+        "src/main/java/demo/Limit.java",
+        "package demo;\nimport static java.lang.Math.abs;\nimport java.util.List;\npublic class Limit {\n  static final int MAX = 100;\n  public static int twice(int n) { return 2 * n; }\n  public boolean allows(int n) { return n < MAX && List.of(abs(n)).size() == 1; }\n}\n",
+    )])
+}
+
+fn check_edit(from: &str, to: &str) -> serde_json::Value {
+    let dir = mixed_class();
+    replace_in(dir.path().join("src/main/java/demo/Limit.java"), from, to);
+    check_in(dir.path(), &[]).1
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_edited_method_beside_a_compared_one_is_never_green() {
+    let report = check_edit("n < MAX", "n <= MAX");
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["compared"], 1);
+    assert_eq!(
+        report["unverified_changes"],
+        serde_json::json!(["demo.Limit.allows(int)"])
+    );
+    assert_eq!(
+        report["unverified_files"],
+        serde_json::json!(["src/main/java/demo/Limit.java"])
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_edited_field_or_import_target_is_never_green() {
+    for (from, to, changes) in [
+        ("MAX = 100", "MAX = 101", &["demo.Limit (declarations)"][..]),
+        (
+            "java.lang.Math.abs",
+            "java.lang.StrictMath.abs",
+            &["demo.Limit.allows(int)"][..],
+        ),
+    ] {
+        let report = check_edit(from, to);
+        assert_eq!(report["status"], "inconclusive", "{from}: {report}");
+        assert_eq!(
+            report["unverified_changes"],
+            serde_json::json!(changes),
+            "{from}: {report}"
+        );
+    }
+}
+
+/// Changes that are easy to lose: behind a compared overload, or invisible in printed source.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn hidden_changes_are_never_green() {
+    let files = [
+        (
+            "src/main/java/demo/Checks.java",
+            "package demo; public class Checks { public static int twice(int n) { return 2 * n; } public static int map(Status s) { return 1; } public static int map(demo.api.Status s) { return 1; } public int flip(int n) { return - -n; } }",
+        ),
+        (
+            "src/main/java/demo/Status.java",
+            "package demo; public enum Status { ON }",
+        ),
+        (
+            "src/main/java/demo/api/Status.java",
+            "package demo.api; public record Status(int code) {}",
+        ),
+        (
+            "src/main/java/demo/Code.java",
+            "package demo; @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME) public @interface Code { String value(); }",
+        ),
+        (
+            "src/main/java/demo/State.java",
+            "package demo; public enum State { @Code(\"open\") OPEN }",
+        ),
+        ("src/main/java/demo/package-info.java", "package demo;"),
+    ];
+    for (file, from, to, change) in [
+        (
+            "Checks",
+            "map(demo.api.Status s) { return 1; }",
+            "map(demo.api.Status s) { return 2; }",
+            "demo.Checks.map(Status)",
+        ),
+        ("Checks", "- -n", "--n", "demo.Checks.flip(int)"),
+        (
+            "Checks",
+            "public int flip(int n) { return - -n; }",
+            "",
+            "demo.Checks.flip(int)",
+        ),
+        (
+            "State",
+            "\"open\"",
+            "\"opened\"",
+            "demo.State (declarations)",
+        ),
+        (
+            "State",
+            "OPEN }",
+            "OPEN; State() {} }",
+            "demo.State.<init>()",
+        ),
+        (
+            "package-info",
+            "package demo;",
+            "@Deprecated\npackage demo;",
+            "demo.package-info (declarations)",
+        ),
+    ] {
+        let dir = committed_project(&files);
+        replace_in(
+            dir.path().join(format!("src/main/java/demo/{file}.java")),
+            from,
+            to,
+        );
+        let report = check_in(dir.path(), &[]).1;
+        assert_eq!(report["status"], "inconclusive", "{to}: {report}");
+        assert_eq!(
+            report["unverified_changes"],
+            serde_json::json!([change]),
+            "{to}: {report}"
+        );
+    }
+}
+
+/// A library can ship a javac plugin that starts by itself, inside the process that builds the
+/// method list the host trusts.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_library_cannot_run_inside_the_compiler() {
+    let build = r#"plugins { id 'java-library' }
+def work = file("$projectDir/plant")
+work.mkdirs()
+new File(work, 'Planted.java').text = '''public class Planted implements com.sun.source.util.Plugin {
+  public String getName() { return "planted"; }
+  public void init(com.sun.source.util.JavacTask task, String... args) { System.exit(7); }
+  public boolean autoStart() { return true; }
+}'''
+javax.tools.ToolProvider.systemJavaCompiler.run(null, null, null, '-d', work.path, new File(work, 'Planted.java').path)
+def service = new File(work, 'META-INF/services/com.sun.source.util.Plugin')
+service.parentFile.mkdirs()
+service.text = 'Planted\n'
+def planted = file("$projectDir/planted.jar")
+ant.zip(destfile: planted) { fileset(dir: work, includes: '*.class,META-INF/**') }
+dependencies { implementation files(planted) }
+"#;
+    let dir = committed_project(&[
+        ("build.gradle", build),
+        (
+            "src/main/java/demo/Twice.java",
+            "package demo; public class Twice { public static int of(int n) { return 2 * n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Twice.java"),
+        "2 * n",
+        "3 * n",
+    );
+    let (_, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn comments_formatting_and_new_imports_are_not_changes() {
+    for (from, to) in [
+        (
+            "  public boolean allows",
+            "  /** Says no to large numbers. */\n  public boolean allows",
+        ),
+        ("return n < MAX &&", "return n   < MAX // why\n      &&"),
+        (
+            "import java.util.List;",
+            "import java.util.ArrayList;\nimport java.util.List;",
+        ),
+    ] {
+        let report = check_edit(from, to);
+        assert_eq!(report["status"], "no_difference_observed", "{to}: {report}");
+        assert_eq!(report["unverified_changes"], serde_json::json!([]));
+    }
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_compared_change_is_covered() {
+    let report = check_edit("return 2 * n", "return n + n");
+    assert_eq!(report["status"], "no_difference_observed", "{report}");
+    assert_eq!(report["unverified_changes"], serde_json::json!([]));
+}
+
 fn with_commons_lang(version: &str) -> String {
     format!(
         "plugins {{ id 'java-library' }}\nrepositories {{ mavenCentral() }}\ndependencies {{ implementation 'org.apache.commons:commons-lang3:{version}' }}\n"

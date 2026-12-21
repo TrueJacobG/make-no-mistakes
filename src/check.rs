@@ -1,7 +1,9 @@
 use crate::{
     Result, Snapshot, Target,
     fetch::{self, Libraries},
-    inputs, sandbox,
+    inputs,
+    outline::{self, Member, Outline},
+    sandbox,
     snapshot::{self, git},
 };
 use serde_json::{Value, json};
@@ -69,6 +71,7 @@ fn revisions(
 use crate::cases::Cases;
 
 struct Observed {
+    module: String,
     target: Target,
     cases: Cases,
     outcomes: Result<Vec<Value>>,
@@ -78,10 +81,12 @@ struct Inventory {
     methods: BTreeMap<String, Observed>,
     skipped: Vec<String>,
     uncompiled: BTreeSet<String>,
+    outline: Outline,
 }
 
 fn inventory(
     s: &Snapshot,
+    other: Option<&Snapshot>,
     ints: &[i64],
     longs: &[i64],
     literals: &[i64],
@@ -94,12 +99,17 @@ fn inventory(
     if let Some(libraries) = libraries {
         libraries.stage(&path, s.modules().into_keys())?;
     }
-    let discovery = sandbox::batch(&path, "@inventory", image)?;
     let mut inventory = Inventory::default();
+    if let Some(other) = other {
+        inventory.outline = Outline::request(s, other, &path)?;
+    }
+    let discovery = sandbox::batch(&path, "@inventory", image)?;
     let mut plan = String::new();
     let mut remaining = 8_000_000usize;
     let mut execution_order = Vec::new();
-    if discovery.lines().last() != Some("end") {
+    // A second `end` would let whatever printed it hide the lines that follow.
+    let mut ends = discovery.lines().rev();
+    if ends.next() != Some("end") || ends.any(|line| line == "end") {
         return Err("incomplete method inventory".into());
     }
     let modules = s.modules().into_keys().collect::<Vec<_>>();
@@ -114,6 +124,9 @@ fn inventory(
             inventory
                 .uncompiled
                 .insert(module.ok_or("unknown module")?.to_string());
+            continue;
+        }
+        if inventory.outline.read(line)? {
             continue;
         }
         if let Some(method) = line.strip_prefix("skip ") {
@@ -151,6 +164,7 @@ fn inventory(
             .insert(
                 key,
                 Observed {
+                    module: modules.get(module).ok_or("unknown module")?.to_string(),
                     target,
                     cases,
                     outcomes: Err("no execution".into()),
@@ -195,37 +209,6 @@ fn decode(lines: &mut std::str::Lines<'_>, id: &str, count: usize) -> Result<Res
     Ok(sandbox::parse(&raw, &(0..count as i64).collect::<Vec<_>>()))
 }
 
-/// A public class is declared in the file named after it.
-fn files_of(classes: &[&str]) -> BTreeSet<String> {
-    classes
-        .iter()
-        .map(|class| {
-            let outer = class.split('$').next().unwrap_or(class);
-            format!("{}.java", outer.replace('.', "/"))
-        })
-        .collect()
-}
-
-/// Edited main sources with no method compared. Other files can make their module look covered.
-fn unverified_files<'a>(a: &'a Snapshot, b: &'a Snapshot, compared: &[&str]) -> Vec<&'a str> {
-    let files = files_of(compared);
-    a.main
-        .keys()
-        .chain(b.main.keys())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter(|path| a.main.get(*path) != b.main.get(*path))
-        .filter(|path| {
-            // `module-info` and `package-info` cannot declare methods.
-            snapshot::source_set(path).is_some_and(|(_, _, file)| {
-                let name = file.rsplit('/').next().unwrap_or(file);
-                !matches!(name, "module-info.java" | "package-info.java") && !files.contains(file)
-            })
-        })
-        .map(String::as_str)
-        .collect()
-}
-
 /// Modules whose behavior a clean result would not cover: ones that compile on only one side,
 /// and edited ones with no method compared, whether or not they compiled. A module whose libraries
 /// changed counts as edited.
@@ -235,23 +218,21 @@ fn unverified<'a>(
     libraries: &[Option<Libraries>; 2],
     before: &BTreeSet<String>,
     after: &BTreeSet<String>,
-    compared: &[&str],
+    edited: &BTreeSet<String>,
+    compared: &BTreeSet<Member>,
 ) -> Vec<&'a str> {
     let (old, new) = (a.modules(), b.modules());
     // A changed build can change what a module without compiled code would have run against.
     let build_changed = matches!(libraries, [Some(x), Some(y)] if x.inputs != y.inputs);
-    let files = files_of(compared);
     old.keys()
         .chain(new.keys())
         .copied()
         .collect::<BTreeSet<_>>()
         .into_iter()
         .filter(|m| {
-            let covered = new
-                .get(m)
-                .is_some_and(|module| files.iter().any(|f| module.contains_key(f.as_str())));
+            let covered = compared.iter().any(|(module, ..)| module == m);
             let [old_jars, new_jars] = libraries.each_ref().map(|l| l.as_ref().map(|l| l.of(m)));
-            let edited = old.get(m) != new.get(m) || old_jars != new_jars;
+            let edited = edited.contains(*m) || old_jars != new_jars;
             before.contains(*m) != after.contains(*m)
                 || build_changed && after.contains(*m)
                 || edited && !covered
@@ -363,9 +344,17 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     };
     let libraries = [a.map(fetch).transpose()?.flatten(), fetch(b)?];
     let [old_libraries, new_libraries] = libraries.each_ref().map(Option::as_ref);
-    let after = inventory(b, &ints, &longs, &literals, &image, new_libraries)?;
+    let after = inventory(b, a, &ints, &longs, &literals, &image, new_libraries)?;
     let before = if let Some(old) = a {
-        inventory(old, &ints, &longs, &literals, &image, old_libraries)?
+        inventory(
+            old,
+            Some(b),
+            &ints,
+            &longs,
+            &literals,
+            &image,
+            old_libraries,
+        )?
     } else {
         Inventory::default()
     };
@@ -375,7 +364,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         .chain(after.methods.keys())
         .collect::<BTreeSet<_>>();
     let mut results = Vec::new();
-    let mut compared_classes = Vec::new();
+    let mut compared_members = BTreeSet::new();
     let mut changes = 0;
     let mut compared = 0;
     let mut failed = 0;
@@ -412,7 +401,11 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                     record["truncated"] = json!(true);
                 }
                 compared += 1;
-                compared_classes.push(target.class.as_str());
+                compared_members.insert((
+                    operation.module.clone(),
+                    target.class.clone(),
+                    outline::signature(&target.method, &target.kind),
+                ));
                 if count > 0 {
                     changes += 1;
                     "difference_observed"
@@ -446,6 +439,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         results.push(record);
     }
     // Without a reference nothing was edited, only new.
+    let changed_members = Outline::unverified(&before.outline, &after.outline, &compared_members);
     let unverified = match a {
         Some(old) => unverified(
             old,
@@ -453,12 +447,11 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
             &libraries,
             &before.uncompiled,
             &after.uncompiled,
-            &compared_classes,
+            &changed_members.edited,
+            &compared_members,
         ),
         None => after.uncompiled.iter().map(String::as_str).collect(),
     };
-    let unverified_files =
-        a.map_or_else(Vec::new, |old| unverified_files(old, b, &compared_classes));
     let uncompiled = !before.uncompiled.is_empty() || !after.uncompiled.is_empty();
     let status = if changes > 0 {
         "difference_observed"
@@ -466,7 +459,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         || failed > 0
         || added + removed > 0
         || !unverified.is_empty()
-        || !unverified_files.is_empty()
+        || !changed_members.changes.is_empty()
+        || !changed_members.files.is_empty()
     {
         "inconclusive"
     } else {
@@ -481,7 +475,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         })),
         "uncompiled_before":names(&before.uncompiled),"uncompiled_after":names(&after.uncompiled),
         "unverified_modules":unverified.iter().map(|m|snapshot::display(m)).collect::<Vec<_>>(),
-        "unverified_files":unverified_files,
+        "unverified_changes":changed_members.changes,
+        "unverified_files":changed_members.files,
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,
         "numeric_hints_limited":hints_limited,
