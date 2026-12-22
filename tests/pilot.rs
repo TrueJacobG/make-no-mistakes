@@ -1304,6 +1304,12 @@ fn a_library_that_does_not_resolve_fails_the_fetch() {
             .is_some_and(|r| r.starts_with("dependency fetch failed")),
         "{report}"
     );
+    assert!(
+        report["reason"]
+            .as_str()
+            .is_some_and(|r| r.contains("Gradle said:") && r.contains("does.not:exist:1.0")),
+        "{report}"
+    );
 }
 
 #[test]

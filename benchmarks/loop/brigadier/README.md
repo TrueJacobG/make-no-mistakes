@@ -53,7 +53,7 @@ The open ones are in [open.json](open.json). In the 25 the user left, a text ran
 - 389 methods and constructors were not run. They are in [unchecked.json](unchecked.json). The most common reasons are no supported constructor (235), an abstract owner (92) and a parameter of an unsupported type.
 - No decision's test was checked for protection. `brigadier`'s tests use libraries that `--protection` cannot load. Tried on one test, it reported `not_checked` with a reason that does not say so.
 - Object state was not compared.
-- One cited test, `readQuotedString_noOpen`, would still pass if nothing were thrown.
+- 12 tests in `StringReaderTest`, one of them cited by a decision, would still pass if nothing were thrown. An open pull request there, [Mojang/brigadier#155](https://github.com/Mojang/brigadier/pull/155), already adds the missing lines, so nothing was sent.
 
 ## What the run changed in MNM
 
