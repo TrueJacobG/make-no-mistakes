@@ -61,3 +61,42 @@ The full list is in `totals.reasons` of each results file.
 ## Limits of this count
 
 Only two projects produced members, and they are very different: a command parser and a file library. The order below rests on that and can change when more projects build.
+
+## Repeat after the first fetch fixes
+
+Run on 2026-12-22 with MNM `46b4788` on the same 80 commits of the four projects with a Gradle build, on fresh clones. `RxRelay` was not run again. Two runs, reported separately: [results-repeat.json](results-repeat.json) without fetching and [results-repeat-fetch.json](results-repeat-fetch.json) with `--fetch`. MNM built with Gradle 8.14.3 (`sha256:21bd311ed013`) and had `4.10.2-jdk8` (`742364257f5d`), `6.7.1-jdk11` (`5764c37aec9a`) and `7.5-jdk17` (`deb7b5925619`) to retry with.
+
+| Run | Changed members reached | Commits that gave no member list |
+|---|---|---|
+| Without fetching | **7 of 32 (22%)**, unchanged | **72 of 80**, unchanged |
+| With `--fetch` | **12 of 260 (5%)**, was 3 of 66 | **47 of 80**, was 60 of 80 |
+
+One `java-jwt` commit (`4b64d9ee89`) holds 157 of the 260 members, and MNM reached 2 of them. **Without it, 10 of 103 (10%) were reached.** The protocol keeps it in the total.
+
+| Project, with `--fetch` | Reached | No list | Why there is no list |
+|---|---|---|---|
+| `brigadier` | 7 of 32 | 12 of 20 | These commits pin Gradle 4.0. MNM retries with 4.9 to 7.x only. |
+| `zt-zip` | 3 of 66 | 0 of 20 | |
+| `java-jwt` | 2 of 162 | 15 of 20 | They pin Gradle 6.9.2, whose image was not here. MNM named it. |
+| `concurrency-limits` | nothing | 20 of 20 | 13 pin Gradle 8.6, which MNM does not retry with. 5 miss a library with Gradle 7.5 too. 2 pin 7.6, whose image was not here. |
+
+`brigadier` went from nothing to its 8 buildable commits because the retry ran their pinned Gradle 4.10.2. **The comparison without libraries added nothing here:** no commit whose fetch failed could be compiled without them.
+
+What blocks the 246 skipped members, and the 91 left without the large commit. Rows overlap.
+
+| Kind of blocker | Members blocked | Only this | Without the large commit | Only this |
+|---|---|---|---|---|
+| No object to call it on | 147 | 6 | 25 | 2 |
+| Another object as parameter or result | 126 | 8 | 37 | 7 |
+| Not public | 117 | 6 | 46 | 6 |
+| Collections, `Optional` and arrays | 58 | 2 | 14 | 0 |
+| Files, paths and streams | 48 | 1 | 48 | 1 |
+| Dates and times | 35 | 1 | 0 | 0 |
+| No result to look at (`void`) | 27 | 0 | 24 | 0 |
+| Futures, function types and the rest | 40 | 3 | 11 | 0 |
+
+- **The order stays: objects first.** With the large commit, objects are the two biggest blockers. Without it, files (48) and members that are not public (46) block more than objects (37), but objects block the most on their own (7, against 6 for not public and 1 for files).
+- **`java-jwt` lists members on the 5 commits that pin Gradle 6.7.1,** whose image was here.
+- **27 of 246 members have a single kind of blocker.** One type at a time will still move the headline little.
+- **Three build fixes remain cheap:** two missing images, and retrying a pinned 8.x.
+- **A limit of the counter:** it hides the image name in a `docker pull` hint, because the name looks like a path.
