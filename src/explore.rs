@@ -3,7 +3,7 @@
 //! batch.
 use crate::{
     Result, Snapshot,
-    check::{self, Kind, Observed},
+    check::{self, Hints, Kind, Observed},
     fetch::{self, Libraries},
     sandbox,
     snapshot::{self, Scope, git},
@@ -21,12 +21,23 @@ pub const USAGE: &str = "mnm explore [repo] [--fetch]";
 const BATCH: usize = 64;
 
 pub fn run(args: &[String]) -> Result<Value> {
+    Ok(explored(args, USAGE)?.report)
+}
+
+/// One run over the current version: its report, what each method did, and the numbers in the code.
+pub(crate) struct Explored {
+    pub report: Value,
+    pub records: BTreeMap<String, Value>,
+    pub hints: Hints,
+}
+
+pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
     let fetching = args.iter().any(|a| a == "--fetch");
     let args = args.iter().filter(|a| *a != "--fetch").collect::<Vec<_>>();
     let repo = match args.as_slice() {
         [] => ".",
         [repo] if !repo.starts_with('-') => repo.as_str(),
-        _ => return Err(format!("usage: {USAGE}").into()),
+        _ => return Err(format!("usage: {usage}").into()),
     };
     let root = git(repo, &["rev-parse", "--show-toplevel"])?;
     let root = root.trim_end_matches('\n');
@@ -150,7 +161,7 @@ pub fn run(args: &[String]) -> Result<Value> {
         || !skipped.is_empty()
         || !uncompiled.is_empty()
         || done.values().any(|r| r["truncated"] == true);
-    Ok(json!({
+    let report = json!({
         "status": if ran > 0 { "observed" } else { "inconclusive" },
         "partial":partial,
         "scope":"the current version alone, every supported method, sampled inputs",
@@ -160,7 +171,12 @@ pub fn run(args: &[String]) -> Result<Value> {
         "skipped":skipped,"uncompiled":uncompiled,
         "runs":runs,"reused":reused,"discarded_previous":discarded,
         "numeric_hints_limited":hints.limited,"image":image,
-    }))
+    });
+    Ok(Explored {
+        report,
+        records: done,
+        hints,
+    })
 }
 
 /// What one method did, or why it did nothing.

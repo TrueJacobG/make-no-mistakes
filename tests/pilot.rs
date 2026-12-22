@@ -2633,9 +2633,13 @@ public class Box {
 }
 
 fn explore_in(dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
+    run_in("explore", dir)
+}
+
+fn run_in(command: &str, dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
     let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
         .current_dir(dir)
-        .arg("explore")
+        .arg(command)
         .output()
         .unwrap();
     (
@@ -2888,4 +2892,84 @@ fn explore_leaves_out_a_method_it_cannot_plan_wherever_it_sits() {
         report["not_run"][0]["method"], "demo.Pick.a(demo.Name)",
         "{report}"
     );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn questions_ask_about_the_shipping_fixture() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Shipping.java",
+            "package demo; public class Shipping { \
+             public static int cost(int total) { return total >= 10000 ? 0 : 500; } }",
+        ),
+        (
+            "src/main/java/demo/Money.java",
+            "package demo; public class Money { \
+             public static String show(boolean cents) { return cents ? \"5.00 EUR\" : \"5 EUR\"; } \
+             public static int hidden(java.util.List<String> items) { return 1; } \
+             public static int over(double x) { return x > 100.0 ? 1 : 0; } }",
+        ),
+    ]);
+    let ask = || run_in("questions", dir.path());
+    let (code, report) = ask();
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["status"], "needs_answers", "{report}");
+    let questions = report["questions"].as_array().unwrap();
+    let ids = |method: &str| {
+        questions
+            .iter()
+            .filter(|q| q["method"] == method)
+            .map(|q| q["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let shipping = "demo.Shipping.cost(int)";
+    assert_eq!(
+        ids(shipping),
+        [
+            format!("{shipping}#0:below:10000"),
+            format!("{shipping}#0:limit:10000"),
+            format!("{shipping}#0:negative"),
+            format!("{shipping}#0:zero"),
+        ],
+        "{report}"
+    );
+    let asked = |id: &str| questions.iter().find(|q| q["id"] == id).unwrap();
+    let limit = asked(&format!("{shipping}#0:limit:10000"));
+    assert_eq!(limit["examples"][0]["input"], serde_json::json!([10000]));
+    assert_eq!(limit["observed"]["value"], "0");
+    let below = asked(&format!("{shipping}#0:below:10000"));
+    assert_eq!(below["examples"][0]["input"], serde_json::json!([9999]));
+    let negative = asked(&format!("{shipping}#0:negative"));
+    assert_eq!(negative["examples"][0]["input"], serde_json::json!([-1]));
+    assert_eq!(
+        negative["examples"][1]["input"],
+        serde_json::json!([i32::MIN])
+    );
+    // A question shows the text a method returned, and `check` still hides it.
+    assert!(
+        questions
+            .iter()
+            .any(|q| q["observed"]["value"] == "5.00 EUR"),
+        "{report}"
+    );
+    assert!(
+        report["not_checked"].as_array().unwrap().iter().any(|n| {
+            n["method"] == "demo.Money.hidden(List)"
+                && n["reasons"][0] == "parameter_type:java.util.List"
+        }),
+        "{report}"
+    );
+    // The numbers next to a limit survive being saved, so a later run asks the same.
+    let over = "demo.Money.over(double)";
+    for id in [format!("{over}#0:limit:100"), format!("{over}#0:above:100")] {
+        assert!(ids(over).contains(&id), "{report}");
+    }
+    assert_eq!(report["counts"]["open"], questions.len(), "{report}");
+    let covered = questions
+        .iter()
+        .map(|q| q["observations"].as_u64().unwrap())
+        .sum::<u64>();
+    assert_eq!(report["counts"]["observations"], covered, "{report}");
+    assert_eq!(ask().1["questions"], report["questions"]);
 }

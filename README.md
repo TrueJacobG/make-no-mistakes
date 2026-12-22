@@ -110,9 +110,25 @@ mnm lists every assertion it recognizes and the doc lines your agent can cite. y
 mnm explore path/to/repo
 ```
 
-no reference, no comparison: every method mnm can call gets sampled inputs, and what each call returned or threw is saved under `.mnm/.local/explore/`. it has no 128 method limit, it works in batches, and if it stops you just run it again. methods that failed are tried again too. change the sources and it starts over. it's the raw material for the [questions](docs/question-loop.md), which aren't built yet. it takes `--fetch` like `check` does.
+no reference, no comparison: every method mnm can call gets sampled inputs, and what each call returned or threw is saved under `.mnm/.local/explore/`. it has no 128 method limit, it works in batches, and if it stops you just run it again. methods that failed are tried again too. change the sources and it starts over. it's the raw material for `mnm questions`. it takes `--fetch` like `check` does.
 
 the report counts what ran and lists what didn't: `failures`, `not_run`, `skipped` (same [reasons](#changed-members)) and `uncompiled` modules. the saved files hold the values your code returned, strings included, so treat them like your code. they're ignored by git.
+
+### ask about it
+
+```sh
+mnm questions path/to/repo
+```
+
+runs the same exploration and turns it into questions: one for each method, parameter, kind of input and outcome. kinds are things like negative, zero, empty, missing, or next to a number in your code.
+
+```json
+{"id":"demo.Shipping.cost(int)#0:limit:10000","class":"limit:10000",
+ "examples":[{"input":[10000],"observed":{"type":"int","value":"0"}}],
+ "merged":[[10000],[10001],[2147483647]],"observations":35,"state":"open"}
+```
+
+you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about. saving answers isn't built yet, so every question is open. expect many: a small parser library gave 182.
 
 ### reading the result
 
@@ -216,6 +232,7 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 
 Use `mnm --help` for JSON command discovery or `mnm check --help` for comparison options and exit codes. Both accept `-h` and work without Git, Docker or a checkout.
 
+- `mnm questions [repo] [--fetch]` explores, then prints `questions`, `not_checked` and `counts`. Exit 2 means a method failed or nothing was observed.
 - `mnm explore [repo] [--fetch]` runs the current version alone. A saved batch is reused only by the same MNM build, image, sources and libraries. Progress for anything else is deleted. MNM refuses to use `.mnm/.local` if Git tracks a file in it or a folder there is a link. Exit 2 means a method failed or nothing ran.
 - `mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]` reads local committed revisions. Supply the actual target pair and fully qualified class. No checkout or branch mutation.
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.

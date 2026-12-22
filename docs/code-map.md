@@ -26,6 +26,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | `src/main.rs` | Commands, help, exit codes, and the older `compare` and `demo` route |
 | `src/check.rs` | Revision choice, listing, the 128 slots per side, running a batch of targets, comparison, report |
 | `src/explore.rs` | `mnm explore`: every method of one version, batch by batch, saved under `.mnm/.local/` |
+| `src/questions.rs` | `mnm questions`: groups the saved observations into questions |
 | `src/snapshot.rs` | Reading sources and running Git safely |
 | `src/inputs.rs` | Numbers taken from changed lines |
 | `src/cases.rs` | Values per type and combinations, up to 400 per method |
@@ -52,7 +53,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 - Temporary folders are created in the current directory, because Docker has to mount them. They are ignored by Git.
 - The Java files are built into the binary with `include_str!`. Rebuild after editing them.
 - `explore` trusts its own saved batches only. It refuses files Git tracks, because a committed one could fake an observation.
-- String results are hidden in reports, except in the pinned demo. `explore` saves them locally. The planned `mnm questions` will show them (Q69).
+- String results are hidden in reports, except in the pinned demo. `explore` saves them locally and `mnm questions` shows them (Q69).
 - A static method with only the older parameter types (`int`, `long`, `boolean`, `String`, enums) always runs. Everything else competes for the remaining slots, and what does not fit is listed in `not_run`.
 
 ## Adding a parameter type

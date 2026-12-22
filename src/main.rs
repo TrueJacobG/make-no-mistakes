@@ -6,6 +6,7 @@ mod fetch;
 mod inputs;
 mod junit;
 mod outline;
+mod questions;
 mod review;
 mod sandbox;
 mod snapshot;
@@ -27,6 +28,7 @@ const COMMANDS: &[&str] = &[
     CHECK_USAGE,
     AUDIT_USAGE,
     explore::USAGE,
+    questions::USAGE,
     review::USAGE,
     "mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]",
     "mnm demo REPO [STRATEGY]",
@@ -70,6 +72,15 @@ fn run() -> Result<Value> {
             }));
         }
         [cmd, rest @ ..] if cmd == "explore" => return explore::run(rest),
+        [cmd, flag] if cmd == "questions" && matches!(flag.as_str(), "-h" | "--help") => {
+            return Ok(json!({
+                "status":"help","usage":questions::USAGE,
+                "summary":"Run the current version alone and ask about the behavior it showed: one question for each method, parameter, class of input and outcome. Returned text is shown.",
+                "options":{"--fetch":"Run Gradle build scripts with network access to resolve dependencies. Only use on trusted builds."},
+                "exit_codes":{"0":"Completed.","2":"Nothing ran, a method failed or invalid arguments."}
+            }));
+        }
+        [cmd, rest @ ..] if cmd == "questions" => return questions::run(rest),
         [cmd, rest @ ..] if cmd == "review" => return review::run(rest),
         [cmd, rest @ ..] if cmd == "check" => return check::check(rest, false),
         [cmd, flag] if cmd == "audit" && matches!(flag.as_str(), "-h" | "--help") => {
