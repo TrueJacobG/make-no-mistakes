@@ -1,5 +1,6 @@
 import java.io.PrintStream;
 import java.io.OutputStream;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.*;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -34,8 +35,12 @@ public final class Probe {
         return type.getName() + "=" + names;
     }
 
+    private static final Set<Class<?>> BOXES = Set.of(Boolean.class, Byte.class, Character.class,
+            Short.class, Integer.class, Long.class, Float.class, Double.class);
+
+    /** A type the helper can build from the wire and write back to it. */
     private static boolean supports(Class<?> type) {
-        return type == int.class || type == long.class || type == boolean.class
+        return type.isPrimitive() && type != void.class || BOXES.contains(type)
                 || type == String.class || type.isEnum();
     }
 
@@ -45,10 +50,6 @@ public final class Probe {
         return method.getDeclaringClass().isEnum()
                 && (method.getName().equals("values") && params.length == 0
                         || method.getName().equals("valueOf") && Arrays.equals(params, new Class<?>[] {String.class}));
-    }
-
-    private static boolean returnsSupported(Class<?> result) {
-        return result.isEnum() || result == String.class || result.isPrimitive() && result != void.class;
     }
 
     private static boolean safeName(String s) {
@@ -89,21 +90,37 @@ public final class Probe {
             case "int" -> int.class;
             case "long" -> long.class;
             case "boolean" -> boolean.class;
+            case "byte" -> byte.class;
+            case "char" -> char.class;
+            case "short" -> short.class;
+            case "float" -> float.class;
+            case "double" -> double.class;
             default -> Class.forName(name, false, Probe.class.getClassLoader());
         };
     }
 
     private static Object decode(Class<?> type, String field) throws Exception {
         if (field.equals("~")) return null;
-        if (type == int.class) return Integer.valueOf(field);
-        if (type == long.class) return Long.valueOf(field);
-        if (type == boolean.class) return Boolean.valueOf(field);
-        String text = new String(HexFormat.of().parseHex(field.substring(1)), java.nio.charset.StandardCharsets.UTF_8);
+        // Numbers arrive as written. Text, including NaN and the infinities, arrives as hex.
+        String text = field.startsWith("x")
+                ? new String(HexFormat.of().parseHex(field.substring(1)), StandardCharsets.UTF_8)
+                : field;
+        Class<?> boxed = MethodType.methodType(type).wrap().returnType();
+        if (boxed == Boolean.class) return Boolean.valueOf(text);
+        if (boxed == Byte.class) return Byte.valueOf(text);
+        if (boxed == Short.class) return Short.valueOf(text);
+        if (boxed == Integer.class) return Integer.valueOf(text);
+        if (boxed == Long.class) return Long.valueOf(text);
+        if (boxed == Float.class) return Float.valueOf(text);
+        if (boxed == Double.class) return Double.valueOf(text);
+        if (boxed == Character.class && text.length() == 1) return text.charAt(0);
         if (type == String.class) return text;
-        for (Object constant : type.getEnumConstants()) {
-            if (((Enum<?>) constant).name().equals(text)) return constant;
+        if (type.isEnum()) {
+            for (Object constant : type.getEnumConstants()) {
+                if (((Enum<?>) constant).name().equals(text)) return constant;
+            }
         }
-        throw new IllegalArgumentException("Invalid enum value");
+        throw new IllegalArgumentException("Invalid value");
     }
 
     private static boolean safeFieldLabel(String s) {
@@ -708,11 +725,11 @@ public final class Probe {
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
-                            && publiclyAccessible(owner) && returnsSupported(result)) {
+                            && publiclyAccessible(owner) && supports(result)) {
                         report.println("run " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && simplest != null
-                            && (returnsSupported(result) || result == void.class)) {
+                            && (supports(result) || result == void.class)) {
                         if (simplest.getParameterCount() == 0) {
                             report.println("new " + name + " " + method.getName() + " " + descriptors(params));
                         } else {
@@ -798,7 +815,7 @@ public final class Probe {
                     if ((mode.equals("run") && !isStatic) || (!mode.equals("run") && isStatic)) {
                         throw new IllegalArgumentException();
                     }
-                    if (!returnsSupported(type) && !(withState && type == void.class)) {
+                    if (!supports(type) && !(withState && type == void.class)) {
                         throw new IllegalArgumentException();
                     }
                 }
@@ -881,7 +898,7 @@ public final class Probe {
             Class<?> owner = Class.forName(args[0]);
             Method method = owner.getMethod(args[1], params);
             Class<?> type = method.getReturnType();
-            if (!Modifier.isStatic(method.getModifiers()) || !returnsSupported(type)) {
+            if (!Modifier.isStatic(method.getModifiers()) || !supports(type)) {
                 throw new IllegalArgumentException();
             }
             String[] rows = Arrays.copyOfRange(args, 4, args.length);

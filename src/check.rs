@@ -303,6 +303,7 @@ fn execute(
     ints: &[i64],
     longs: &[i64],
     literals: &[i64],
+    decimals: &[f64],
     image: &str,
 ) -> Result<Inventory> {
     let Side {
@@ -335,7 +336,7 @@ fn execute(
         } else {
             format!("{},{}", found.ctor_spec, found.spec)
         };
-        let cases = match Cases::plan(&combined_spec, ints, longs, literals) {
+        let cases = match Cases::plan(&combined_spec, ints, longs, literals, decimals) {
             Ok(cases) => cases,
             Err(_) if is_non_static => {
                 inventory.not_run.insert(key.clone());
@@ -729,8 +730,19 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     let mut literals: Vec<i64> = literals;
     literals.sort_unstable_by_key(|v| v.unsigned_abs());
     literals.dedup();
-    let hints_limited = literals.len() > 400;
+    let mut decimals = match a {
+        Some(old) => snapshot::changed_decimals(old, b),
+        None => b
+            .main
+            .values()
+            .flat_map(|src| inputs::decimals(src))
+            .collect(),
+    };
+    decimals.sort_by(|a, b| a.abs().total_cmp(&b.abs()).then(a.total_cmp(b)));
+    decimals.dedup_by_key(|n| n.to_bits());
+    let hints_limited = literals.len() > 400 || decimals.len() > 400;
     literals.truncate(400);
+    decimals.truncate(400);
     let ints = inputs::generate("combined", &literals, true);
     let longs = inputs::generate("combined", &literals, false);
     let image = sandbox::image()?;
@@ -749,7 +761,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         .map(|old| list(old, Some(b), &image, old_libraries))
         .transpose()?;
     let (order, mut not_run) = choose(before.as_ref().map(|s| &s.data), &after.data);
-    let run = |side| execute(side, &order, &ints, &longs, &literals, &image);
+    let run = |side| execute(side, &order, &ints, &longs, &literals, &decimals, &image);
     let after = run(after)?;
     let before = before.map(run).transpose()?.unwrap_or_default();
     not_run.extend(before.not_run.iter().chain(&after.not_run).cloned());
@@ -952,8 +964,8 @@ mod tests {
 
     #[test]
     fn compare_common_enum_cases_and_shortest_string() {
-        let old = Cases::plan("Tier=BASIC,java.lang.String", &[], &[], &[]).unwrap();
-        let new = Cases::plan("Tier=BASIC|VIP,java.lang.String", &[], &[], &[]).unwrap();
+        let old = Cases::plan("Tier=BASIC,java.lang.String", &[], &[], &[], &[]).unwrap();
+        let new = Cases::plan("Tier=BASIC|VIP,java.lang.String", &[], &[], &[], &[]).unwrap();
         let x = vec![
             Observation {
                 result: json!(0),
@@ -972,11 +984,11 @@ mod tests {
         assert_eq!(cmp.changes, old.rows.len());
         assert_eq!(cmp.unmatched, new.rows.len() - old.rows.len());
         assert_eq!(cmp.witness["input"], json!(["BASIC", ""]));
-        assert!(Cases::plan(&format!("Tier={}", "A".repeat(257)), &[], &[], &[]).is_err());
+        assert!(Cases::plan(&format!("Tier={}", "A".repeat(257)), &[], &[], &[], &[]).is_err());
     }
     #[test]
     fn compare_rows_tracks_state_diffs_unreadable_and_schema_changes() {
-        let cases = Cases::plan("int", &[0], &[], &[]).unwrap();
+        let cases = Cases::plan("int", &[0], &[], &[], &[]).unwrap();
         let obs = |entries: &[(&str, Option<&str>)]| {
             vec![Observation {
                 result: json!({"type":"void","value":""}),
@@ -1056,7 +1068,7 @@ mod tests {
         assert_eq!(both.changes, 1);
         assert_eq!(both.witness["state_differences"], json!(["count"]));
 
-        let other = Cases::plan("int", &[99], &[], &[]).unwrap();
+        let other = Cases::plan("int", &[99], &[], &[], &[]).unwrap();
         let none_matched = compare_rows(
             &cases,
             &obs(&[("a", Some(&d1))]),
@@ -1069,7 +1081,7 @@ mod tests {
     }
     #[test]
     fn compare_rows_handles_ctor_throw_and_split_witness() {
-        let cases = Cases::plan("int,int", &[0, 1], &[], &[]).unwrap();
+        let cases = Cases::plan("int,int", &[0, 1], &[], &[], &[]).unwrap();
         let ctor_throw = || Observation {
             result: json!({"type":"ctor_throw","value":"java.lang.IllegalArgumentException"}),
             state: None,
@@ -1109,7 +1121,7 @@ mod tests {
 
         // Constructor throwing on one side and succeeding on the other is a result difference,
         // not a spurious schema change, and still records unreadable fields from the constructed side.
-        let single = Cases::plan("int", &[0], &[], &[]).unwrap();
+        let single = Cases::plan("int", &[0], &[], &[], &[]).unwrap();
         let ctor_diff = compare_rows(
             &single,
             &[Observation {

@@ -286,7 +286,8 @@ pub fn display(module: &str) -> &str {
     if module.is_empty() { "." } else { module }
 }
 
-pub fn changed(a: &Snapshot, b: &Snapshot) -> Vec<i64> {
+/// Production lines that differ by position between the two versions, without comments.
+fn changed_lines(a: &Snapshot, b: &Snapshot) -> Vec<String> {
     let mut out = Vec::new();
     for (x, y) in [(a, b), (b, a)] {
         for (name, src) in &x.main {
@@ -298,14 +299,29 @@ pub fn changed(a: &Snapshot, b: &Snapshot) -> Vec<i64> {
             let mut old = previous.lines();
             for line in inputs::code_only(src).lines() {
                 if old.next() != Some(line) {
-                    out.extend(inputs::numbers(line));
+                    out.push(line.to_owned());
                 }
             }
         }
     }
+    out
+}
+
+pub fn changed(a: &Snapshot, b: &Snapshot) -> Vec<i64> {
+    let mut out: Vec<_> = changed_lines(a, b)
+        .iter()
+        .flat_map(|line| inputs::numbers(line))
+        .collect();
     out.sort();
     out.dedup();
     out
+}
+
+pub fn changed_decimals(a: &Snapshot, b: &Snapshot) -> Vec<f64> {
+    changed_lines(a, b)
+        .iter()
+        .flat_map(|line| inputs::decimals(line))
+        .collect()
 }
 
 #[test]

@@ -11,7 +11,97 @@ pub struct Cases {
     pub signature: String,
 }
 
-fn domain(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Vec<Value>> {
+/// The primitive a boxed type wraps.
+fn unboxed(spec: &str) -> Option<&'static str> {
+    Some(match spec {
+        "java.lang.Boolean" => "boolean",
+        "java.lang.Byte" => "byte",
+        "java.lang.Character" => "char",
+        "java.lang.Short" => "short",
+        "java.lang.Integer" => "int",
+        "java.lang.Long" => "long",
+        "java.lang.Float" => "float",
+        "java.lang.Double" => "double",
+        _ => return None,
+    })
+}
+
+/// A type narrower than `int` takes the `int` candidates that fit, and its own ends.
+fn narrow(ints: &[i64], min: i64, max: i64) -> Vec<Value> {
+    let mut numbers: Vec<i64> = ints
+        .iter()
+        .copied()
+        .filter(|n| (min..=max).contains(n))
+        .chain([min, max])
+        .collect();
+    numbers.sort_by_key(|&n| (n.unsigned_abs(), n));
+    numbers.dedup();
+    numbers.into_iter().map(Value::from).collect()
+}
+
+// Common range ends come first. Numeric hints catch characters compared as numbers.
+fn characters(hints: &[i64]) -> Vec<Value> {
+    let mut chars = vec![
+        'A', 'a', '0', 'z', 'Z', '9', ' ', '\n', '\0', 'é', '\u{ffff}',
+    ];
+    for &n in hints {
+        for code in [n.saturating_sub(1), n, n.saturating_add(1)] {
+            if let Ok(code) = u16::try_from(code)
+                && let Some(c) = char::from_u32(code.into())
+                && !chars.contains(&c)
+            {
+                chars.push(c);
+            }
+        }
+    }
+    chars.into_iter().map(|c| json!(c.to_string())).collect()
+}
+
+// Finite values are JSON numbers. JSON has no NaN or infinity, so those travel as text.
+fn reals(hints: &[i64], decimals: &[f64], single: bool) -> Vec<Value> {
+    let (tiny, max) = if single {
+        (f32::from_bits(1).into(), f32::MAX.into())
+    } else {
+        (f64::from_bits(1), f64::MAX)
+    };
+    let mut numbers = vec![0.0, -0.0, 1.0, -1.0, tiny, max, -max];
+    for n in decimals
+        .iter()
+        .copied()
+        .chain(hints.iter().map(|&n| n as f64))
+    {
+        // A hint and its neighbors tell `>` from `>=`.
+        if single {
+            let n = n as f32;
+            numbers.extend([n.next_down(), n, n.next_up()].map(f64::from));
+        } else {
+            numbers.extend([n.next_down(), n, n.next_up()]);
+        }
+    }
+    numbers.retain(|n| n.is_finite());
+    numbers.sort_by(|a, b| {
+        a.abs()
+            .total_cmp(&b.abs())
+            .then(a.is_sign_negative().cmp(&b.is_sign_negative()))
+    });
+    numbers.dedup_by_key(|n| n.to_bits());
+    let mut values: Vec<Value> = numbers.into_iter().map(Value::from).collect();
+    values.extend([json!("Infinity"), json!("-Infinity"), json!("NaN")]);
+    values
+}
+
+fn domain(
+    spec: &str,
+    ints: &[i64],
+    longs: &[i64],
+    lengths: &[i64],
+    decimals: &[f64],
+) -> Result<Vec<Value>> {
+    if let Some(primitive) = unboxed(spec) {
+        let mut values = domain(primitive, ints, longs, lengths, decimals)?;
+        values.push(Value::Null);
+        return Ok(values);
+    }
     match spec {
         "int" | "long" => {
             let mut numbers = if spec == "int" { ints } else { longs }.to_vec();
@@ -19,6 +109,11 @@ fn domain(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Ve
             Ok(numbers.into_iter().map(Value::from).collect())
         }
         "boolean" => Ok(vec![json!(false), json!(true)]),
+        "byte" => Ok(narrow(ints, i8::MIN.into(), i8::MAX.into())),
+        "short" => Ok(narrow(ints, i16::MIN.into(), i16::MAX.into())),
+        "char" => Ok(characters(lengths)),
+        "float" => Ok(reals(lengths, decimals, true)),
+        "double" => Ok(reals(lengths, decimals, false)),
         "java.lang.String" => {
             let mut strings = vec![
                 json!("A"),
@@ -50,7 +145,12 @@ fn domain(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Ve
         _ => {
             let (name, names) = spec.split_once('=').ok_or("unsupported parameter")?;
             if name.is_empty()
-                || matches!(name, "int" | "long" | "boolean" | "java.lang.String")
+                || unboxed(name).is_some()
+                || matches!(
+                    name,
+                    "int" | "long" | "boolean" | "byte" | "short" | "char" | "float" | "double"
+                )
+                || name == "java.lang.String"
                 || names.contains('=')
             {
                 return Err("unsupported parameter".into());
@@ -75,7 +175,13 @@ pub fn signature(spec: &str) -> String {
 }
 
 impl Cases {
-    pub fn plan(spec: &str, ints: &[i64], longs: &[i64], lengths: &[i64]) -> Result<Self> {
+    pub fn plan(
+        spec: &str,
+        ints: &[i64],
+        longs: &[i64],
+        lengths: &[i64],
+        decimals: &[f64],
+    ) -> Result<Self> {
         if spec.len() > 8192 || spec.split(['=', ',', '|']).any(|token| token.len() > 256) {
             return Err("method descriptor exceeds typed pilot limits".into());
         }
@@ -91,7 +197,7 @@ impl Cases {
         let signature = signature(spec);
         let domains = params
             .iter()
-            .map(|p| domain(p, ints, longs, lengths))
+            .map(|p| domain(p, ints, longs, lengths, decimals))
             .collect::<Result<Vec<_>>>()?;
         let sizes = domains.iter().map(Vec::len).collect::<Vec<_>>();
         if sizes.contains(&0) {
@@ -108,12 +214,19 @@ impl Cases {
                     .enumerate()
                     .filter(|(k, v)| {
                         *k == 0
-                            || match params[i] {
+                            || match unboxed(params[i]).unwrap_or(params[i]) {
                                 "boolean" => true,
-                                "int" | "long" => v
+                                "int" | "long" | "byte" | "short" => v
                                     .as_i64()
                                     .is_some_and(|n| lengths.iter().any(|b| b.abs_diff(n) <= 1)),
-                                "java.lang.String" => *k <= 3,
+                                "float" | "double" => v.as_f64().is_some_and(|n| {
+                                    decimals
+                                        .iter()
+                                        .copied()
+                                        .chain(lengths.iter().map(|&h| h as f64))
+                                        .any(|h| (h - n).abs() <= 1.0)
+                                }),
+                                "char" | "java.lang.String" => *k <= 3,
                                 _ => true,
                             }
                     })
@@ -245,11 +358,11 @@ mod tests {
     use super::*;
     #[test]
     fn typed_wire_and_cartesian() {
-        let cases = Cases::plan("Tier=BASIC|VIP,boolean,int", &[0, 1], &[], &[]).unwrap();
+        let cases = Cases::plan("Tier=BASIC|VIP,boolean,int", &[0, 1], &[], &[], &[]).unwrap();
         assert_eq!(cases.rows.len(), 12);
         assert!(cases.wire().contains("x564950,true,1\n"));
         assert!(!cases.truncated);
-        let strings = Cases::plan("java.lang.String", &[], &[], &[37]).unwrap();
+        let strings = Cases::plan("java.lang.String", &[], &[], &[37], &[]).unwrap();
         assert!(strings.wire().contains("x0a\n"));
         assert!(strings.wire().contains("~\n"));
         assert!(strings.rows.contains(&vec![json!("A".repeat(37))]));
@@ -257,7 +370,7 @@ mod tests {
     #[test]
     fn large_product_is_bounded() {
         let nums = (0..100).collect::<Vec<_>>();
-        let plan = Cases::plan("long,long,long,long", &[], &nums, &[]).unwrap();
+        let plan = Cases::plan("long,long,long,long", &[], &nums, &[], &[]).unwrap();
         assert_eq!(plan.rows.len(), LIMIT);
         assert!(plan.truncated);
     }
@@ -268,20 +381,20 @@ mod tests {
             signature("int,Tier=A|B,java.lang.String"),
             "int,Tier,java.lang.String"
         );
-        let empty = Cases::plan("", &[], &[], &[]).unwrap();
+        let empty = Cases::plan("", &[], &[], &[], &[]).unwrap();
         assert_eq!(empty.signature, "");
         assert_eq!(empty.rows, vec![Vec::<Value>::new()]);
         assert_eq!(empty.wire(), "\n");
         assert_eq!(empty.input(0), json!([]));
         assert!(!empty.truncated);
         for bad in [",", ",int", "int,", "int,int,int,int,int,int,int,int,int"] {
-            assert!(Cases::plan(bad, &[], &[], &[]).is_err(), "{bad}");
+            assert!(Cases::plan(bad, &[], &[], &[], &[]).is_err(), "{bad}");
         }
-        let combined = Cases::plan("int,boolean", &[5], &[], &[]).unwrap();
+        let combined = Cases::plan("int,boolean", &[5], &[], &[], &[]).unwrap();
         assert_eq!(combined.split_input(0, 1), (json!(5), json!(false)));
-        let eight = Cases::plan("int,int,int,int,int,int,int,int", &[0, 1], &[], &[]).unwrap();
+        let eight = Cases::plan("int,int,int,int,int,int,int,int", &[0, 1], &[], &[], &[]).unwrap();
         assert_eq!(eight.rows.len(), 256);
-        let no_method = Cases::plan("int", &[7], &[], &[]).unwrap();
+        let no_method = Cases::plan("int", &[7], &[], &[], &[]).unwrap();
         assert_eq!(no_method.split_input(0, 1), (json!(7), json!([])));
     }
 }
