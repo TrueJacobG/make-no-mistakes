@@ -36,6 +36,14 @@ ByteUnits is left out because MNM was built against it.
 - Run without `--fetch` first. Run again with `--fetch` only for projects whose modules did not compile for lack of a library, and report the two separately. `--fetch` runs the project's build scripts **with network access**. Ask the user before the first use on a project.
 - Keep one MNM build for the whole count and record its revision, the image ID and the platform.
 
+The counter does the running and the adding up. Put one clone per project in a folder, named after the repository, such as `brigadier`. Build MNM once, then:
+
+```sh
+cargo run --locked --release --example reach -- target/release/mnm CLONES benchmarks/reach/results.json
+```
+
+`--project owner/name` limits a run to one project and `--fetch` passes the flag on. Use another output file for a second run. The counter checks out each commit, keeps every full report under the clone's `.git` folder and writes only counts and reasons to the output. It stops on a missing clone, and records a commit it cannot check out or run.
+
 ## Counting
 
 One unit is a method or constructor that a commit added, changed or removed. Leave out members the compiler writes. Count changes to fields and other declarations separately, because MNM never compares those directly.

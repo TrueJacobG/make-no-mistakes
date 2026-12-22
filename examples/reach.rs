@@ -1,0 +1,343 @@
+//! Runs `mnm check` on recorded commits and adds up `changed_members`, as described in
+//! `benchmarks/reach/README.md`. Full reports stay in the clones folder. The results file holds
+//! counts and skip reasons only.
+//!
+//! cargo run --release --example reach -- MNM CLONES OUT [--fetch] [--project owner/name]...
+//!
+//! Each project needs a disposable clone at `CLONES/name`. This checks out every commit there.
+//! `--fetch` passes `mnm check --fetch`, which runs the project's build scripts with network access.
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const RESULTS: [&str; 7] = [
+    "compared",
+    "new",
+    "removed",
+    "failed",
+    "not_run",
+    "skipped",
+    "not_compiled",
+];
+
+#[derive(Default)]
+struct Totals {
+    commits: u64,
+    /// Commits whose run gave no list, so their members are unknown.
+    without_list: u64,
+    results: BTreeMap<String, u64>,
+    private: u64,
+    /// Members each reason applies to.
+    reasons: BTreeMap<String, u64>,
+    /// Members for which the reason is the only one.
+    sole_reasons: BTreeMap<String, u64>,
+    declarations: u64,
+}
+
+impl Totals {
+    fn add(&mut self, other: &Totals) {
+        self.commits += other.commits;
+        self.without_list += other.without_list;
+        self.private += other.private;
+        self.declarations += other.declarations;
+        for (into, from) in [
+            (&mut self.results, &other.results),
+            (&mut self.reasons, &other.reasons),
+            (&mut self.sole_reasons, &other.sole_reasons),
+        ] {
+            for (key, count) in from {
+                *into.entry(key.clone()).or_default() += count;
+            }
+        }
+    }
+
+    fn of(&self, result: &str) -> u64 {
+        self.results.get(result).copied().unwrap_or(0)
+    }
+
+    /// Compared and new members, out of all members except removed ones.
+    fn headline(&self) -> (u64, u64) {
+        let all: u64 = self.results.values().sum();
+        (
+            self.of("compared") + self.of("new"),
+            all - self.of("removed"),
+        )
+    }
+
+    fn json(&self) -> Value {
+        let (reached, units) = self.headline();
+        json!({"commits":self.commits,"commits_without_list":self.without_list,
+            "reached":reached,"units":units,"results":self.results,"private":self.private,
+            "reasons":self.reasons,"sole_reasons":self.sole_reasons,
+            "declarations":self.declarations})
+    }
+}
+
+/// The counts of one report. A report without a list still counts as a commit.
+fn count(report: Option<&Value>) -> Totals {
+    let mut totals = Totals {
+        commits: 1,
+        ..Totals::default()
+    };
+    let Some(members) = report.and_then(|r| r["changed_members"].as_array()) else {
+        totals.without_list = 1;
+        return totals;
+    };
+    let report = report.expect("a list comes from a report");
+    for member in members {
+        let result = member["result"].as_str();
+        let result = result.filter(|r| RESULTS.contains(r)).unwrap_or("unknown");
+        *totals.results.entry(result.into()).or_default() += 1;
+        totals.private += u64::from(member["access"] == "private");
+        let reasons = member["reasons"].as_array().map_or(&[][..], Vec::as_slice);
+        for reason in reasons.iter().filter_map(Value::as_str) {
+            *totals.reasons.entry(reason.into()).or_default() += 1;
+            if reasons.len() == 1 {
+                *totals.sole_reasons.entry(reason.into()).or_default() += 1;
+            }
+        }
+    }
+    totals.declarations = report["unverified_changes"].as_array().map_or(0, |all| {
+        let all = all.iter().filter_map(Value::as_str);
+        all.filter(|c| c.ends_with(" (declarations)")).count() as u64
+    });
+    totals
+}
+
+fn hex(id: &Value) -> Result<&str, String> {
+    let id = id.as_str().unwrap_or_default();
+    if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("a commit is not a full object name".into());
+    }
+    Ok(id)
+}
+
+/// Runs one commit. Every failure becomes part of the entry, so no commit is dropped.
+fn run(mnm: &Path, clone: &Path, commit: &str, parent: &str, fetch: bool) -> (Value, Totals) {
+    let started = std::time::Instant::now();
+    let checkout = Command::new("git")
+        .args(["-c", "core.hooksPath=/dev/null", "-C"])
+        .arg(clone)
+        .args(["checkout", "--quiet", "--detach", commit])
+        .output();
+    let (mut report, mut exit, mut error) = (None, None, None);
+    if !checkout.is_ok_and(|o| o.status.success()) {
+        error = Some("cannot check out the commit".to_owned());
+    } else {
+        let mut command = Command::new(mnm);
+        command.arg("check").arg(clone).args(["--base", parent]);
+        if fetch {
+            command.arg("--fetch");
+        }
+        match command.output() {
+            Ok(output) => {
+                exit = output.status.code();
+                report = serde_json::from_slice::<Value>(&output.stdout).ok();
+                if report.is_none() {
+                    error = Some("MNM printed no report".to_owned());
+                }
+            }
+            Err(e) => error = Some(format!("cannot run MNM: {}", e.kind())),
+        }
+    }
+    let totals = count(report.as_ref());
+    if totals.without_list == 1 && error.is_none() {
+        let reason = report.as_ref().and_then(|r| r["reason"].as_str());
+        // Keep local paths out of the published file.
+        let folder = clone.to_string_lossy();
+        error = Some(
+            reason
+                .unwrap_or("no list")
+                .replace(folder.as_ref(), "<clone>"),
+        );
+    }
+    let mut entry = totals.json();
+    entry["commit"] = json!(commit);
+    entry["parent"] = json!(parent);
+    entry["exit"] = json!(exit);
+    entry["seconds"] = json!(started.elapsed().as_secs());
+    entry["error"] = json!(error);
+    entry["image"] = json!(report.as_ref().map(|r| &r["image"]));
+    if let Some(report) = report {
+        let path = clone.join(format!(".git/mnm-reach-{commit}.json"));
+        if std::fs::write(&path, report.to_string()).is_err() {
+            eprintln!("could not keep the report of {commit}");
+        }
+    }
+    (entry, totals)
+}
+
+fn reach() -> Result<(), String> {
+    let usage = "reach MNM CLONES OUT [--fetch] [--project owner/name]...";
+    let mut args = std::env::args().skip(1);
+    let mut next = || args.next().ok_or(usage);
+    let (mnm, clones, out) = (next()?, next()?, next()?);
+    let (mut fetch, mut wanted) = (false, Vec::new());
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--fetch" => fetch = true,
+            "--project" => wanted.push(args.next().ok_or(usage)?),
+            _ => return Err(usage.into()),
+        }
+    }
+    let mnm = std::fs::canonicalize(mnm).map_err(|_| "MNM binary not found")?;
+    let list: Value = serde_json::from_str(include_str!("../benchmarks/reach/commits.json"))
+        .map_err(|_| "invalid commit list")?;
+    let mut all = Totals::default();
+    let mut projects = Vec::new();
+    for project in list["projects"].as_array().ok_or("invalid commit list")? {
+        let name = project["project"].as_str().ok_or("invalid commit list")?;
+        if !wanted.is_empty() && !wanted.iter().any(|w| w == name) {
+            continue;
+        }
+        let folder = name.rsplit('/').next().ok_or("invalid commit list")?;
+        let clone: PathBuf = std::fs::canonicalize(Path::new(&clones).join(folder))
+            .map_err(|_| format!("no clone of {name}"))?;
+        let mut totals = Totals::default();
+        let mut commits = Vec::new();
+        for pair in project["commits"].as_array().ok_or("invalid commit list")? {
+            let (commit, parent) = (hex(&pair["commit"])?, hex(&pair["parent"])?);
+            let (entry, counted) = run(&mnm, &clone, commit, parent, fetch);
+            eprintln!(
+                "{name} {} {}/{}",
+                &commit[..10],
+                entry["reached"],
+                entry["units"]
+            );
+            totals.add(&counted);
+            commits.push(entry);
+        }
+        all.add(&totals);
+        projects.push(
+            json!({"project":name,"revision":project["revision"],"totals":totals.json(),
+            "commits":commits}),
+        );
+    }
+    let revision = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok());
+    let results = json!({"fetch":fetch,
+        "mnm_revision":revision.as_deref().map(str::trim),
+        "platform":format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        "totals":all.json(),"projects":projects});
+    let text = serde_json::to_string_pretty(&results).map_err(|_| "invalid results")?;
+    std::fs::write(out, text + "\n").map_err(|_| "cannot write the results")?;
+    let (reached, units) = all.headline();
+    println!("{reached} of {units} changed members reached");
+    Ok(())
+}
+
+fn main() {
+    if let Err(error) = reach() {
+        eprintln!("{error}");
+        std::process::exit(2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Value {
+        json!({
+            "changed_members": [
+                {"member":"p.A.a()","result":"compared"},
+                {"member":"p.A.b()","result":"new"},
+                {"member":"p.A.c()","result":"removed"},
+                {"member":"p.A.d()","result":"skipped","access":"private","reasons":["not_public"]},
+                {"member":"p.A.e()","result":"skipped","access":"public",
+                    "reasons":["owner_abstract","return_type:p.A"]},
+                {"member":"p.A.f()","result":"not_compiled"},
+            ],
+            "unverified_changes": ["p.A (declarations)", "p.A.d()"],
+        })
+    }
+
+    #[test]
+    fn members_add_up_and_reasons_are_counted() {
+        let totals = count(Some(&sample()));
+        assert_eq!(totals.headline(), (2, 5));
+        assert_eq!(totals.results.values().sum::<u64>(), 6);
+        assert_eq!(totals.private, 1);
+        assert_eq!(totals.declarations, 1);
+        assert_eq!(totals.reasons["owner_abstract"], 1);
+        assert_eq!(totals.sole_reasons.len(), 1);
+        assert_eq!(totals.sole_reasons["not_public"], 1);
+    }
+
+    #[test]
+    fn a_failed_run_is_a_commit_without_a_list() {
+        let mut all = Totals::default();
+        all.add(&count(Some(&sample())));
+        all.add(&count(Some(
+            &json!({"status":"inconclusive","reason":"boom"}),
+        )));
+        all.add(&count(None));
+        assert_eq!((all.commits, all.without_list), (3, 2));
+        assert_eq!(all.headline(), (2, 5));
+    }
+
+    #[test]
+    fn the_recorded_commit_list_is_readable() {
+        let list: Value =
+            serde_json::from_str(include_str!("../benchmarks/reach/commits.json")).unwrap();
+        let projects = list["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 5);
+        for pair in projects
+            .iter()
+            .flat_map(|p| p["commits"].as_array().unwrap())
+        {
+            hex(&pair["commit"]).unwrap();
+            hex(&pair["parent"]).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_report_is_counted_and_kept_beside_the_clone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("mnm-reach-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let clone = dir.join("clone");
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(["-c", "commit.gpgsign=false", "-C"])
+                .arg(&clone)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}");
+            String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        };
+        std::fs::create_dir_all(&clone).unwrap();
+        git(&["init", "--quiet"]);
+        git(&["commit", "--quiet", "--allow-empty", "-m", "one"]);
+        let head = git(&["rev-parse", "HEAD"]);
+        let mnm = dir.join("mnm");
+        std::fs::write(&mnm, format!("#!/bin/sh\necho '{}'\n", sample())).unwrap();
+        std::fs::set_permissions(&mnm, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (entry, totals) = run(&mnm, &clone, &head, &head, false);
+        assert_eq!(entry["error"], Value::Null, "{entry}");
+        assert_eq!(totals.headline(), (2, 5));
+        assert!(clone.join(format!(".git/mnm-reach-{head}.json")).is_file());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_missing_clone_commit_is_kept_with_its_error() {
+        let dir = std::env::temp_dir();
+        let (entry, totals) = run(
+            Path::new("mnm"),
+            &dir.join("no-such-clone"),
+            "0000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000",
+            false,
+        );
+        assert_eq!(entry["error"], "cannot check out the commit");
+        assert_eq!(totals.without_list, 1);
+    }
+}
