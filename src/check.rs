@@ -659,9 +659,12 @@ fn compare_rows(
     }
 }
 
-/// A call whose outcome holds nothing to compare.
+/// A call with no result, field or argument write to compare. A throw alone does not count,
+/// since a null argument throws whatever the method does with any other input.
 fn silent(observation: &Observation) -> bool {
-    observation.result["type"] == "void" && observation.arguments.is_empty()
+    matches!(observation.result["type"].as_str(), Some("void" | "throw"))
+        && observation.arguments.is_empty()
+        && observation.state.as_ref().is_none_or(BTreeMap::is_empty)
 }
 
 fn names(modules: &BTreeSet<String>) -> Vec<&str> {
@@ -894,10 +897,19 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 if old.truncated {
                     record["truncated"] = json!(true);
                 }
-                // A static void call that only returns, and writes into nothing, shows nothing.
-                let unobserved = !with_state && x.iter().chain(y).all(silent);
+                // A void method with no fields and no written argument shows nothing.
+                // A constructor that refused an input says nothing about the method.
+                let mut calls = x
+                    .iter()
+                    .chain(y)
+                    .filter(|o| o.result["type"] != "ctor_throw");
+                let unobserved = count == 0 && calls.all(silent);
                 if unobserved {
-                    record["reason"] = json!("no sampled call threw or wrote into a byte argument");
+                    if record["reason"].is_null() {
+                        record["reason"] = json!(
+                            "no sampled call returned a value, kept state or wrote into an argument"
+                        );
+                    }
                 } else {
                     compared += 1;
                 }
