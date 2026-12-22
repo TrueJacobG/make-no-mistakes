@@ -1283,13 +1283,14 @@ fn an_uncommitted_change_to_a_file_library_is_compared() {
     assert_eq!(report["selection"], "local edits vs HEAD");
 }
 
-/// A project whose build runs only on the Gradle its wrapper pins.
+/// A project whose build runs only on the Gradle its wrapper pins, or a patch release of it:
+/// the official image tagged 7.5 holds 7.5.1.
 fn pinned_project(version: &str) -> tempfile::TempDir {
     let wrapper = format!(
         "distributionUrl=https\\://services.gradle.org/distributions/gradle-{version}-bin.zip\n"
     );
     let build = format!(
-        "plugins {{ id 'java-library' }}\nif (gradle.gradleVersion != '{version}') throw new GradleException('wrong Gradle')\n"
+        "plugins {{ id 'java-library' }}\nif (gradle.gradleVersion != '{version}' && !gradle.gradleVersion.startsWith('{version}.')) throw new GradleException('wrong Gradle')\n"
     );
     let dir = committed_project(&[
         ("gradle/wrapper/gradle-wrapper.properties", &wrapper),
