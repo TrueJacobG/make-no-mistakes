@@ -100,7 +100,7 @@ mnm review path/to/repo
 mnm review path/to/repo --assess < assessment.json
 ```
 
-mnm lists every assertion it recognizes and the doc lines your agent can cite. your agent reads them, says `supported`, `conflict` or `unclear`, and mnm checks the citations point at real lines. it can't check the agent read them right, and it never authorizes a test change. [the format](docs/test-auditing.md#review-against-documentation).
+mnm lists every assertion it recognizes and the doc lines your agent can cite. your agent reads them, says `supported`, `conflict` or `unclear`, and mnm checks the citations point at real lines. citations from files you haven't committed are flagged. it can't check the agent read them right, and it never authorizes a test change. [the format](docs/test-auditing.md#review-against-documentation).
 
 ### reading the result
 

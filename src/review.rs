@@ -183,6 +183,13 @@ fn inventory(src: &Snapshot, parser: &mut Parser) -> Result<Vec<Value>> {
     Ok(traced)
 }
 
+// A file edited but not committed may have been written to agree with the change under review.
+// Reading the blob runs no filters. Comparing lines ignores Windows line endings.
+fn uncommitted(repo: &str, head: &str, path: &str, text: Option<&String>) -> bool {
+    let committed = snapshot::git(repo, &["cat-file", "blob", &format!("{head}:{path}")]);
+    !matches!((committed, text), (Ok(old), Some(new)) if old.lines().eq(new.lines()))
+}
+
 fn phrase<'a>(item: &'a Value, key: &str) -> Result<&'a str> {
     item[key]
         .as_str()
@@ -190,12 +197,18 @@ fn phrase<'a>(item: &'a Value, key: &str) -> Result<&'a str> {
         .ok_or_else(|| "expected a short plain-language assessment field".into())
 }
 
-fn assess(input: Value, packet: &mut Value, docs: &Ranges) -> Result<()> {
+fn assess(
+    input: Value,
+    packet: &mut Value,
+    docs: &Ranges,
+    uncommitted: impl Fn(&str) -> bool,
+) -> Result<()> {
     if input["snapshot"] != packet["snapshot"] {
         return Err("missing or stale review snapshot".into());
     }
     let groups = input["groups"].as_array().ok_or("missing review groups")?;
     let mut seen = BTreeSet::new();
+    let mut edited = BTreeMap::new();
     let mut questions = Vec::new();
     let mut assessments = Vec::new();
     let mut unresolved = 0;
@@ -230,7 +243,8 @@ fn assess(input: Value, packet: &mut Value, docs: &Ranges) -> Result<()> {
             {
                 return Err("citation outside indexed documentation".into());
             }
-            citations.push(json!({"path":path,"line":line}));
+            let changed = *edited.entry(path).or_insert_with(|| uncommitted(path));
+            citations.push(json!({"path":path,"line":line,"uncommitted":changed}));
         }
         for id in ids {
             let i = id
@@ -334,6 +348,14 @@ pub fn run(args: &[String]) -> Result<Value> {
             serde_json::from_slice(&bytes).map_err(|_| "invalid assessment JSON")?,
             &mut packet,
             &ranges,
+            |path| {
+                uncommitted(
+                    repo,
+                    head,
+                    path,
+                    docs.get(path).or_else(|| src.main.get(path)),
+                )
+            },
         )?;
     }
     Ok(packet)
