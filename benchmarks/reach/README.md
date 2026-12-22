@@ -42,7 +42,7 @@ The counter does the running and the adding up. Put one clone per project in a f
 cargo run --locked --release --example reach -- target/release/mnm CLONES benchmarks/reach/results.json
 ```
 
-`--project owner/name` limits a run to one project and `--fetch` passes the flag on. Use another output file for a second run. The counter checks out each commit, keeps every full report under the clone's `.git` folder and writes only counts and reasons to the output. It stops on a missing clone, and records a commit it cannot check out or run.
+`--project owner/name` limits a run to one project and `--fetch` passes the flag on. Use another output file for a second run. The counter checks out each commit, keeps every full report under the clone's `.git` folder and writes only counts and reasons to the output. It stops on a missing clone, and records a commit it cannot check out or run. Git runs a clone's own hooks on checkout, so use fresh clones, which have none. The counter refuses a clone that sets `core.hooksPath`, because a commit could then bring a hook.
 
 ## Counting
 
