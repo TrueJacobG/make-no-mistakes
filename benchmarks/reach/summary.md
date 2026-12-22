@@ -51,6 +51,7 @@ The full list is in `totals.reasons` of each results file.
 
 - **Building the projects is the largest blocker.** Three of the five projects gave no member list in either run. One missing library hides a whole module.
 - **`--fetch` failed on three of four projects and MNM could not say why.** It throws the Gradle output away. It builds with its own Gradle 8.14.3, while these projects pin other versions. For `brigadier` the likely cause is `testCompile`, which newer Gradle removed. None of this is confirmed.
+  - **Later the same day.** MNM learned to report Gradle's error, and one run at each clone's checked-out commit ([fetch-reasons.jsonl](fetch-reasons.jsonl)) showed: `brigadier` (`9ba4f13`) asks for the feature preview `STABLE_PUBLISHING`, which Gradle 8 does not have, so the guess about `testCompile` was not what stopped it. A plugin of `java-jwt` (`34caf1f`) fails on Gradle 8. `concurrency-limits` (`ff90760`) needs `org.ajoberstar.grgit:grgit-core:4.0.2`, which the repositories did not return. Other commits were not checked, and the counts above are unchanged.
 - **`--fetch` can make things worse.** Without it 8 `brigadier` commits compiled. With it, the failed build left all 20 without a result.
 - **Almost nothing is one change away.** Only 16 of 86 skipped members have a single kind of blocker. Supporting one type at a time will move the headline little until its neighbors are supported too.
 - **The selection rule let in a Maven history.** `RxRelay` has a Gradle build at the recorded revision, but not at the 20 commits that changed its sources.

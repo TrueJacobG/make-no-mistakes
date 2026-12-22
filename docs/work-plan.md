@@ -199,7 +199,7 @@ The [reach count](../benchmarks/reach/summary.md) sets this order. Take the gaps
 
 | Order | Gap | Members | Where it stops today |
 |---|---|---|---|
-| 1 | Building the project. Report why a fetch failed, keep what compiles without it, and fetch with a Gradle that fits the project. | Not counted: 3 of 5 projects gave no member list | `SCRIPT` in `src/fetch.rs` drops Gradle's output and runs the image's Gradle |
+| 1 | Building the project. Report why a fetch failed, keep what compiles without it, and fetch with a Gradle that fits the project. | Not counted: 3 of 5 projects gave no member list | A failed fetch now reports Gradle's error. `SCRIPT` in `src/fetch.rs` still runs the image's Gradle and keeps nothing from a failed build. |
 | 2 | Objects as parameters and results, constructors that need them, and methods on enum constants | 42, and 17 need nothing else | `supportedConstructor`, `simplestConstructor` and `returns` in `java/Probe.java`. `simplestConstructor` returns nothing for an enum. Receiver state and byte arguments are already digested, which may be reusable. |
 | 3 | Files, paths and streams, with `void` methods that only write them | 48, and 8 need nothing but files and `void` | New. `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs`. What was written must be compared. |
 | 4 | Lists, sets, maps, `Optional`, and arrays other than `byte[]` | 12 | The same places |
