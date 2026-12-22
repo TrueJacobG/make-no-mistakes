@@ -26,6 +26,7 @@ pub fn run(args: &[String]) -> Result<Value> {
 
 /// One run over the current version: its report, what each method did, and the numbers in the code.
 pub(crate) struct Explored {
+    pub root: String,
     pub report: Value,
     pub records: BTreeMap<String, Value>,
     pub hints: Hints,
@@ -173,6 +174,7 @@ pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
         "numeric_hints_limited":hints.limited,"image":image,
     });
     Ok(Explored {
+        root: root.to_owned(),
         report,
         records: done,
         hints,
@@ -239,6 +241,11 @@ fn identity(
         (libraries.inputs, jars.collect::<Vec<_>>())
     });
     let data = serde_json::to_vec(&("mnm.explore.1", binary, image, &source.main, jars))?;
+    hash(root, &data)
+}
+
+/// Git's object ID for the bytes, used only as a local key. No object is stored.
+pub(crate) fn hash(root: &str, data: &[u8]) -> Result<String> {
     let mut child = snapshot::git_command(root)
         .args(["hash-object", "--stdin"])
         .stdin(Stdio::piped())
@@ -247,7 +254,7 @@ fn identity(
         .stdin
         .take()
         .ok_or("missing hash input")?
-        .write_all(&data);
+        .write_all(data);
     let output = child.wait_with_output()?;
     write?;
     let key = String::from_utf8(output.stdout)?.trim().to_owned();
@@ -262,7 +269,7 @@ fn is_key(name: &str) -> bool {
 }
 
 /// Makes a folder unless it is there. A link could lead writes out of the repository.
-fn create_folder(path: &Path) -> Result<()> {
+pub(crate) fn create_folder(path: &Path) -> Result<()> {
     if path.is_symlink() {
         return Err("refusing a symlinked folder under .mnm".into());
     }

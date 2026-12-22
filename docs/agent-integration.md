@@ -25,7 +25,7 @@ Move reliable repeatable reasoning into MNM when feasible. Agents should cite su
 7. Within the authorized delivery boundary, add missing meaningful protection, reproduce the issue, apply the correction and verify the result. Preserve evidence of the original distinguishing case. Do not weaken tests to make the run pass.
 8. Compare against the original baseline. Summarize new findings, unresolved assumptions, older debt, acknowledged risks and remaining opportunities separately. Update approved knowledge stores without publishing private content.
 
-For steps 4 and 5, [`mnm review`](test-auditing.md#review-against-documentation) is implemented today. It lists assertion locations and citable documentation lines, then checks the structure of the agent's verdicts and questions.
+For steps 4 and 5, two commands are implemented today. [`mnm review`](test-auditing.md#review-against-documentation) lists assertion locations and citable documentation lines, then checks the structure of the agent's verdicts and questions. `mnm questions --answer` saves what the user or a source decided about observed behavior, in the [answer format](question-records.md#answer). Only send `"kind": "user"` for something the user actually answered.
 
 ## Example decision request
 
