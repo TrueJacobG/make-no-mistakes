@@ -1,0 +1,2124 @@
+{
+  "mnm_revision": "73f9121",
+  "projects": [
+    {
+      "repo": "apereo/cas",
+      "total": {
+        "units": 412,
+        "trivial": 60,
+        "needs_application": 324,
+        "plain_supported": 10,
+        "plain_unsupported": 18,
+        "plain_share_percent": 8.0,
+        "needs_application_reasons": {
+          "database": 221,
+          "network": 25,
+          "request": 22,
+          "component": 45,
+          "built": 11
+        },
+        "blockers": {
+          "object_parameter": 11,
+          "object_return": 6,
+          "collection_parameter": 4,
+          "collection_return": 2,
+          "array_return": 1,
+          "generic_type": 1,
+          "no_constructor": 1,
+          "static_no_parameters": 1,
+          "static_void": 1,
+          "too_many_parameters": 1
+        },
+        "private": 117,
+        "not_public": 274,
+        "private_plain": 3,
+        "not_public_plain": 3
+      },
+      "commits": [
+        {
+          "commit": "f893ae015c38bdb9a7be4d82449aab1bc9489aa0",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "59bc152104a6ac3355a7066b28560266144cdb15",
+          "units": 10,
+          "trivial": 0,
+          "needs_application": 9,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 10.0,
+          "needs_application_reasons": {
+            "database": 5,
+            "component": 3,
+            "built": 1
+          },
+          "blockers": {
+            "static_no_parameters": 1,
+            "static_void": 1
+          },
+          "private": 1,
+          "not_public": 6,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "c2154e22a5a239975c8a98eabee89433f1a9e745",
+          "units": 10,
+          "trivial": 0,
+          "needs_application": 7,
+          "plain_supported": 1,
+          "plain_unsupported": 2,
+          "plain_share_percent": 30.0,
+          "needs_application_reasons": {
+            "database": 4,
+            "network": 1,
+            "built": 2
+          },
+          "blockers": {
+            "object_parameter": 2,
+            "collection_parameter": 1,
+            "collection_return": 1
+          },
+          "private": 1,
+          "not_public": 7,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "3b6dc62a45655517c670dd16f6d84027e69d624f",
+          "units": 13,
+          "trivial": 1,
+          "needs_application": 12,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 4,
+            "network": 1,
+            "request": 1,
+            "component": 1,
+            "built": 5
+          },
+          "blockers": {},
+          "private": 5,
+          "not_public": 10,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "ee9ea4ed4e8ae02b5364d2ab7a8ec8c87b0f85c8",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "363903f1b1deb36f9a96311eb61ff69ef67708f6",
+          "units": 12,
+          "trivial": 0,
+          "needs_application": 11,
+          "plain_supported": 1,
+          "plain_unsupported": 0,
+          "plain_share_percent": 8.3,
+          "needs_application_reasons": {
+            "database": 1,
+            "network": 2,
+            "request": 3,
+            "component": 5
+          },
+          "blockers": {},
+          "private": 3,
+          "not_public": 9,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "6a7f91a91238a7180acb23543699ab0392c64798",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "8306620b1319379efed4903f05b5596e5317611c",
+          "units": 9,
+          "trivial": 0,
+          "needs_application": 7,
+          "plain_supported": 1,
+          "plain_unsupported": 1,
+          "plain_share_percent": 22.2,
+          "needs_application_reasons": {
+            "database": 2,
+            "component": 2,
+            "built": 3
+          },
+          "blockers": {
+            "collection_return": 1
+          },
+          "private": 2,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "54737e176305e5dbc20798ae7c4f8efd6ce30070",
+          "units": 37,
+          "trivial": 3,
+          "needs_application": 33,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 2.9,
+          "needs_application_reasons": {
+            "database": 28,
+            "component": 5
+          },
+          "blockers": {
+            "collection_parameter": 1,
+            "object_parameter": 1,
+            "too_many_parameters": 1
+          },
+          "private": 12,
+          "not_public": 30,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "b24b9b34883781d3cac3ddf4674cdb604ccf25ce",
+          "units": 10,
+          "trivial": 3,
+          "needs_application": 6,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 14.3,
+          "needs_application_reasons": {
+            "database": 6
+          },
+          "blockers": {
+            "object_parameter": 1
+          },
+          "private": 5,
+          "not_public": 5,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "84e58b772541b3c89113e7e5cbd67b79fb9e7227",
+          "units": 1,
+          "trivial": 1,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "627c28b4a021d2f91b4f598d79cf1b3f12f90be3",
+          "units": 10,
+          "trivial": 3,
+          "needs_application": 7,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 7
+          },
+          "blockers": {},
+          "private": 3,
+          "not_public": 7,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "f80ada3d8515e5f0175fcf3d2432599634d8aae3",
+          "units": 71,
+          "trivial": 7,
+          "needs_application": 54,
+          "plain_supported": 6,
+          "plain_unsupported": 4,
+          "plain_share_percent": 15.6,
+          "needs_application_reasons": {
+            "database": 48,
+            "request": 4,
+            "component": 2
+          },
+          "blockers": {
+            "object_parameter": 3,
+            "collection_parameter": 2,
+            "generic_type": 1,
+            "no_constructor": 1,
+            "object_return": 1
+          },
+          "private": 8,
+          "not_public": 43,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "bc4b7e2c17b44517f8efd920897c7ac732b248fc",
+          "units": 12,
+          "trivial": 3,
+          "needs_application": 7,
+          "plain_supported": 0,
+          "plain_unsupported": 2,
+          "plain_share_percent": 22.2,
+          "needs_application_reasons": {
+            "database": 2,
+            "network": 3,
+            "request": 1,
+            "component": 1
+          },
+          "blockers": {
+            "object_parameter": 2,
+            "object_return": 1
+          },
+          "private": 3,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "2c98cdb3d5df4a1f6cd8ce51035039752352c030",
+          "units": 19,
+          "trivial": 3,
+          "needs_application": 15,
+          "plain_supported": 1,
+          "plain_unsupported": 0,
+          "plain_share_percent": 6.2,
+          "needs_application_reasons": {
+            "database": 13,
+            "request": 2
+          },
+          "blockers": {},
+          "private": 3,
+          "not_public": 15,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "ecd147e532d99ee90fdb4ab34a04587406810b7f",
+          "units": 13,
+          "trivial": 1,
+          "needs_application": 12,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 12
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 11,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "db88b6aead1552ef892cdf213af1c997a33e8085",
+          "units": 30,
+          "trivial": 3,
+          "needs_application": 22,
+          "plain_supported": 0,
+          "plain_unsupported": 5,
+          "plain_share_percent": 18.5,
+          "needs_application_reasons": {
+            "database": 13,
+            "network": 6,
+            "component": 3
+          },
+          "blockers": {
+            "object_return": 4,
+            "object_parameter": 1
+          },
+          "private": 8,
+          "not_public": 10,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "b2beb0ec3e4607f816fb5de0f743b2c694fb058a",
+          "units": 118,
+          "trivial": 28,
+          "needs_application": 90,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 60,
+            "network": 11,
+            "request": 2,
+            "component": 17
+          },
+          "blockers": {},
+          "private": 53,
+          "not_public": 90,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "93ce9fcb1bdf30bdcb653c3efba1a6b34527ed2b",
+          "units": 31,
+          "trivial": 4,
+          "needs_application": 27,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 14,
+            "request": 8,
+            "component": 5
+          },
+          "blockers": {},
+          "private": 8,
+          "not_public": 20,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "8c99612baafa9b70d4da3948db4253f145318271",
+          "units": 4,
+          "trivial": 0,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 25.0,
+          "needs_application_reasons": {
+            "database": 1,
+            "request": 1,
+            "component": 1
+          },
+          "blockers": {
+            "array_return": 1,
+            "object_parameter": 1
+          },
+          "private": 0,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        }
+      ]
+    },
+    {
+      "repo": "spinnaker/spinnaker",
+      "total": {
+        "units": 492,
+        "trivial": 231,
+        "needs_application": 237,
+        "plain_supported": 3,
+        "plain_unsupported": 21,
+        "plain_share_percent": 9.2,
+        "needs_application_reasons": {
+          "database": 57,
+          "network": 49,
+          "file": 6,
+          "process": 8,
+          "request": 2,
+          "component": 108,
+          "built": 7
+        },
+        "blockers": {
+          "object_parameter": 21,
+          "object_return": 13,
+          "collection_parameter": 7,
+          "no_constructor": 5,
+          "too_many_parameters": 4,
+          "function_parameter": 3,
+          "generic_type": 2,
+          "abstract_class": 1
+        },
+        "private": 76,
+        "not_public": 195,
+        "private_plain": 5,
+        "not_public_plain": 7
+      },
+      "commits": [
+        {
+          "commit": "84416abcb35b623f45913a6464756566111b75a2",
+          "units": 5,
+          "trivial": 1,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 2,
+          "plain_share_percent": 50.0,
+          "needs_application_reasons": {
+            "component": 2
+          },
+          "blockers": {
+            "object_parameter": 2,
+            "object_return": 2
+          },
+          "private": 0,
+          "not_public": 4,
+          "private_plain": 0,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "71ad8ff1a11cbdb4bc7a12cb0fe7174f492510d6",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1,
+            "component": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "198fd2f2bb690b800ea962a36501fb9810627355",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "built": 2
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "e3d30f182a94fdd34c087b60f620e8519b4a2ca2",
+          "units": 8,
+          "trivial": 0,
+          "needs_application": 8,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 6,
+            "file": 2
+          },
+          "blockers": {},
+          "private": 5,
+          "not_public": 8,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "cd1dd8bb5e365760b88a998cfba7474e6c0f33d6",
+          "units": 5,
+          "trivial": 3,
+          "needs_application": 1,
+          "plain_supported": 1,
+          "plain_unsupported": 0,
+          "plain_share_percent": 50.0,
+          "needs_application_reasons": {
+            "component": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "fa8e4157d7a49198ff264824cf0808b962156941",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "b8914c3f502fa2d804c4752fa44db482b7335e54",
+          "units": 401,
+          "trivial": 216,
+          "needs_application": 170,
+          "plain_supported": 2,
+          "plain_unsupported": 13,
+          "plain_share_percent": 8.1,
+          "needs_application_reasons": {
+            "database": 40,
+            "network": 31,
+            "file": 4,
+            "process": 2,
+            "request": 2,
+            "component": 91
+          },
+          "blockers": {
+            "object_parameter": 13,
+            "object_return": 6,
+            "too_many_parameters": 4,
+            "function_parameter": 3,
+            "collection_parameter": 2,
+            "generic_type": 2,
+            "abstract_class": 1
+          },
+          "private": 50,
+          "not_public": 148,
+          "private_plain": 2,
+          "not_public_plain": 2
+        },
+        {
+          "commit": "af9e65e4ec388658266454df2b428028552da40a",
+          "units": 9,
+          "trivial": 2,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 5,
+          "plain_share_percent": 71.4,
+          "needs_application_reasons": {
+            "component": 2
+          },
+          "blockers": {
+            "collection_parameter": 5,
+            "no_constructor": 5,
+            "object_parameter": 5,
+            "object_return": 5
+          },
+          "private": 3,
+          "not_public": 4,
+          "private_plain": 3,
+          "not_public_plain": 4
+        },
+        {
+          "commit": "a42ec2a94a14da820f893e364c70141c12608692",
+          "units": 13,
+          "trivial": 0,
+          "needs_application": 13,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "process": 6,
+            "component": 6,
+            "built": 1
+          },
+          "blockers": {},
+          "private": 3,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "61d055035dad6b14a8a80d66c00ec641c1795770",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "component": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "9f2e1b9a6691e4cd5d4bae33fb38d044918ea9e7",
+          "units": 4,
+          "trivial": 0,
+          "needs_application": 4,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2,
+            "component": 2
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "81e260e34d1ffd121685012532283e7e253b91a2",
+          "units": 2,
+          "trivial": 1,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "ed3b4b325aa2fcb24973b1475b5f998618a4d94c",
+          "units": 2,
+          "trivial": 2,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "83d4a1bdeeb89e22b17734e90605419b50421c3b",
+          "units": 6,
+          "trivial": 2,
+          "needs_application": 4,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1,
+            "built": 3
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "693665e4bff52ff7f5a9556d26d2cdc450bef38c",
+          "units": 22,
+          "trivial": 3,
+          "needs_application": 18,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 5.3,
+          "needs_application_reasons": {
+            "database": 17,
+            "built": 1
+          },
+          "blockers": {
+            "object_parameter": 1
+          },
+          "private": 8,
+          "not_public": 17,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "c274736059d52ad5eb41298091a3629134056ee9",
+          "units": 3,
+          "trivial": 1,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "component": 2
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "1de1d8fc0d02ac68db199bfcdb7fdef65e081ab9",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "d478cde6b2a838169659841e5d345089c9410d66",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "0ca9728c3e00c9b299a969b11da9502ca95b122d",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "9fec21227ca35388379a40e5e875d0af5907c8ac",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        }
+      ]
+    },
+    {
+      "repo": "Netflix/maestro",
+      "total": {
+        "units": 278,
+        "trivial": 46,
+        "needs_application": 139,
+        "plain_supported": 4,
+        "plain_unsupported": 89,
+        "plain_share_percent": 40.1,
+        "needs_application_reasons": {
+          "database": 107,
+          "network": 2,
+          "file": 6,
+          "component": 18,
+          "built": 6
+        },
+        "blockers": {
+          "object_parameter": 51,
+          "no_constructor": 23,
+          "collection_parameter": 22,
+          "collection_return": 19,
+          "object_return": 15,
+          "too_many_parameters": 4,
+          "enum_method": 3,
+          "optional": 3,
+          "abstract_class": 1,
+          "static_void": 1
+        },
+        "private": 111,
+        "not_public": 137,
+        "private_plain": 29,
+        "not_public_plain": 35
+      },
+      "commits": [
+        {
+          "commit": "286706011207900e0aa05c58bdfe75b15cc7a383",
+          "units": 5,
+          "trivial": 2,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 2,
+            "built": 1
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "69793fa54b475c23ed2b9b69d2171249ee058cff",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "176c11759a49e21ca81cfdb2a81fd2b65660cdd5",
+          "units": 12,
+          "trivial": 0,
+          "needs_application": 8,
+          "plain_supported": 0,
+          "plain_unsupported": 4,
+          "plain_share_percent": 33.3,
+          "needs_application_reasons": {
+            "database": 8
+          },
+          "blockers": {
+            "no_constructor": 2,
+            "object_return": 2,
+            "object_parameter": 1
+          },
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "4af9a659b4cbf3012025b4b7d57a4238db43a7b3",
+          "units": 6,
+          "trivial": 0,
+          "needs_application": 5,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 16.7,
+          "needs_application_reasons": {
+            "database": 5
+          },
+          "blockers": {
+            "collection_parameter": 1,
+            "static_void": 1
+          },
+          "private": 4,
+          "not_public": 4,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "6bd3caa3d4bd3719372252b57f709f2e876f1593",
+          "units": 120,
+          "trivial": 22,
+          "needs_application": 52,
+          "plain_supported": 2,
+          "plain_unsupported": 44,
+          "plain_share_percent": 46.9,
+          "needs_application_reasons": {
+            "database": 50,
+            "component": 1,
+            "built": 1
+          },
+          "blockers": {
+            "object_parameter": 35,
+            "collection_return": 13,
+            "collection_parameter": 12,
+            "object_return": 8,
+            "no_constructor": 3,
+            "abstract_class": 1,
+            "enum_method": 1,
+            "too_many_parameters": 1
+          },
+          "private": 61,
+          "not_public": 68,
+          "private_plain": 24,
+          "not_public_plain": 26
+        },
+        {
+          "commit": "7da0cac2bf9438b398e369d59cad5865571e73f3",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 2
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "5900c44f7f5923e60feffed726a116d40a1abbbb",
+          "units": 9,
+          "trivial": 1,
+          "needs_application": 5,
+          "plain_supported": 0,
+          "plain_unsupported": 3,
+          "plain_share_percent": 37.5,
+          "needs_application_reasons": {
+            "file": 3,
+            "component": 2
+          },
+          "blockers": {
+            "no_constructor": 3,
+            "optional": 3,
+            "object_parameter": 1
+          },
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "578f9a3b95200f268819803051c9add1bdd8cdf0",
+          "units": 24,
+          "trivial": 5,
+          "needs_application": 15,
+          "plain_supported": 0,
+          "plain_unsupported": 4,
+          "plain_share_percent": 21.1,
+          "needs_application_reasons": {
+            "database": 13,
+            "component": 2
+          },
+          "blockers": {
+            "object_parameter": 3,
+            "object_return": 2,
+            "collection_parameter": 1,
+            "too_many_parameters": 1
+          },
+          "private": 8,
+          "not_public": 9,
+          "private_plain": 0,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "610926de0daffdc353141fe15d67b0098f4f2077",
+          "units": 6,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 6,
+          "plain_share_percent": 100.0,
+          "needs_application_reasons": {},
+          "blockers": {
+            "collection_parameter": 4,
+            "collection_return": 4
+          },
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "c482774086d8f2f98e70b58cd2accb29fc96447f",
+          "units": 3,
+          "trivial": 0,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 3
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "1aec679bd72be7d150507cf9a881994ca58b808c",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 2
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "7b5eca65d4174811e2a4040c900160d2472796e3",
+          "units": 25,
+          "trivial": 7,
+          "needs_application": 11,
+          "plain_supported": 1,
+          "plain_unsupported": 6,
+          "plain_share_percent": 38.9,
+          "needs_application_reasons": {
+            "database": 7,
+            "component": 3,
+            "built": 1
+          },
+          "blockers": {
+            "object_parameter": 3,
+            "collection_parameter": 2,
+            "collection_return": 2,
+            "enum_method": 2,
+            "no_constructor": 2,
+            "too_many_parameters": 1
+          },
+          "private": 8,
+          "not_public": 14,
+          "private_plain": 0,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "8a9aab51c6bebd1ef8a1a06b0cf87d2642921083",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "044e4128cc92ad64980e64408aa878626469cbc0",
+          "units": 4,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 4,
+          "plain_share_percent": 100.0,
+          "needs_application_reasons": {},
+          "blockers": {
+            "no_constructor": 3,
+            "object_parameter": 1
+          },
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "7250c66ad56bbdd86b314085275624f059a250cd",
+          "units": 17,
+          "trivial": 4,
+          "needs_application": 3,
+          "plain_supported": 1,
+          "plain_unsupported": 9,
+          "plain_share_percent": 76.9,
+          "needs_application_reasons": {
+            "database": 3
+          },
+          "blockers": {
+            "no_constructor": 5,
+            "object_parameter": 4
+          },
+          "private": 5,
+          "not_public": 10,
+          "private_plain": 3,
+          "not_public_plain": 4
+        },
+        {
+          "commit": "441c737ca4bf3f262b6689ff2d6823a9d45324a4",
+          "units": 12,
+          "trivial": 0,
+          "needs_application": 6,
+          "plain_supported": 0,
+          "plain_unsupported": 6,
+          "plain_share_percent": 50.0,
+          "needs_application_reasons": {
+            "database": 4,
+            "component": 1,
+            "built": 1
+          },
+          "blockers": {
+            "no_constructor": 5,
+            "object_return": 2,
+            "collection_parameter": 1,
+            "object_parameter": 1,
+            "too_many_parameters": 1
+          },
+          "private": 2,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "823c076e8bdd6f67f968b5fd32811f0b918d8b3e",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "file": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "96afc2f0936f11c1d534550efc14db5a8ae885e7",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 50.0,
+          "needs_application_reasons": {
+            "database": 1
+          },
+          "blockers": {
+            "object_parameter": 1,
+            "object_return": 1
+          },
+          "private": 1,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "abdbdadf8f075b8fa488c9efb386b468c709a63c",
+          "units": 6,
+          "trivial": 2,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 25.0,
+          "needs_application_reasons": {
+            "file": 2,
+            "component": 1
+          },
+          "blockers": {
+            "collection_parameter": 1,
+            "object_parameter": 1
+          },
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "441149c7cfbf4fc32e1420cc05d8d248b2f1e948",
+          "units": 19,
+          "trivial": 3,
+          "needs_application": 16,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 6,
+            "component": 8,
+            "built": 2
+          },
+          "blockers": {},
+          "private": 5,
+          "not_public": 8,
+          "private_plain": 0,
+          "not_public_plain": 0
+        }
+      ]
+    },
+    {
+      "repo": "dromara/MaxKey",
+      "total": {
+        "units": 112,
+        "trivial": 6,
+        "needs_application": 71,
+        "plain_supported": 8,
+        "plain_unsupported": 27,
+        "plain_share_percent": 33.0,
+        "needs_application_reasons": {
+          "database": 39,
+          "network": 10,
+          "file": 9,
+          "request": 3,
+          "component": 9,
+          "built": 1
+        },
+        "blockers": {
+          "object_parameter": 21,
+          "object_return": 16,
+          "no_constructor": 5,
+          "collection_return": 2,
+          "too_many_parameters": 2,
+          "value_type": 2,
+          "collection_parameter": 1,
+          "constructor_no_parameters": 1,
+          "static_no_parameters": 1
+        },
+        "private": 11,
+        "not_public": 15,
+        "private_plain": 8,
+        "not_public_plain": 8
+      },
+      "commits": [
+        {
+          "commit": "72aed20420b7b6c662b1bf7fbe4753357764feaf",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 2,
+          "plain_share_percent": 100.0,
+          "needs_application_reasons": {},
+          "blockers": {
+            "object_parameter": 2,
+            "object_return": 2
+          },
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "9f53cbc54ee006d609902dab825c3968944342d3",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "e186bb27fbb95b027c236f6e68a6404e17402398",
+          "units": 6,
+          "trivial": 0,
+          "needs_application": 6,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "file": 6
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "b127ab9a3e16eeecfe39789f09146a0130b84f54",
+          "units": 22,
+          "trivial": 0,
+          "needs_application": 22,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 16,
+            "network": 6
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "45af90a956ed6b2e8c856c53daecf6316bee0e9a",
+          "units": 3,
+          "trivial": 0,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 3
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "a3d73151ae337c3b109a17e5d08e1638eb70a67e",
+          "units": 48,
+          "trivial": 3,
+          "needs_application": 20,
+          "plain_supported": 3,
+          "plain_unsupported": 22,
+          "plain_share_percent": 55.6,
+          "needs_application_reasons": {
+            "database": 12,
+            "file": 3,
+            "request": 2,
+            "component": 3
+          },
+          "blockers": {
+            "object_parameter": 18,
+            "object_return": 13,
+            "no_constructor": 5,
+            "too_many_parameters": 2,
+            "value_type": 2,
+            "collection_parameter": 1,
+            "constructor_no_parameters": 1,
+            "static_no_parameters": 1
+          },
+          "private": 6,
+          "not_public": 7,
+          "private_plain": 6,
+          "not_public_plain": 6
+        },
+        {
+          "commit": "42822a349158681e0842df317c9fb6fbac7ba3de",
+          "units": 1,
+          "trivial": 1,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "d54cbc8a1b6f41479d458a6574dce32de99b0579",
+          "units": 6,
+          "trivial": 0,
+          "needs_application": 4,
+          "plain_supported": 0,
+          "plain_unsupported": 2,
+          "plain_share_percent": 33.3,
+          "needs_application_reasons": {
+            "database": 4
+          },
+          "blockers": {
+            "collection_return": 2
+          },
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "0737ecee8ca0704f34af7980b88df9d3b6f7a1ad",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 1,
+          "plain_unsupported": 0,
+          "plain_share_percent": 100.0,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "aaa5bfcbad6db4d64989dbac7637e36e698d2767",
+          "units": 4,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 4,
+          "plain_unsupported": 0,
+          "plain_share_percent": 100.0,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 1,
+          "not_public_plain": 1
+        },
+        {
+          "commit": "eadd593df25fefc30415d4ab7997100d78987e8e",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "a514bf238c95777908040ddc906a933c5d32f9fe",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "3fe20bc7cdc738504fa3139031bcf5dbdd47cb63",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "506243c4ff1ba9e11bb450ac65d8a16a5d41a047",
+          "units": 4,
+          "trivial": 0,
+          "needs_application": 4,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 2,
+            "network": 2
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "a3a2b8a0ff6268ae64cf8a7f42e5b58ec89559bf",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 100.0,
+          "needs_application_reasons": {},
+          "blockers": {
+            "object_parameter": 1,
+            "object_return": 1
+          },
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "dfa4d548cf223ce58bd8d4a44a6bcb210fe054f5",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "76fc8094d7fce0bd694ce3bca481f082fadb0da8",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "f2a38dc214ef3011b2ecb16e6f1877e57beea984",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "component": 2
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "ea14bca3fa37cb9d0e46ff228452aee6e43f13b1",
+          "units": 6,
+          "trivial": 2,
+          "needs_application": 4,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 1,
+            "request": 1,
+            "component": 2
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "aef370c3785f88acc5f37e8e0fc50efb1d6baac3",
+          "units": 3,
+          "trivial": 0,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "component": 2,
+            "built": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        }
+      ]
+    },
+    {
+      "repo": "Netflix/genie",
+      "total": {
+        "units": 127,
+        "trivial": 35,
+        "needs_application": 88,
+        "plain_supported": 2,
+        "plain_unsupported": 2,
+        "plain_share_percent": 4.3,
+        "needs_application_reasons": {
+          "database": 19,
+          "network": 35,
+          "file": 6,
+          "request": 2,
+          "component": 23,
+          "built": 3
+        },
+        "blockers": {
+          "collection_parameter": 1,
+          "object_parameter": 1,
+          "value_type": 1
+        },
+        "private": 28,
+        "not_public": 42,
+        "private_plain": 0,
+        "not_public_plain": 0
+      },
+      "commits": [
+        {
+          "commit": "b0dfb545cb14941b84b161c6825772d1ea082edd",
+          "units": 8,
+          "trivial": 5,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "component": 3
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "34215df2053f8f5d2dcaf4c708632bcd85b8206f",
+          "units": 3,
+          "trivial": 1,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "component": 2
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "a7125b178dbb70020b6e3495961a18e55ffd11d5",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "17fbef492f17cddd766b2225f6c491dd8fc34606",
+          "units": 6,
+          "trivial": 0,
+          "needs_application": 6,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 5,
+            "built": 1
+          },
+          "blockers": {},
+          "private": 4,
+          "not_public": 4,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "13995836cd472dc599e1516593aaa85cf7729563",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "81f36f93b02fe47ee78493039fc1a8dd8c3154eb",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "1566e8fa5565b4a4567bd91578f2d03cded6c7b8",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 2,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "9125088c397b4d8a8c70bfca1ec7f2b7bc0e0075",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 2
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "41a43768882be59d72275b248a37961398d41930",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 1,
+            "network": 1
+          },
+          "blockers": {},
+          "private": 1,
+          "not_public": 2,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "cb6dc39bfa3a01cbf036ed5268fc02b8101c503c",
+          "units": 8,
+          "trivial": 0,
+          "needs_application": 7,
+          "plain_supported": 0,
+          "plain_unsupported": 1,
+          "plain_share_percent": 12.5,
+          "needs_application_reasons": {
+            "database": 2,
+            "network": 1,
+            "file": 1,
+            "request": 1,
+            "component": 2
+          },
+          "blockers": {
+            "object_parameter": 1,
+            "value_type": 1
+          },
+          "private": 3,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "4329b76fe3220d3f90a125f62a1ac6ae97961fe0",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "b5e39ad0b6cb7580eb4776f9379c43533c27aa97",
+          "units": 72,
+          "trivial": 24,
+          "needs_application": 45,
+          "plain_supported": 2,
+          "plain_unsupported": 1,
+          "plain_share_percent": 6.2,
+          "needs_application_reasons": {
+            "database": 6,
+            "network": 21,
+            "request": 1,
+            "component": 15,
+            "built": 2
+          },
+          "blockers": {
+            "collection_parameter": 1
+          },
+          "private": 8,
+          "not_public": 19,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "f113b68ef24747e8e50cfb7bcfb6666e8a701cb8",
+          "units": 6,
+          "trivial": 1,
+          "needs_application": 5,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "database": 5
+          },
+          "blockers": {},
+          "private": 3,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "3b2df6a178698c59df8ef2ca63b42f8d9e8a81cf",
+          "units": 3,
+          "trivial": 0,
+          "needs_application": 3,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "network": 3
+          },
+          "blockers": {},
+          "private": 3,
+          "not_public": 3,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "6bad017d8078c94e80d6c6fe8abd693910bf55cf",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "file": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "f53744cc4bda0ec37970d7676e38101f4017c981",
+          "units": 2,
+          "trivial": 0,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "file": 2
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 1,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "0dbdd3d05fdaa6820013ca3d7f360ec8f9dac3a3",
+          "units": 1,
+          "trivial": 0,
+          "needs_application": 1,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "file": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "67a44e5c0d25c7696e0e28df3582e10f6970e0b0",
+          "units": 6,
+          "trivial": 4,
+          "needs_application": 2,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": 0.0,
+          "needs_application_reasons": {
+            "file": 1,
+            "component": 1
+          },
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "a117a939874792e4ccbba527f3504a30fea59230",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        },
+        {
+          "commit": "e0c62669f1016522ea1faaf8b1a18833c65cda0e",
+          "units": 0,
+          "trivial": 0,
+          "needs_application": 0,
+          "plain_supported": 0,
+          "plain_unsupported": 0,
+          "plain_share_percent": null,
+          "needs_application_reasons": {},
+          "blockers": {},
+          "private": 0,
+          "not_public": 0,
+          "private_plain": 0,
+          "not_public_plain": 0
+        }
+      ]
+    }
+  ],
+  "total": {
+    "units": 1421,
+    "trivial": 378,
+    "needs_application": 859,
+    "plain_supported": 27,
+    "plain_unsupported": 157,
+    "plain_share_percent": 17.6,
+    "needs_application_reasons": {
+      "database": 443,
+      "network": 121,
+      "file": 27,
+      "process": 8,
+      "request": 29,
+      "component": 203,
+      "built": 28
+    },
+    "blockers": {
+      "object_parameter": 105,
+      "object_return": 50,
+      "collection_parameter": 35,
+      "no_constructor": 34,
+      "collection_return": 23,
+      "too_many_parameters": 11,
+      "enum_method": 3,
+      "function_parameter": 3,
+      "generic_type": 3,
+      "optional": 3,
+      "value_type": 3,
+      "abstract_class": 2,
+      "static_no_parameters": 2,
+      "static_void": 2,
+      "array_return": 1,
+      "constructor_no_parameters": 1
+    },
+    "private": 343,
+    "not_public": 663,
+    "private_plain": 45,
+    "not_public_plain": 53
+  },
+  "largest_commit": {
+    "repo": "spinnaker/spinnaker",
+    "commit": "b8914c3f502fa2d804c4752fa44db482b7335e54",
+    "units": 401
+  },
+  "total_without_largest_commit": {
+    "units": 1020,
+    "trivial": 162,
+    "needs_application": 689,
+    "plain_supported": 25,
+    "plain_unsupported": 144,
+    "plain_share_percent": 19.7,
+    "needs_application_reasons": {
+      "database": 403,
+      "network": 90,
+      "file": 23,
+      "process": 6,
+      "request": 27,
+      "component": 112,
+      "built": 28
+    },
+    "blockers": {
+      "object_parameter": 92,
+      "object_return": 44,
+      "no_constructor": 34,
+      "collection_parameter": 33,
+      "collection_return": 23,
+      "too_many_parameters": 7,
+      "enum_method": 3,
+      "optional": 3,
+      "value_type": 3,
+      "static_no_parameters": 2,
+      "static_void": 2,
+      "abstract_class": 1,
+      "array_return": 1,
+      "constructor_no_parameters": 1,
+      "generic_type": 1
+    },
+    "private": 293,
+    "not_public": 515,
+    "private_plain": 43,
+    "not_public_plain": 51
+  }
+}

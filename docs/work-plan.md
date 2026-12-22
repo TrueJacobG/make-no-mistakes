@@ -36,7 +36,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
 | [2.8 Write the study cases](#28-write-the-study-cases) | done | Nothing |
 | [2.9 Run the question study](#29-run-the-question-study) | ready | 2.8 |
-| [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | ready | Nothing |
+| [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | done | Nothing |
 | [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
@@ -228,6 +228,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 - The projects, rejections, counts and the agreement between the two labelers are published.
 - The summary names the row of its decision table that applies, and the user has been asked if it is not the first.
+
+**Result.** The [summary](../benchmarks/application/summary.md) has the counts. Plain code is 17.6% of the changed units that are not trivial, and 19.7% without the largest commit. That is the middle row, so the user chooses what happens. The roadmap is unchanged until then.
 
 ## Step 3: normal Java code
 
