@@ -1,6 +1,6 @@
 # Application count protocol
 
-**Status.** Written on 2026-12-22 before any project was chosen. Nothing has run. This is task 2.10 in the [work plan](../../docs/work-plan.md#210-count-methods-in-real-applications).
+**Status.** Written on 2026-12-22 before any project was chosen. It ran the same day: see the [summary](summary.md). This is task 2.10 in the [work plan](../../docs/work-plan.md#210-count-methods-in-real-applications).
 
 **Question.** In real Spring applications, how much of the changed code is plain logic that MNM could call directly, and how much needs the application running?
 
