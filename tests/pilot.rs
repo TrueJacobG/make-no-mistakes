@@ -2637,9 +2637,18 @@ fn explore_in(dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
 }
 
 fn run_in(command: &str, dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
+    run_in_with(command, &[], dir)
+}
+
+fn run_in_with(
+    command: &str,
+    flags: &[&str],
+    dir: &std::path::Path,
+) -> (Option<i32>, serde_json::Value) {
     let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
         .current_dir(dir)
         .arg(command)
+        .args(flags)
         .output()
         .unwrap();
     (
@@ -3097,4 +3106,117 @@ fn answers_become_decisions_and_settle_questions() {
         "{broken}"
     );
     assert!(folder.join("D-0002.json").is_file());
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_decisions_test_must_fail_when_the_decided_result_changes() {
+    let test = "package demo; import org.junit.Test; import static org.junit.Assert.assertEquals; \
+        public class ShippingTest { \
+        @Test public void freeAtTheLimit() { assertEquals(0, Shipping.cost(10000)); } \
+        @Test public void paidWellBelow() { assertEquals(500, Shipping.cost(5000)); } \
+        @Test public void paidWhenNegative() { assertEquals(500, Shipping.cost(-1)); } }";
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Shipping.java",
+            "package demo; public class Shipping { \
+             public static int cost(int total) { return total >= 10000 ? 0 : 500; } }",
+        ),
+        ("src/test/java/demo/ShippingTest.java", test),
+    ]);
+    let (_, report) = run_in("questions", dir.path());
+    let cost = "demo.Shipping.cost(int)";
+    let answers = serde_json::json!({"snapshot":report["snapshot"],"answers":[
+        {"questions":[format!("{cost}#0:negative")],"rule":"A negative total pays the normal price.",
+         "expected":[{"input":[-1],"returns":{"type":"int","value":"500"}}],
+         "origin":{"kind":"user"}},
+        {"questions":[format!("{cost}#0:limit:10000")],"rule":"Orders of 100.00 or more ship free.",
+         "expected":[{"input":[10000],"returns":{"type":"int","value":"0"}}],
+         "origin":{"kind":"user"}}]});
+    assert_eq!(
+        answer_in(dir.path(), &answers)["saved"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    // The agent links the tests by hand.
+    let link = |decision: &str, method: &str| {
+        let file = dir.path().join(format!(".mnm/decisions/{decision}.json"));
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        record["test"] = serde_json::json!({
+            "path":"src/test/java/demo/ShippingTest.java","method":method});
+        std::fs::write(file, record.to_string()).unwrap();
+    };
+    let protection = |report: &serde_json::Value, id: &str| {
+        let all = report["decisions"].as_array().unwrap();
+        all.iter().find(|d| d["id"] == id).unwrap()["protection"].clone()
+    };
+    link("D-0001", "paidWhenNegative");
+    link("D-0002", "freeAtTheLimit");
+    let (_, report) = run_in_with("questions", &["--protection"], dir.path());
+    let limit = protection(&report, "D-0002");
+    assert_eq!(limit["state"], "protecting", "{report}");
+    assert_eq!(limit["mutants"][0]["from"], ">=", "{report}");
+    assert_eq!(limit["mutants"][0]["test"], "fails", "{report}");
+    // The only change available does not touch a negative total.
+    let negative = protection(&report, "D-0001");
+    assert_eq!(negative["state"], "unconfirmed", "{report}");
+    assert_eq!(negative["mutants"][0]["alters_decision"], false, "{report}");
+
+    // A test that only asserts well below the limit does not protect the decision about it.
+    link("D-0002", "paidWellBelow");
+    let (_, report) = run_in_with("questions", &["--protection"], dir.path());
+    let limit = protection(&report, "D-0002");
+    assert_eq!(limit["state"], "not_protecting", "{report}");
+    assert_eq!(limit["mutants"][0]["test"], "passes", "{report}");
+
+    // The working copy and the tests were never edited.
+    let java =
+        std::fs::read_to_string(dir.path().join("src/main/java/demo/Shipping.java")).unwrap();
+    assert!(java.contains(">= 10000"));
+    let kept = std::fs::read_to_string(dir.path().join("src/test/java/demo/ShippingTest.java"));
+    assert_eq!(kept.unwrap(), test);
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_test_that_never_uses_the_decided_input_does_not_protect_it() {
+    let test = "package demo; import org.junit.Test; import static org.junit.Assert.assertEquals; \
+        public class PricesTest { \
+        @Test public void atTen() { assertEquals(50, Prices.fivefold(10)); } \
+        @Test public void atMinusOne() { assertEquals(-5, Prices.fivefold(-1)); } }";
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Prices.java",
+            "package demo; public class Prices { \
+             public static int fivefold(int n) { return n * 5; } }",
+        ),
+        ("src/test/java/demo/PricesTest.java", test),
+    ]);
+    let (_, report) = run_in("questions", dir.path());
+    let answers = serde_json::json!({"snapshot":report["snapshot"],"answers":[
+        {"questions":["demo.Prices.fivefold(int)#0:negative"],"rule":"Minus one costs minus five.",
+         "expected":[{"input":[-1],"returns":{"type":"int","value":"-5"}}],
+         "origin":{"kind":"user"}}]});
+    answer_in(dir.path(), &answers);
+    let file = dir.path().join(".mnm/decisions/D-0001.json");
+    let check = |method: &str| {
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        record["test"] = serde_json::json!({
+            "path":"src/test/java/demo/PricesTest.java","method":method});
+        std::fs::write(&file, record.to_string()).unwrap();
+        let (_, report) = run_in_with("questions", &["--protection"], dir.path());
+        report["decisions"][0]["protection"].clone()
+    };
+    // Every operator change breaks it, but it never calls the method with the decided input.
+    let weak = check("atTen");
+    assert_eq!(weak["state"], "not_protecting", "{weak}");
+    assert_eq!(weak["mutants"][0]["test"], "fails", "{weak}");
+    assert_eq!(weak["at_each_input"][0]["test"], "passes", "{weak}");
+    let strong = check("atMinusOne");
+    assert_eq!(strong["state"], "protecting", "{strong}");
 }

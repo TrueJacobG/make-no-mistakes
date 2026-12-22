@@ -7,6 +7,7 @@ mod fetch;
 mod inputs;
 mod junit;
 mod outline;
+mod protect;
 mod questions;
 mod review;
 mod sandbox;
@@ -77,7 +78,7 @@ fn run() -> Result<Value> {
             return Ok(json!({
                 "status":"help","usage":questions::USAGE,
                 "summary":"Run the current version alone and ask about the behavior it showed: one question for each method, parameter, class of input and outcome. Returned text is shown. Saved decisions are checked against what the code did: contradicted ones are reported as violated, ones that could not be run as not checked.",
-                "options":{"--fetch":"Run Gradle build scripts with network access to resolve dependencies. Only use on trusted builds.","--answer":"Read answers as JSON on standard input and save them under .mnm/decisions/. Pass the report's snapshot."},
+                "options":{"--fetch":"Run Gradle build scripts with network access to resolve dependencies. Only use on trusted builds.","--answer":"Read answers as JSON on standard input and save them under .mnm/decisions/. Pass the report's snapshot.","--protection":"For each satisfied decision that names a test, run that test alone, then change the decided method in disposable copies and require the test to fail. Slow: it explores the project again for each change."},
                 "exit_codes":{"0":"Completed.","2":"Nothing ran, a method failed or invalid arguments."}
             }));
         }

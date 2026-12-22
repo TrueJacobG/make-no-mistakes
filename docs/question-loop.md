@@ -53,7 +53,7 @@ A finished loop means every behavior MNM found has an answer and a test. It does
 
 ## What exists today
 
-`mnm check` samples behavior and compares versions. `mnm audit` inspects tests and can run small mutations. `mnm review` lets an agent tie assertions to documented lines and list questions. `mnm explore` runs the current version alone and saves what each call did. `mnm questions` turns that into questions, saves the answers it is given and reuses them on the next run. Every run checks each saved decision against what the code did on its inputs and reports a contradiction as violated. No test is linked or checked yet.
+`mnm check` samples behavior and compares versions. `mnm audit` inspects tests and can run small mutations. `mnm review` lets an agent tie assertions to documented lines and list questions. `mnm explore` runs the current version alone and saves what each call did. `mnm questions` turns that into questions, saves the answers it is given and reuses them on the next run. Every run checks each saved decision against what the code did on its inputs and reports a contradiction as violated. When a decision names a test, `mnm questions --protection` checks that it fails when the decided behavior changes.
 
 ## Still to design
 

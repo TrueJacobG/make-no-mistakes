@@ -70,6 +70,18 @@ pub fn git_command(repo: &str) -> Command {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped());
+    // Git sets these for hooks. They would point at another repository than the one named.
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+    ] {
+        command.env_remove(name);
+    }
     command
 }
 pub fn git_bytes(repo: &str, args: &[&str], limit: u64) -> Result<Vec<u8>> {
@@ -369,4 +381,23 @@ fn listings_tolerate_unrelated_file_names() {
         ["src/main/java/A.java", "settings.gradle.kts"]
     );
     assert!(relevant(b"src/main/java/\xff.java\0").is_err());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn git_is_not_pointed_at_another_repository_by_a_hook() {
+        let command = git_command(".");
+        let removed = |name: &str| command.get_envs().any(|(k, v)| k == name && v.is_none());
+        for name in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+        ] {
+            assert!(removed(name), "{name}");
+        }
+    }
 }

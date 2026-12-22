@@ -30,7 +30,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.2 Turn observations into questions](#22-turn-observations-into-questions) | done | 2.1 |
 | [2.3 Save answers](#23-save-answers) | done | 2.2 |
 | [2.4 Recheck decisions](#24-recheck-decisions) | done | 2.3 |
-| [2.5 Check the protecting test](#25-check-the-protecting-test) | ready | 2.3 |
+| [2.5 Check the protecting test](#25-check-the-protecting-test) | done | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | ready | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
 | [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
@@ -165,6 +165,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A test asserting the result at 100 is reported as protecting. A test asserting only at 50 is not.
 - If no available change alters the decided result, the report says protection is unconfirmed.
 - The working copy is never edited, and no existing test is changed.
+
+**Built.** `mnm questions --protection`, described in the [record format](question-records.md#protecting-tests). It runs the one JUnit 4 or 5 method a decision names, then changes operators in the decided method, and the result at each expected input alone. A fixture test reports the test at 100.00 as protecting and the one at 50.00 as not. It works on a single root module with no outside libraries. Constructors and nested classes are not changed yet, and JUnit 5 has no Docker test.
 
 ### 2.6 Questions for a branch
 

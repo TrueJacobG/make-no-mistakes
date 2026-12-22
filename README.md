@@ -253,7 +253,7 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 
 Use `mnm --help` for JSON command discovery or `mnm check --help` for comparison options and exit codes. Both accept `-h` and work without Git, Docker or a checkout.
 
-- `mnm questions [repo] [--fetch] [--answer]` explores, then prints open `questions`, `decided_by_user`, `decided_by_source`, `violated`, `decisions_not_checked`, `decisions`, `not_checked` and `counts`. `--answer` reads up to 1 MB of JSON from standard input and saves decisions. Exit 2 means a refused answer, a failed method or nothing observed.
+- `mnm questions [repo] [--fetch] [--answer] [--protection]` explores, then prints open `questions`, `decided_by_user`, `decided_by_source`, `violated`, `decisions_not_checked`, `decisions`, `not_checked` and `counts`. `--answer` reads up to 1 MB of JSON from standard input and saves decisions. `--protection` runs the test each decision names and [checks that it fails](docs/question-records.md#protecting-tests) when the decided behavior changes. Exit 2 means a refused answer, a failed method or nothing observed.
 - `mnm explore [repo] [--fetch]` runs the current version alone. A saved batch is reused only by the same MNM build, image, sources and libraries. Progress for anything else is deleted. MNM refuses to use `.mnm/.local` if Git tracks a file in it or a folder there is a link. Exit 2 means a method failed or nothing ran.
 - `mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]` reads local committed revisions. Supply the actual target pair and fully qualified class. No checkout or branch mutation.
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.
