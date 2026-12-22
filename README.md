@@ -188,7 +188,7 @@ MNM should identify 100, find callers that can supply it, audit the unchanged te
 |---|---|
 | New contributor | [Vision](docs/vision.md) → [Question loop](docs/question-loop.md) → [Roadmap](docs/roadmap.md) |
 | Agent taking over | [Agent instructions](AGENTS.md) → [Work plan](docs/work-plan.md) → [Code map](docs/code-map.md) |
-| Building the next steps | [Question records](docs/question-records.md) · [First version](docs/mvp-architecture.md) · [Decision register Q1–Q68](docs/decisions/index.md) · [Requirements](docs/product-requirements.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) · [Acceptance matrix](docs/acceptance.md) |
+| Building the next steps | [Question records](docs/question-records.md) · [First version](docs/mvp-architecture.md) · [Decision register Q1–Q69](docs/decisions/index.md) · [Requirements](docs/product-requirements.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) · [Acceptance matrix](docs/acceptance.md) |
 | Determining whether to trust a change | [Verification](docs/verification-model.md) · [Test auditing](docs/test-auditing.md) · [Incremental analysis](docs/incremental-analysis.md) |
 | Using MNM from an agent | [Agent workflow](docs/agent-integration.md) · [FF integration](docs/ff-integration.md) · [CLI and configuration](docs/configuration.md) |
 | Measuring MNM on real projects | [Reach count protocol](benchmarks/reach/README.md) · [Question study](docs/experiments.md#question-study) · [Open source contributions](docs/open-source.md) |

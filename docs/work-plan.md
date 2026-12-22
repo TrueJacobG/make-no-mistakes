@@ -111,6 +111,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 - The shipping fixture in the record format gives exactly the questions listed there.
 - Every observed outcome belongs to a question or a decision. A test checks that nothing is left over.
+- A method that returns text shows it in the question, following the [text rules](question-records.md#text-results). `mnm check` still hides text.
 - Methods that could not run are listed as not checked, with the reason from task 1.1.
 - The same source gives the same question IDs in the same order.
 - The rule was tried on one library from the reach count. The pull request says how many questions it produced and shows ten of them unedited.
@@ -203,7 +204,6 @@ These are not split into tasks yet. Split each one here before starting it, usin
 
 | Decision | Needed by | Until then |
 |---|---|---|
-| May `mnm questions` print text results? MNM hides all string results today, so it cannot show what a method that returns text did. The inputs are synthetic, but a result could contain text written in the source. | 2.2 | Keep them hidden. Show only the type. |
 | The passing score for the final check | Step 7 | Do not run it |
 
 Ask these in plain words with an example. Record the answer in the [decision register](decisions/index.md).
