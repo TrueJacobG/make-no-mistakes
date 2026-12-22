@@ -442,9 +442,10 @@ fn kill(container: &str) {
     let _ = Command::new("docker").args(["kill", container]).output();
 }
 
-/// The Gradle that the project's wrapper pins, when it is older than 8, and the official image
-/// that has it. Only digits and dots of the version reach the image name.
-fn older(wrapper: &str) -> Option<(String, String)> {
+/// The Gradle that the project's wrapper pins, when MNM can retry with it and it is not the
+/// 8.14.3 already tried, and the official image that has it. Only digits and dots of the version
+/// reach the image name.
+fn pinned(wrapper: &str) -> Option<(String, String)> {
     let url = wrapper.lines().find_map(|line| {
         let value = line.trim_start().strip_prefix("distributionUrl")?;
         value.trim_start().strip_prefix(['=', ':'])
@@ -467,7 +468,8 @@ fn older(wrapper: &str) -> Option<(String, String)> {
     let jdk = match (major, minor) {
         (4, 9..) => 8,
         (5 | 6, _) | (7, 0..=2) => 11,
-        (7, _) => 17,
+        (7, _) | (8, 0..=4) => 17,
+        (8, _) if parts != [8, 14, 3] => 21,
         _ => return None,
     };
     // Written from the numbers, so the project cannot pad it with zeros to any length.
@@ -484,7 +486,7 @@ fn older(wrapper: &str) -> Option<(String, String)> {
 type Built = std::result::Result<(BTreeMap<String, Vec<String>>, tempfile::TempDir), String>;
 
 /// Runs the Gradle build of one side and keeps the jars it resolves. A project that pins an
-/// older Gradle, and fails with the one in `image`, is built again with its own.
+/// different Gradle, and fails with the one in `image`, is built again with its own.
 pub fn fetch(repo: &str, rev: &str, image: &str) -> Result<Libraries> {
     let staged = scratch()?;
     let source = staged.path().join("source");
@@ -509,7 +511,7 @@ pub fn fetch(repo: &str, rev: &str, image: &str) -> Result<Libraries> {
     };
     let failed = "dependency fetch failed: the Gradle build did not succeed";
     let wrapper = fs::read_to_string(source.join("gradle/wrapper/gradle-wrapper.properties"));
-    let Some((version, tag)) = older(&wrapper.unwrap_or_default()) else {
+    let Some((version, tag)) = pinned(&wrapper.unwrap_or_default()) else {
         return Err(format!("{failed}{}", said(&log)).into());
     };
     // MNM's own words come before Gradle's, which the project can write.
@@ -522,7 +524,7 @@ pub fn fetch(repo: &str, rev: &str, image: &str) -> Result<Libraries> {
         .into());
     };
     // Gradle before 7 does not know the two flags.
-    let flags: &[&str] = if version.starts_with('7') {
+    let flags: &[&str] = if version.starts_with(['7', '8']) {
         &flags
     } else {
         &[]
@@ -710,12 +712,16 @@ mod tests {
             ("6.7.1-all", "6.7.1-jdk11"),
             ("7.2-bin", "7.2-jdk11"),
             ("7.5-bin", "7.5-jdk17"),
+            ("8.0.2-bin", "8.0.2-jdk17"),
+            ("8.4-bin", "8.4-jdk17"),
+            ("8.5-all", "8.5-jdk21"),
+            ("8.6-bin", "8.6-jdk21"),
         ] {
-            let (version, image) = older(&wrapper(pin)).unwrap();
+            let (version, image) = pinned(&wrapper(pin)).unwrap();
             assert_eq!(image, format!("mirror.gcr.io/library/gradle:{tag}"));
             assert!(pin.starts_with(&version), "{version}");
         }
-        let padded = older(&wrapper("0000007.005-bin")).unwrap();
+        let padded = pinned(&wrapper("0000007.005-bin")).unwrap();
         assert_eq!(padded.1, "mirror.gcr.io/library/gradle:7.5-jdk17");
         for pin in [
             "4.8-bin",
@@ -728,9 +734,9 @@ mod tests {
             "7.5 --privileged-bin",
             "7..5-bin",
         ] {
-            assert_eq!(older(&wrapper(pin)), None, "{pin}");
+            assert_eq!(pinned(&wrapper(pin)), None, "{pin}");
         }
-        assert_eq!(older(""), None);
+        assert_eq!(pinned(""), None);
     }
 
     #[test]
