@@ -10,7 +10,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn revisions(
+pub(crate) fn revisions(
     repo: &str,
     base: Option<&str>,
     fetching: bool,
@@ -105,7 +105,7 @@ pub(crate) struct Inventory {
     /// Why members of changed files, or of every file when asked, cannot be run.
     pub reasons: BTreeMap<Member, Skip>,
     pub uncompiled: BTreeSet<String>,
-    outline: Outline,
+    pub outline: Outline,
     /// Instance methods and constructors that did not fit the run.
     not_run: BTreeSet<String>,
 }
@@ -307,7 +307,7 @@ fn skip_line(module: &str, line: &str) -> Result<(Member, Skip)> {
     ))
 }
 
-fn member(side: &ListedSide, listed: &Listed) -> Member {
+pub(crate) fn member(side: &ListedSide, listed: &Listed) -> Member {
     (
         side.modules[listed.module].clone(),
         listed.class.clone(),
@@ -642,10 +642,10 @@ fn decode(
 /// Modules whose behavior a clean result would not cover: ones that compile on only one side,
 /// and edited ones with no method compared, whether or not they compiled. A module whose libraries
 /// changed counts as edited.
-fn unverified<'a>(
+pub(crate) fn unverified<'a>(
     a: &'a Snapshot,
     b: &'a Snapshot,
-    libraries: &[Option<Libraries>; 2],
+    libraries: [Option<&Libraries>; 2],
     before: &BTreeSet<String>,
     after: &BTreeSet<String>,
     edited: &BTreeSet<String>,
@@ -661,7 +661,7 @@ fn unverified<'a>(
         .into_iter()
         .filter(|m| {
             let covered = compared.iter().any(|(module, ..)| module == m);
-            let [old_jars, new_jars] = libraries.each_ref().map(|l| l.as_ref().map(|l| l.of(m)));
+            let [old_jars, new_jars] = libraries.map(|l| l.map(|l| l.of(m)));
             let edited = edited.contains(*m) || old_jars != new_jars;
             before.contains(*m) != after.contains(*m)
                 || build_changed && after.contains(*m)
@@ -936,25 +936,27 @@ pub(crate) struct Hints {
 }
 
 pub(crate) fn hints(a: Option<&Snapshot>, b: &Snapshot) -> Hints {
-    let literals = match a {
-        Some(old) => snapshot::changed(old, b),
-        None => b
-            .main
-            .values()
-            .flat_map(|src| inputs::numbers(src))
-            .collect(),
-    };
-    let mut literals: Vec<i64> = literals;
-    literals.sort_unstable_by_key(|v| v.unsigned_abs());
+    match a {
+        Some(old) => hints_from(
+            snapshot::changed(old, b),
+            snapshot::changed_decimals(old, b),
+        ),
+        None => every_number(&[b]),
+    }
+}
+
+/// Every number in these versions, so both can be run on the same inputs.
+pub(crate) fn every_number(versions: &[&Snapshot]) -> Hints {
+    let sources = || versions.iter().flat_map(|s| s.main.values());
+    hints_from(
+        sources().flat_map(|src| inputs::numbers(src)).collect(),
+        sources().flat_map(|src| inputs::decimals(src)).collect(),
+    )
+}
+
+fn hints_from(mut literals: Vec<i64>, mut decimals: Vec<f64>) -> Hints {
+    literals.sort_unstable_by_key(|v| (v.unsigned_abs(), *v));
     literals.dedup();
-    let mut decimals = match a {
-        Some(old) => snapshot::changed_decimals(old, b),
-        None => b
-            .main
-            .values()
-            .flat_map(|src| inputs::decimals(src))
-            .collect(),
-    };
     decimals.sort_by(|a, b| a.abs().total_cmp(&b.abs()).then(a.total_cmp(b)));
     decimals.dedup_by_key(|n| n.to_bits());
     let limited = literals.len() > 400 || decimals.len() > 400;
@@ -1182,7 +1184,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         Some(old) => unverified(
             old,
             b,
-            &libraries,
+            [old_libraries, new_libraries],
             &before.uncompiled,
             &after.uncompiled,
             &changed_members.edited,

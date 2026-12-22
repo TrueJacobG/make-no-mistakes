@@ -44,7 +44,7 @@ pub fn input_key(types: &[String], input: &[Value]) -> Option<String> {
 }
 
 /// The types without the constants of their enums, so that a new constant changes nothing.
-fn type_names(types: &[String]) -> String {
+pub fn type_names(types: &[String]) -> String {
     let names = types
         .iter()
         .map(|t| t.split('=').next().unwrap_or_default());

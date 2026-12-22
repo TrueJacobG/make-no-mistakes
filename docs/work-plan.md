@@ -31,8 +31,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.3 Save answers](#23-save-answers) | done | 2.2 |
 | [2.4 Recheck decisions](#24-recheck-decisions) | done | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | done | 2.3 |
-| [2.6 Questions for a branch](#26-questions-for-a-branch) | ready | 2.4 |
-| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
+| [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
+| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | ready | 2.5, 2.6 |
 | [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
@@ -178,6 +178,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A new method gives the same questions as in a full run.
 - A question raised through an unchanged caller in another module is included.
 - Older open questions are counted separately and do not make the branch look finished or unfinished.
+
+**Built.** `mnm questions --changes`, or `--base REF`, described in the [record format](question-records.md#questions-for-a-branch). Fixture tests cover the four points, and also behavior that hung on a number only the old code has.
 
 ### 2.7 Prove the loop end to end
 
