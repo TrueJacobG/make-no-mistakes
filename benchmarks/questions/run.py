@@ -134,7 +134,9 @@ def agent(folder, text, options, schema=None, commands=(), tools="Read,Write,Edi
     if schema:
         command += ["--json-schema", json.dumps(schema)]
     (folder / "prompt.txt").write_text(text)
-    environment = dict(os.environ, BASH_DEFAULT_TIMEOUT_MS="600000", BASH_MAX_TIMEOUT_MS="600000")
+    # The last one returns the shell to the project after each command, also after a visit to an opened folder.
+    environment = dict(os.environ, BASH_DEFAULT_TIMEOUT_MS="600000", BASH_MAX_TIMEOUT_MS="600000",
+                       CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR="1")
     with open(folder / "record.jsonl", "w") as record:
         try:
             subprocess.run(command, cwd=folder / "project", input=text, stdout=record,
