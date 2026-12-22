@@ -171,8 +171,9 @@ fn run(mnm: &Path, clone: &Path, commit: &str, parent: &str, fetch: bool) -> (Va
         }
     }
     let totals = count(report.as_ref());
-    if totals.without_list == 1 && error.is_none() {
-        let reason = report.as_ref().and_then(|r| r["reason"].as_str());
+    // A report can give a reason and still list members, as after a failed fetch.
+    let reason = report.as_ref().and_then(|r| r["reason"].as_str());
+    if error.is_none() && (totals.without_list == 1 || reason.is_some()) {
         error = Some(published(reason.unwrap_or("no list")));
     }
     let mut entry = totals.json();
@@ -395,6 +396,13 @@ mod tests {
         assert_eq!(entry["error"], Value::Null, "{entry}");
         assert_eq!(totals.headline(), (2, 5));
         assert!(clone.join(format!(".git/mnm-reach-{head}.json")).is_file());
+        // A run that says why it fell short, such as a failed fetch, is not a clean one.
+        let mut short = sample();
+        short["reason"] = json!("dependency fetch failed");
+        std::fs::write(&mnm, format!("#!/bin/sh\necho '{short}'\n")).unwrap();
+        let (entry, totals) = run(&mnm, &clone, &head, &head, true);
+        assert_eq!(entry["error"], "dependency fetch failed", "{entry}");
+        assert_eq!(totals.headline(), (2, 5));
         // A relative hooks path would let a checked out commit bring its own hook.
         git(&["config", "core.hooksPath", "hooks"]);
         let (entry, _) = run(&mnm, &clone, &head, &head, false);

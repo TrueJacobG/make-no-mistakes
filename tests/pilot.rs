@@ -1260,6 +1260,61 @@ fn failed_fetch_is_inconclusive() {
     );
 }
 
+const BROKEN_BUILD: &str = "throw new GradleException('nope')\n";
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_failed_fetch_still_compares_what_compiles_without_libraries() {
+    let dir = committed_project(&[
+        ("build.gradle", BROKEN_BUILD),
+        (
+            "src/main/java/demo/Twice.java",
+            "package demo; public class Twice { public static int of(int n) { return 2 * n; } }",
+        ),
+        (
+            "needs/src/main/java/demo/Needs.java",
+            "package demo; public class Needs { public static int of(int n) { return does.not.Exist.of(n); } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Twice.java"),
+        "2 * n",
+        "3 * n",
+    );
+    let (code, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["partial"], true, "{report}");
+    assert!(
+        report["reason"]
+            .as_str()
+            .is_some_and(|r| r.starts_with("dependency fetch failed")),
+        "{report}"
+    );
+    assert_eq!(report["uncompiled_after"], serde_json::json!(["needs"]));
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_failed_fetch_never_reports_no_difference() {
+    let dir = committed_project(&[
+        ("build.gradle", BROKEN_BUILD),
+        (
+            "src/main/java/demo/Same.java",
+            "package demo; public class Same { public static int same(int n) { return n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Same.java"),
+        "return n;",
+        "return n + 0;",
+    );
+    let (code, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["compared"], 1, "{report}");
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(code, Some(2), "{report}");
+}
+
 /// A build that writes its own vendored jar, whose only content is one byte in `v.txt`.
 fn with_vendored_jar(byte: &str) -> String {
     format!(
@@ -1322,7 +1377,8 @@ fn a_project_that_pins_an_older_gradle_is_fetched_with_it() {
 fn a_missing_older_gradle_is_named() {
     let dir = pinned_project("4.9");
     let (_, report) = check_in(dir.path(), &["--fetch"]);
-    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["partial"], true, "{report}");
     assert!(
         report["reason"]
             .as_str()

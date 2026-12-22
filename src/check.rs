@@ -982,11 +982,48 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
             .map(|root| fetch::fetch(root.trim_end_matches('\n'), &s.rev, &image))
             .transpose()
     };
-    let libraries = [a.map(fetch).transpose()?.flatten(), fetch(b)?];
+    let fetched = a
+        .map(fetch)
+        .transpose()
+        .and_then(|old| Ok([old.flatten(), fetch(b)?]));
+    // A failed fetch on either side drops the libraries of both, so that they compile alike.
+    let (libraries, fetch_failed) = match fetched {
+        Ok(libraries) => (libraries, None),
+        Err(e) => ([None, None], Some(e.to_string())),
+    };
+    let report = compare(a, b, &hints, &image, &libraries, root.is_some());
+    match fetch_failed {
+        Some(why) => Ok(without_libraries(report, why)),
+        None => report,
+    }
+}
+
+/// What a run without the libraries of a failed fetch may say. It can show a difference, never
+/// the lack of one. When nothing could be run at all, the failed fetch is the reason.
+fn without_libraries(report: Result<Value>, why: String) -> Value {
+    let Ok(mut report) = report else {
+        return json!({"status":"inconclusive","reason":why,"partial":true});
+    };
+    if report["status"] != "difference_observed" {
+        report["status"] = json!("inconclusive");
+    }
+    report["reason"] = json!(why);
+    report["partial"] = json!(true);
+    report
+}
+
+fn compare(
+    a: Option<&Snapshot>,
+    b: &Snapshot,
+    hints: &Hints,
+    image: &str,
+    libraries: &[Option<Libraries>; 2],
+    fetching: bool,
+) -> Result<Value> {
     let [old_libraries, new_libraries] = libraries.each_ref().map(Option::as_ref);
-    let after = list(b, a, &image, new_libraries, false)?;
+    let after = list(b, a, image, new_libraries, false)?;
     let before = a
-        .map(|old| list(old, Some(b), &image, old_libraries, false))
+        .map(|old| list(old, Some(b), image, old_libraries, false))
         .transpose()?;
     let (order, mut not_run) = choose(before.as_ref().map(|s| &s.data), &after.data);
     let members: BTreeMap<String, Member> = before
@@ -997,7 +1034,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
             listed.map(|(key, l)| (key.clone(), member(&side.data, l)))
         })
         .collect();
-    let run = |side| execute(side, &order, &hints, &image);
+    let run = |side| execute(side, &order, hints, image);
     let after = run(after)?;
     let before = before.map(run).transpose()?.unwrap_or_default();
     not_run.extend(before.not_run.iter().chain(&after.not_run).cloned());
@@ -1211,7 +1248,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     Ok(json!({
         "status":status,
         "scope":"eligible static methods, simple-argument constructors, and instance methods on a new object, in compiled main Java source sets",
-        "dependencies":fetch_from.map(|_| json!({
+        "dependencies":fetching.then(|| json!({
             "jars_before":old_libraries.map(Libraries::count),
             "jars_after":new_libraries.map(Libraries::count),
         })),
@@ -1233,6 +1270,24 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_without_libraries_never_reports_no_difference() {
+        let why = || "dependency fetch failed: nope".to_owned();
+        for (seen, told) in [
+            ("no_difference_observed", "inconclusive"),
+            ("inconclusive", "inconclusive"),
+            ("difference_observed", "difference_observed"),
+        ] {
+            let report = without_libraries(Ok(json!({"status":seen,"partial":false})), why());
+            assert_eq!(report["status"], told, "{seen}");
+            assert_eq!(report["partial"], true);
+            assert_eq!(report["reason"], why());
+        }
+        let report = without_libraries(Err("nothing compiled".into()), why());
+        assert_eq!(report["status"], "inconclusive");
+        assert_eq!(report["reason"], why());
+    }
 
     #[test]
     fn compare_common_enum_cases_and_shortest_string() {
