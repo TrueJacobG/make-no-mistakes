@@ -2289,3 +2289,172 @@ fn statics_with_newer_types_are_left_out_instead_of_failing_the_run() {
         "{report}"
     );
 }
+
+/// Calls may read or write their byte arguments, so what they leave in them counts.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn byte_arguments_are_compared_including_what_calls_write_into_them() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Frames.java",
+            r#"package demo;
+import java.nio.ByteBuffer;
+public class Frames {
+  public static int opcode(byte[] frame) {
+    return frame == null || frame.length == 0 ? -1 : frame[0] & 0x0f;
+  }
+  public static void mask(byte[] data) {
+    for (int i = 0; i < data.length; i++) data[i] ^= 1;
+  }
+  public static int peek(ByteBuffer in) {
+    return in.remaining() > 1 ? in.get(in.position()) : -1;
+  }
+  public static boolean take(ByteBuffer in) {
+    if (in.remaining() < 2) return false;
+    in.getShort();
+    return true;
+  }
+}
+"#,
+        ),
+        (
+            "src/main/java/demo/Key.java",
+            r#"package demo;
+public class Key {
+  private final int length;
+  public Key(byte[] raw) {
+    length = raw.length;
+    if (raw.length > 0) raw[0] = 1;
+  }
+  public int size() { return length; }
+}
+"#,
+        ),
+    ]);
+    let frames = dir.path().join("src/main/java/demo/Frames.java");
+    replace_in(frames.clone(), "& 0x0f", "& 0x07");
+    replace_in(frames.clone(), "^= 1", "^= 2");
+    replace_in(frames.clone(), "> 1", ">= 1");
+    replace_in(frames, "in.getShort();", "in.getShort(in.position());");
+    replace_in(
+        dir.path().join("src/main/java/demo/Key.java"),
+        "raw[0] = 1",
+        "raw[0] = 2",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["compared"], 6, "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+    assert_eq!(
+        report["unverified_changes"],
+        serde_json::json!([]),
+        "{report}"
+    );
+    for (name, result_differs) in [
+        ("demo.Frames.opcode(byte[])", true),
+        ("demo.Frames.peek(java.nio.ByteBuffer)", true),
+        ("demo.Frames.mask(byte[])", false),
+        ("demo.Frames.take(java.nio.ByteBuffer)", false),
+        ("demo.Key.<init>(byte[])", false),
+    ] {
+        let method = report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == name)
+            .unwrap_or_else(|| panic!("{name} missing: {report}"));
+        assert!(
+            method["difference_count"].as_u64().unwrap() > 0,
+            "{name}: {report}"
+        );
+        assert_eq!(
+            method["result_difference_count"].as_u64().unwrap() > 0,
+            result_differs,
+            "{name}: {report}"
+        );
+        if !result_differs {
+            assert_eq!(
+                method["smallest_observed"]["argument_differences"],
+                serde_json::json!([0]),
+                "{name}: {report}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn unchanged_writes_into_byte_arguments_are_not_a_difference() {
+    let report = check_box(
+        "public static void mask(byte[] data) { for (int i = 0; i < data.length; i++) data[i] ^= 1; }",
+        "data[i] ^= 1;",
+        "data[i] = (byte) (data[i] ^ 1);",
+    );
+    assert_eq!(report["status"], "no_difference_observed", "{report}");
+    assert_eq!(report["compared"], 1, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_static_void_method_nobody_can_observe_is_not_covered() {
+    let report = check_box(
+        "static int total; public static void add(byte[] d) { total += 1; }",
+        "total += 1;",
+        "total += 2;",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert!(
+        report["unverified_changes"].to_string().contains("add"),
+        "{report}"
+    );
+    // Unchanged, it blocks nothing.
+    let report = check_box(
+        "public static void noop(byte[] d) { } public static int same(int n) { return n; }",
+        "return n;",
+        "return +n;",
+    );
+    assert_eq!(report["status"], "no_difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn kept_arguments_buffer_limits_and_marks_are_compared() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Store.java",
+        r#"package demo;
+import java.nio.ByteBuffer;
+public class Store {
+  private byte[] key;
+  private ByteBuffer view;
+  public void set(byte[] k) { key = k == null ? null : k.clone(); }
+  public void wrap(byte[] w) { view = w == null ? null : ByteBuffer.wrap(w.clone()); }
+  public static int room(ByteBuffer b) { return b == null ? 0 : b.limit() - b.position(); }
+  public static void remember(ByteBuffer m) { if (m != null) m.mark(); }
+}
+"#,
+    )]);
+    let source = dir.path().join("src/main/java/demo/Store.java");
+    replace_in(source.clone(), "k.clone()", "k");
+    replace_in(source.clone(), "w.clone()", "w");
+    replace_in(source.clone(), "b.limit() -", "b.capacity() -");
+    replace_in(source, "m.mark();", "m.position();");
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["failed"], 0, "{report}");
+    for name in [
+        "demo.Store.set(byte[])",
+        "demo.Store.wrap(byte[])",
+        "demo.Store.room(java.nio.ByteBuffer)",
+        "demo.Store.remember(java.nio.ByteBuffer)",
+    ] {
+        let method = report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == name)
+            .unwrap_or_else(|| panic!("{name} missing: {report}"));
+        assert!(
+            method["difference_count"].as_u64().unwrap() > 0,
+            "{name}: {report}"
+        );
+    }
+}

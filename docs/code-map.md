@@ -53,11 +53,11 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 
 ## Adding a parameter type
 
-1. Accept it in `supports`, and build it in `parameter` and `decode` in `java/Probe.java`.
+1. In `java/Probe.java`, accept it in `supports` and build it in `parameter` and `decode`. If it can also be a result, accept it in `returns`.
 2. Plan values for it in `domain` in `src/cases.rs`, including null and values near numeric hints.
-3. Decide how results and changes to the argument are compared, and how the value is shown and ranked as the smallest example.
-4. Mark it as a newer type, so it cannot push out targets that ran before.
-5. Add Docker tests for a difference, for no difference and for an argument the method modifies.
+3. Decide how results are compared, and how the value is shown and ranked as the smallest example. If a call can modify the argument, compare it afterwards too, as `bufferDigests` does for byte buffers.
+4. Give it a later number in `tier`, so it cannot push out targets that ran before.
+5. Pull request [15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) is a complete example. Add Docker tests for a difference, for no difference and for an argument the method modifies.
 6. Update the README, [input generation](input-generation.md) and [comparison](comparison.md).
 
 ## Running the tests

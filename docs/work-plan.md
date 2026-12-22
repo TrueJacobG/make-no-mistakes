@@ -23,7 +23,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 
 | Task | Status | Depends on |
 |---|---|---|
-| [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | ready | Start from `main` once `byte-buffers` is merged. It edits the same files. |
+| [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | ready | Nothing |
 | [1.2 Reach counter](#12-reach-counter) | waiting | 1.1 sets the report fields |
 | [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | waiting | 1.2 |
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | waiting | 1.1 |
@@ -34,7 +34,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
 | [3.x Normal Java code](#step-3-normal-java-code) | waiting | 1.3 sets the order |
-| `byte[]` and `ByteBuffer` parameters | in progress | Branch `byte-buffers` |
+| `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
 
 ## Step 1: measure
 
@@ -53,7 +53,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | `no_supported_constructor` | No public constructor takes only supported types |
 | `too_many_parameters` | More than four |
 | `parameter_type` | A type the helper cannot build. Include the type. |
-| `return_type` | A type the helper cannot compare. Include the type. |
+| `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
 | `static_without_parameters` | Static method with no parameters |
 | `unsafe_name` | A name that would break the wire format |
 
@@ -175,10 +175,10 @@ Task 1.3 decides the order. These are the known gaps in the current code.
 
 | Gap | Where it stops today |
 |---|---|
-| Lists, sets, maps, arrays, `Optional` | `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs` |
+| Lists, sets, maps, `Optional`, and arrays other than `byte[]` | `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs` |
 | `BigDecimal`, `BigInteger`, `UUID`, dates and times | The same places |
 | Objects as parameters, and constructors that need them | `supportedConstructor`, `simplestConstructor` |
-| Objects as results | `supports` is used for results too. Receiver state is already digested, which may be reusable. |
+| Objects as results | `returns` in `java/Probe.java`. Receiver state and byte arguments are already digested, which may be reusable. |
 | Methods on enum constants | `simplestConstructor` returns nothing for an enum |
 | Code written by annotation processors, such as Lombok | `java/Build.java` compiles with `-proc:none` on purpose. A processor is untrusted code, so this needs a design that keeps [isolation](execution-isolation.md). |
 | Tests with outside libraries or several modules | `run` in `src/junit.rs` refuses them |

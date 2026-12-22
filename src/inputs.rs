@@ -84,6 +84,23 @@ pub fn numbers(s: &str) -> Vec<i64> {
             continue;
         }
         let part = &src[i..];
+        if let Some(hex) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
+            let len = hex
+                .find(|c: char| !c.is_ascii_hexdigit() && c != '_')
+                .unwrap_or(hex.len());
+            let suffix = hex[len..].chars().next();
+            if !suffix.is_some_and(|c| c.is_alphanumeric() && !matches!(c, 'l' | 'L'))
+                && let Ok(bits) = u64::from_str_radix(&hex[..len].replace('_', ""), 16)
+            {
+                let value = bits as i64;
+                out.push(if prev == Some('-') {
+                    value.wrapping_neg()
+                } else {
+                    value
+                });
+            }
+            continue;
+        }
         let len = part
             .find(|c: char| !c.is_ascii_digit() && c != '_')
             .unwrap_or(part.len());
@@ -125,6 +142,14 @@ pub fn decimals(s: &str) -> Vec<f64> {
         }
     }
     out
+}
+
+#[test]
+fn reads_hex_literals() {
+    assert_eq!(
+        numbers("b == 0x42 || b == (byte) 0XaaL || n > -0x1_0 || v0x5 == 0xg"),
+        [66, 170, -16]
+    );
 }
 
 #[test]
