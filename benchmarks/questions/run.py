@@ -102,16 +102,29 @@ esac
     return script
 
 
-def agent(folder, text, schema=None, commands=(), tools="Read,Write,Edit,Glob,Grep,Bash"):
+def repository():
+    """The main checkout, which holds this one and every other worktree."""
+    shared = subprocess.run([*GIT, "-C", str(HERE), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    return pathlib.Path(shared).parent
+
+
+def closed_folders(options):
+    """What no role may read."""
+    return [*options.closed, repository(), options.key.parent, pathlib.Path.home() / ".claude"]
+
+
+def agent(folder, text, options, schema=None, commands=(), tools="Read,Write,Edit,Glob,Grep,Bash"):
     """One headless run in folder/project. Saves the whole record and returns the final event."""
     command = [
         "claude", "-p", "--model", MODEL, "--effort", EFFORT, "--output-format", "stream-json", "--verbose",
         "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--strict-mcp-config",
         "--disable-slash-commands", "--no-session-persistence", "--max-budget-usd", DOLLARS, "--tools", tools,
-        "--disallowedTools", "Read(~/DEV/**)", "Read(~/.claude/**)",
+        "--disallowedTools", *(f"Read(/{path}/**)" for path in closed_folders(options)),
     ]
-    if commands:
-        command += ["--allowedTools", *(f"Bash({allowed}:*)" for allowed in commands)]
+    allowed = [f"Bash({one}:*)" for one in commands] + options.allow
+    if allowed:
+        command += ["--allowedTools", *allowed]
     if schema:
         command += ["--json-schema", json.dumps(schema)]
     (folder / "prompt.txt").write_text(text)
@@ -134,6 +147,9 @@ def agent(folder, text, schema=None, commands=(), tools="Read,Write,Edit,Glob,Gr
     if result is None or result.get("is_error"):
         (folder / "failed.txt").write_text("no result\n")
         sys.exit(f"{folder.name}: no result, see {folder / 'record.jsonl'}")
+    if options.key.parent.name in (folder / "record.jsonl").read_text():
+        (folder / "failed.txt").write_text("named the key's folder\n")
+        sys.exit(f"{folder.name}: the record names the key's folder, see {folder / 'record.jsonl'}")
     (folder / "result.json").write_text(json.dumps(result, indent=2))
     return result
 
@@ -146,10 +162,15 @@ def build(options):
     start = subprocess.run([*GIT, "-C", str(project), "rev-parse", "HEAD"], capture_output=True, text=True,
                            check=True).stdout.strip()
     script = box(project.parent, options.junit)
-    agent(project.parent, prompt("builder", {**sources(options.name), "box": str(script)}), commands=[str(script)])
+    values = {**sources(options.name), "box": str(script)}
+    agent(project.parent, prompt("builder", values), options, commands=[str(script)])
     # One commit for the whole change, also when the builder committed by itself.
-    for step in (["reset", "-q", "--soft", start], ["add", "-A"], ["commit", "-qm", "Implement the ticket"]):
+    for step in (["reset", "-q", "--soft", start], ["add", "-A"]):
         subprocess.run([*GIT, "-C", str(project), *step], check=True)
+    if subprocess.run([*GIT, "-C", str(project), "diff", "--cached", "--quiet"]).returncode == 0:
+        (project.parent / "failed.txt").write_text("changed nothing\n")
+        sys.exit(f"the builder changed nothing, see {project.parent / 'record.jsonl'}")
+    subprocess.run([*GIT, "-C", str(project), "commit", "-qm", "Implement the ticket"], check=True)
     print(project)
 
 
@@ -175,7 +196,7 @@ def review(options):
             sys.exit("B needs --mnm")
         text += "\n\n" + prompt("with MNM", {"mnm": str(options.mnm)})
         commands.append(f"{options.mnm} questions")
-    agent(project.parent, text, schema=ITEMS, commands=commands)
+    agent(project.parent, text, options, schema=ITEMS, commands=commands)
     print(project.parent / "result.json")
 
 
@@ -208,7 +229,7 @@ def judge(options):
     (project.parent / "findings.json").write_text(json.dumps(findings, indent=2))
     text = prompt("judge", {**sources(options.name), "key": case_key.strip(),
                             "findings": json.dumps(findings, indent=2)})
-    agent(project.parent, text, schema=VERDICTS, tools="Read,Glob,Grep")
+    agent(project.parent, text, options, schema=VERDICTS, tools="Read,Glob,Grep")
     (case / "origin.json").write_text(json.dumps(origin, indent=2))
     print(project.parent / "result.json")
 
@@ -228,14 +249,23 @@ def main():
             one.add_argument("--junit", type=pathlib.Path, required=True)
         if step in (observe, review):
             one.add_argument("--mnm", type=pathlib.Path, required=step is observe)
-        if step is judge:
+        if step is not observe:
+            # Only the judge gets the key's text. The other roles have its folder closed to them.
             one.add_argument("--key", type=pathlib.Path, required=True)
+            one.add_argument("--closed", type=pathlib.Path, action="append",
+                             help="a folder no role may read; replaces ~/DEV")
+            one.add_argument("--allow", action="append", default=[],
+                             help="a permission rule for something this machine's own instructions require")
+        if step is judge:
             one.add_argument("--partial", action="store_true")
     options = parser.parse_args()
     options.work = options.work.expanduser().resolve()
-    if options.work.is_relative_to(pathlib.Path.home() / "DEV"):
-        sys.exit("--work must lie outside ~/DEV, which the agents cannot read")
-    for name in ("junit", "mnm", "key"):
+    if options.step_function is not observe:
+        options.closed = [path.expanduser().resolve() for path in options.closed or [pathlib.Path("~/DEV")]]
+        options.key = options.key.expanduser().resolve()
+        if any(options.work.is_relative_to(path) for path in closed_folders(options)):
+            sys.exit("--work must lie outside every folder that is closed to the agents")
+    for name in ("junit", "mnm"):
         if getattr(options, name, None):
             setattr(options, name, getattr(options, name).expanduser().resolve())
     options.step_function(options)

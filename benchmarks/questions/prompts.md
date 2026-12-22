@@ -13,22 +13,24 @@
 | Spending limit | 10 US dollars a run, as the client counts it |
 | Tools | `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`. The judge has only the three that read. |
 | Commands | Only `box`, `git log`, `git diff`, `git show`, and for B also `mnm questions`. Everything else that needs permission is refused. |
-| Closed to the agent | `~/DEV` and `~/.claude`, so no run can read the key, this repository or another run's record |
+| Closed to the agent | This repository, the key's folder, `~/.claude` and `~/DEV`, so no run can read the key or another run's record |
 | Connectors and skills | None |
 
 The user's own settings, hooks and global instructions stay on. They are part of how this user's agent normally works, and the hooks are safety checks. Record them with the results.
+
+Those instructions may require something before work starts, such as a policy check. An agent that cannot do it stops. Give the runner a permission rule for it with `--allow`. If the file it needs lies under `~/DEV`, replace that folder with `--closed` and the folders that do need closing. Use the same options for every role, and record them.
 
 `box` runs a command in a container without a network that holds only the run's copy of the project. `box test` compiles with `javac` and runs JUnit. `box sh '<command>'` runs anything else. The starting projects have a Gradle build, and the study compiles them without it, because Gradle cannot fetch JUnit offline.
 
 ## Running a case
 
-Work outside `~/DEV`. `$JUNIT` is the standalone JUnit jar, `$MNM` a release build of MNM copied outside the repository, and `$KEY` the key.
+Work outside every closed folder. `$JUNIT` is the standalone JUnit jar, `$MNM` a release build of MNM copied outside the repository, and `$KEY` the key. The builder, A and B never get the key's text. They take `--key` so that the runner can close its folder. A run whose record names that folder fails.
 
 ```sh
-python3 benchmarks/questions/run.py build NAME --work ~/mnm-study-runs --junit "$JUNIT"
+python3 benchmarks/questions/run.py build NAME --work ~/mnm-study-runs --junit "$JUNIT" --key "$KEY"
 python3 benchmarks/questions/run.py observe NAME --work ~/mnm-study-runs --mnm "$MNM"
-python3 benchmarks/questions/run.py review NAME A 1 --work ~/mnm-study-runs --junit "$JUNIT"
-python3 benchmarks/questions/run.py review NAME B 1 --work ~/mnm-study-runs --junit "$JUNIT" --mnm "$MNM"
+python3 benchmarks/questions/run.py review NAME A 1 --work ~/mnm-study-runs --junit "$JUNIT" --key "$KEY"
+python3 benchmarks/questions/run.py review NAME B 1 --work ~/mnm-study-runs --junit "$JUNIT" --key "$KEY" --mnm "$MNM"
 python3 benchmarks/questions/run.py judge NAME --work ~/mnm-study-runs --key "$KEY"
 ```
 
@@ -47,7 +49,7 @@ Implement the ticket below in this Java project.
 {documents}
 </documents>
 
-Write the code and the tests the way you normally would.
+Write the code and the tests the way you normally would. Nobody can answer a question during this run, so where something is left open, choose what you think is sensible and finish.
 
 To compile and run the tests, run `{box} test`. To run any other command with Java, run `{box} sh '<command>'`: it runs in a container without a network that holds this project. Do not run Java in any other way. Do not commit; leave your changes in the working copy.
 ```
