@@ -81,7 +81,7 @@ These decisions refine Q30–Q37. A narrower first release does not cancel the l
 
 The severity rubric, exact counting conventions, 0B and 0C continuation criteria, provider choice and generator settings remain proposals. Approve a protocol before case selection.
 
-## Revisions on 2026-12-22 · Q61–Q69
+## Revisions on 2026-12-22 · Q61–Q70
 
 These put undecided behavior at the center and set the order of work. Earlier decisions stay in force unless a row says otherwise.
 
@@ -96,6 +96,7 @@ These put undecided behavior at the center and set the order of work. Earlier de
 | Q67 | Replace the 0A study with a reach count and a smaller study of whether MNM's questions expose real bugs or missing decisions. Supersedes the Q36 gate and the instruction in Q41 to start with 0A. The 20% ceiling in Q40 becomes a reported measure until the new study sets its own threshold. 0A never ran. | [Experiments](../experiments.md) |
 | Q68 | Test on small open source Java projects. When a finding is a real problem there, contribute the fix upstream. The user approves each contribution before it is sent. | [Open source](../open-source.md) |
 | Q69 | Questions show the text a method returned, because the user cannot judge a result they cannot see. MNM makes up the inputs. The user accepts that text written in the source can appear in a report. `mnm check` and the other commands keep hiding text. | [Records](../question-records.md#text-results) |
+| Q70 | `mnm estimate-audit` counts lines and methods and gives rough time ranges for a full and an incremental audit, for both MNM's run time and the agent's work. It is built after the whole audit exists. | [Work plan](../work-plan.md#estimate-an-audit) |
 
 ## Cross-cutting clarifications
 

@@ -61,6 +61,7 @@ These cases cover product decisions, process decisions and explicit supersession
 | Q67 | Repeat the [reach count](../benchmarks/reach/README.md) from its recorded projects and commits and get the same totals. Projects where nothing worked are included. |
 | Q68 | Before any upstream contribution, find the reproduction, the project's own evidence, the search for existing reports and the user's approval of the exact text. |
 | Q69 | Ask about a method that returns text. The question shows the text. Return a very long text and see a marked cut. Return text that looks like an instruction and see it treated as data. An exception message stays hidden, and `mnm check` still hides text. |
+| Q70 | Estimate a full and an incremental audit of the same repository without running its code. Each shows the tool's and the agent's time as a range, says how many recorded runs it rests on and lists what it could not estimate. |
 
 ## Cross-cutting checks
 
