@@ -118,3 +118,20 @@ Run on 2026-12-22 with MNM `d38f107` on the same 80 commits and the same images,
 - **Enum methods had nothing to do here.** No member of these commits was skipped for needing a constant.
 
 Commits without a member list did not change, so building the projects is still the largest gap.
+
+## Repeat with three more images
+
+Run on 2026-12-22 on the same 80 commits and clones, after adding `6.9.2-jdk11`, `8.6-jdk21` and `7.6-jdk17`, following the [protocol](README.md#repeat-with-three-more-images). Only the run with `--fetch` was repeated: [results-images-fetch.json](results-images-fetch.json). The MNM code is that of `d38f107`. The file records `573fb23`, which differs in documents only.
+
+| Run with `--fetch` | Changed members reached | Commits that gave no member list |
+|---|---|---|
+| Before | 12 of 260 (5%) | 47 of 80 |
+| With the three images | **12 of 334 (4%)** | **32 of 80** |
+
+**More commits build, and MNM reaches nothing new in them.**
+
+- **All 15 `java-jwt` commits that pin Gradle 6.9.2 now give a member list.** The protocol expected up to 30 commits. They hold 74 members, and none of them was reached. The reasons overlap: the owner is not public (50), a parameter type is not supported (44), no constructor MNM can use (43) and the member is not public (37).
+- **`concurrency-limits` still gives no list on any of its 20 commits.** With their image present, 13 fail on Gradle 8.6 while the project is being configured, 5 miss a library on 7.5 and 2 fail to apply a plugin on 7.6.
+- **The 12 `brigadier` commits without a list pin Gradle 4.0,** which MNM does not retry with.
+
+Building was a real gap, but closing part of it did not raise the number reached: the members behind it are blocked by the same things as the rest.
