@@ -187,11 +187,11 @@ MNM should identify 100, find callers that can supply it, audit the unchanged te
 | Reader or task | Reading path |
 |---|---|
 | New contributor | [Vision](docs/vision.md) → [Question loop](docs/question-loop.md) → [Roadmap](docs/roadmap.md) |
-| Agent taking over | [Agent instructions](AGENTS.md) → [Decision register Q1–Q68](docs/decisions/index.md) → [Roadmap](docs/roadmap.md) |
-| Building the next steps | [First version](docs/mvp-architecture.md) · [Requirements](docs/product-requirements.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) · [Acceptance matrix](docs/acceptance.md) |
+| Agent taking over | [Agent instructions](AGENTS.md) → [Work plan](docs/work-plan.md) → [Code map](docs/code-map.md) |
+| Building the next steps | [Question records](docs/question-records.md) · [First version](docs/mvp-architecture.md) · [Decision register Q1–Q68](docs/decisions/index.md) · [Requirements](docs/product-requirements.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) · [Acceptance matrix](docs/acceptance.md) |
 | Determining whether to trust a change | [Verification](docs/verification-model.md) · [Test auditing](docs/test-auditing.md) · [Incremental analysis](docs/incremental-analysis.md) |
 | Using MNM from an agent | [Agent workflow](docs/agent-integration.md) · [FF integration](docs/ff-integration.md) · [CLI and configuration](docs/configuration.md) |
-| Measuring MNM on real projects | [Reach count and question study](docs/experiments.md) · [Open source contributions](docs/open-source.md) |
+| Measuring MNM on real projects | [Reach count protocol](benchmarks/reach/README.md) · [Question study](docs/experiments.md#question-study) · [Open source contributions](docs/open-source.md) |
 | Checking terminology | [Glossary](docs/glossary.md) · [Worked example](docs/reference-scenario.md) |
 | Later, not needed to finish Java | [Architecture](docs/architecture.md) · [Behavior analysis](docs/behavioral-analysis.md) · [Application models](docs/application-models.md) · [Simplification](docs/simplification.md) · [Technical research](docs/technical-research.md) |
 
@@ -218,4 +218,4 @@ Do not vendor a JDK or prebuilt application binaries. Document exact supported v
 
 ### Next milestone
 
-Run the [reach count](docs/experiments.md#reach-count) on small open source projects to learn how much ordinary code MNM can compare. Then build the [question loop](docs/question-loop.md) for plain methods. The [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.
+Run the [reach count](benchmarks/reach/README.md) on small open source projects to learn how much ordinary code MNM can compare. Then build the [question loop](docs/question-loop.md) for plain methods. The [work plan](docs/work-plan.md) splits this into tasks, and the [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.

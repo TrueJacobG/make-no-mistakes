@@ -1,6 +1,6 @@
 # First usable version
 
-This covers [roadmap](roadmap.md) steps 2 and 3, the [question loop](question-loop.md) on plain Java code. The product serves an agent editing a Java 21+ Gradle project and the person who answers its questions. It should produce a concrete example the agent can investigate, a reason a test may have lost protection, or an honest explanation of why evidence is unavailable. The [broader architecture](architecture.md) describes later verification capabilities.
+This covers [roadmap](roadmap.md) steps 2 and 3, the [question loop](question-loop.md) on plain Java code. The product serves an agent editing a Java 21+ Gradle project and the person who answers its questions. It should produce a concrete example the agent can investigate, a reason a test may have lost protection, or an honest explanation of why evidence is unavailable. The [work plan](work-plan.md) has the tasks and the [code map](code-map.md) shows what exists. The [broader architecture](architecture.md) describes later verification capabilities.
 
 ## Three independent routes
 

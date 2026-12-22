@@ -58,7 +58,7 @@ These cases cover product decisions, process decisions and explicit supersession
 | Q62 | Include a method MNM cannot run. It appears as not checked with a reason, even when no question is open. |
 | Q63 | Make one source unavailable. Report it and do not claim that no rule exists. Without FF, supply the same answers from another agent. |
 | Q64, Q65, Q66 | Review the roadmap. Application execution follows ordinary Java. No proof, solver or second language is required before Java is finished. |
-| Q67 | Repeat the reach count from its recorded projects and commits and get the same totals. Projects where nothing worked are included. |
+| Q67 | Repeat the [reach count](../benchmarks/reach/README.md) from its recorded projects and commits and get the same totals. Projects where nothing worked are included. |
 | Q68 | Before any upstream contribution, find the reproduction, the project's own evidence, the search for existing reports and the user's approval of the exact text. |
 
 ## Cross-cutting checks

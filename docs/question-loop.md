@@ -57,6 +57,8 @@ A finished loop means every behavior MNM found has an answer and a test. It does
 
 ## Still to design
 
+The [record format](question-records.md) has a first proposal for each of these. Building it will show whether it holds.
+
 - Which observations deserve a question. Hundreds of sampled inputs often describe one or two behaviors.
 - How to recognize the same question after code moves or is renamed.
-- The format an agent uses to pass in sourced answers. The `mnm review` [assessment](test-auditing.md#review-against-documentation) is a starting point.
+- The format an agent uses to pass in sourced answers.
