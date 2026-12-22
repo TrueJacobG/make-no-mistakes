@@ -256,6 +256,10 @@ fn record(key: &str, observed: &Observed) -> Value {
         {
             out["not_run"] = json!("constructor threw on all sampled inputs");
         }
+        // A digest of an object is nothing a person could give as the expected result.
+        Ok(seen) if seen.iter().any(|o| o.result["type"] == "object") => {
+            out["not_run"] = json!("returns an object, which an answer cannot state yet");
+        }
         Ok(seen) => {
             let rows = seen.iter().enumerate().map(|(i, observation)| {
                 let mut row = if observed.ctor_arity > 0 {

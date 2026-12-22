@@ -47,6 +47,15 @@ public final class Probe {
                 || type == String.class || type.isEnum();
     }
 
+    /** An object of the project or a library. Its result is compared by what its fields hold. */
+    private static boolean object(Class<?> type) {
+        return !type.isPrimitive() && !type.isArray() && !type.isEnum() && !type.getModule().isNamed();
+    }
+
+    private static boolean compared(Class<?> type) {
+        return returns(type) || object(type);
+    }
+
     /** An argument a call may write into, so it is read again after the call. */
     private static boolean buffer(Class<?> type) {
         return type == byte[].class || type == ByteBuffer.class;
@@ -202,7 +211,7 @@ public final class Probe {
         try {
             IdentityHashMap<Object, Long> localSeen = new IdentityHashMap<>(seen);
             IdentityHashMap<Object, Boolean> localUnordered = new IdentityHashMap<>(unorderedObjects);
-            StateHash hasher = new StateHash(fieldIndex, new int[] {0}, localSeen, localUnordered, new int[] {0}, new int[] {0}, null);
+            StateHash hasher = new StateHash(fieldIndex, new int[] {0}, localSeen, localUnordered, new int[] {0}, new int[] {0}, null, null);
             if (!hasher.value(value, 0)) return "?";
             seen.clear();
             seen.putAll(localSeen);
@@ -217,8 +226,20 @@ public final class Probe {
     private static String stateDigests(Object receiver, List<FieldSlot> slots, Object[] first, Object[] second) {
         // Seed `receiver` once across all fields with per-field back-reference IDs so aliasing
         // is preserved without earlier edits or failures corrupting later fields.
+        IdentityHashMap<Object, Long> seen = known(receiver, first, second);
+        IdentityHashMap<Object, Boolean> unorderedObjects = new IdentityHashMap<>();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < slots.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(digestField(receiver, i, slots.get(i), seen, unorderedObjects));
+        }
+        return sb.toString();
+    }
+
+    /** The objects the caller already holds, so that handing one back differs from a copy of it. */
+    private static IdentityHashMap<Object, Long> known(Object receiver, Object[] first, Object[] second) {
         IdentityHashMap<Object, Long> seen = new IdentityHashMap<>();
-        seen.put(receiver, -1L);
+        if (receiver != null) seen.put(receiver, -1L);
         long argument = -2L;
         for (Object[] inputs : new Object[][] {first, second}) {
             for (Object input : inputs) {
@@ -230,13 +251,33 @@ public final class Probe {
                 argument--;
             }
         }
-        IdentityHashMap<Object, Boolean> unorderedObjects = new IdentityHashMap<>();
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < slots.size(); i++) {
-            if (i > 0) sb.append(',');
-            sb.append(digestField(receiver, i, slots.get(i), seen, unorderedObjects));
+        return seen;
+    }
+
+    /**
+     * The class of a returned object, a hash of the fields of each class inside it, and a digest of
+     * what they hold. A digest of "?" means it could not be read.
+     */
+    private static String returned(Object result, Class<?> declared, IdentityHashMap<Object, Long> seen) {
+        Class<?> cls = result instanceof Enum<?> e ? e.getDeclaringClass() : result.getClass();
+        // The names of these change between runs or with unrelated edits.
+        if (cls.isHidden() || Proxy.isProxyClass(cls) || cls.isAnonymousClass() || cls.isLocalClass()) {
+            return declared.getName() + " - ?";
         }
-        return sb.toString();
+        String unread = cls.getName() + " - ?";
+        try {
+            Set<String> layouts = new java.util.TreeSet<>();
+            StateHash hasher = new StateHash(0, new int[] {0}, seen, new IdentityHashMap<>(),
+                    new int[] {0}, new int[] {0}, null, layouts);
+            if (!hasher.value(result, 0)) return unread;
+            String layout = layouts.isEmpty() ? "-" : String.join(",", layouts);
+            String text = cls.getName() + " " + layout + " " + HexFormat.of().formatHex(hasher.digest(), 0, 16);
+            // The wire takes at most 512 characters for a result.
+            return text.length() <= 512 ? text : unread;
+        } catch (RuntimeException | LinkageError e) {
+            // A field may name a class that is not on the classpath.
+            return unread;
+        }
     }
 
     /** Deterministic structural SHA-256 hasher that never invokes user code. */
@@ -302,6 +343,8 @@ public final class Probe {
         private final int[] nodes;
         private final int[] bytes;
         private final IdentityHashMap<Object, Boolean> entryObjects;
+        /** Where the field names of each class met are noted, when asked for. */
+        private final Set<String> layouts;
 
         private StateHash(
                 int fieldIndex,
@@ -310,7 +353,8 @@ public final class Probe {
                 IdentityHashMap<Object, Boolean> unorderedObjects,
                 int[] nodes,
                 int[] bytes,
-                IdentityHashMap<Object, Boolean> entryObjects) {
+                IdentityHashMap<Object, Boolean> entryObjects,
+                Set<String> layouts) {
             try {
                 this.md = MessageDigest.getInstance("SHA-256");
             } catch (Exception e) {
@@ -323,6 +367,7 @@ public final class Probe {
             this.nodes = nodes;
             this.bytes = bytes;
             this.entryObjects = entryObjects;
+            this.layouts = layouts;
         }
 
         private void tag(String t) {
@@ -383,7 +428,7 @@ public final class Probe {
             for (Object item : items) {
                 IdentityHashMap<Object, Long> localSeen = new IdentityHashMap<>(seen);
                 IdentityHashMap<Object, Boolean> localNew = new IdentityHashMap<>();
-                StateHash sub = new StateHash(fieldIndex, localSeq, localSeen, unorderedObjects, nodes, bytes, localNew);
+                StateHash sub = new StateHash(fieldIndex, localSeq, localSeen, unorderedObjects, nodes, bytes, localNew, layouts);
                 if (isMap) {
                     Map.Entry<?, ?> entry = (Map.Entry<?, ?>) item;
                     if (!sub.value(entry.getKey(), depth + 1)
@@ -621,6 +666,7 @@ public final class Probe {
                     Field[] fields = c.getDeclaredFields();
                     Arrays.sort(fields, Comparator.comparing(Field::getName));
                     tag(c.getName());
+                    if (layouts != null) noteLayout(c, fields);
                     for (Field f : fields) {
                         if (Modifier.isStatic(f.getModifiers())) continue;
                         tag(f.getName());
@@ -637,6 +683,22 @@ public final class Probe {
                 return true;
             }
             return false;
+        }
+
+        private void noteLayout(Class<?> owner, Field[] fields) {
+            String names = Arrays.stream(fields).filter(f -> !Modifier.isStatic(f.getModifiers()))
+                    .map(f -> f.getType().getName() + " " + f.getName())
+                    .collect(java.util.stream.Collectors.joining(","));
+            layouts.add(shortHash(owner.getName()) + "." + shortHash(names));
+        }
+
+        private static String shortHash(String text) {
+            try {
+                MessageDigest hash = MessageDigest.getInstance("SHA-256");
+                return HexFormat.of().formatHex(hash.digest(text.getBytes(StandardCharsets.UTF_8)), 0, 4);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
 
         private boolean hashArray(Object v, Class<?> cls, int depth) {
@@ -727,7 +789,7 @@ public final class Probe {
             for (Object input : inputs) {
                 if (input instanceof byte[] || input instanceof ByteBuffer) {
                     StateHash hasher = new StateHash(0, new int[] {0}, new IdentityHashMap<>(),
-                            new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null);
+                            new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null, null);
                     if (!hasher.value(input, 0)) throw new IllegalStateException("argument");
                     digests.put(position, HexFormat.of().formatHex(hasher.digest(), 0, 16));
                 }
@@ -844,7 +906,7 @@ public final class Probe {
                 .distinct().forEach(out::add);
         if (member instanceof Method declared) {
             Class<?> result = declared.getReturnType();
-            if (!returns(result) && !(result == void.class && (instance || tier(params) == 2))) {
+            if (!compared(result) && !(result == void.class && (instance || tier(params) == 2))) {
                 out.add("return_type:" + result.getTypeName());
             }
         }
@@ -916,15 +978,15 @@ public final class Probe {
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
                     // Each "+" marks a type added later. Such a target may be left out of a full run.
-                    int added = Math.max(tier(params), BOXES.contains(result) ? 1 : 0);
+                    int added = Math.max(tier(params), object(result) ? 2 : BOXES.contains(result) ? 1 : 0);
                     String mark = "+".repeat(added);
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
                             && publiclyAccessible(owner)
-                            && (returns(result) || result == void.class && tier(params) == 2)) {
+                            && (compared(result) || result == void.class && tier(params) == 2)) {
                         report.println("run" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && simplest != null
-                            && (returns(result) || result == void.class)) {
+                            && (compared(result) || result == void.class)) {
                         if (simplest.getParameterCount() == 0) {
                             report.println("new" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                         } else {
@@ -1011,7 +1073,7 @@ public final class Probe {
                     if ((mode.equals("run") && !isStatic) || (!mode.equals("run") && isStatic)) {
                         throw new IllegalArgumentException();
                     }
-                    if (!returns(type) && !(type == void.class && (withState || tier(methodParams) == 2))) {
+                    if (!compared(type) && !(type == void.class && (withState || tier(methodParams) == 2))) {
                         throw new IllegalArgumentException();
                     }
                 }
@@ -1075,8 +1137,11 @@ public final class Probe {
                     String value;
                     try {
                         Object result = method.invoke(receiver, methodInput);
-                        channel = type == void.class ? "void" : result == null ? "null" : type.isEnum() ? "enum" : type.getName();
-                        value = result == null ? "" : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
+                        channel = type == void.class ? "void" : result == null ? "null"
+                                : object(type) ? "object" : type.isEnum() ? "enum" : type.getName();
+                        value = result == null ? ""
+                                : object(type) ? returned(result, type, known(receiver, ctorInput, methodInput))
+                                : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
                     } catch (InvocationTargetException e) {
                         if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
                             throw e;
