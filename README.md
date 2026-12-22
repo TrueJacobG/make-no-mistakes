@@ -68,7 +68,7 @@ mnm audit path/to/repo
 mnm audit path/to/repo --base main
 ```
 
-This reads Java tests in every supported module, including files you didn't edit. It works without Docker and never runs the build. Open `test_signals.files[].methods` to see which tests changed, lost assertions or might be skipped. Each entry has source lines and an unverified expectation. The same [source review](docs/test-auditing.md#current-pilot) runs during `mnm check`.
+This reads Java tests in every supported module, including files you didn't edit. It works without Docker and never runs the build. Open `test_signals.files[].methods` to see which tests changed, lost assertions or might be skipped. Each entry has source lines and an unverified expectation. Check `assertion_findings` for constant checks, self-comparisons and missing fluent matchers, even in untouched tests. The same [source review](docs/test-auditing.md#current-pilot) runs during `mnm check`.
 
 A completed audit returns `review_required` or `no_signals_observed`. Missing or incomplete method inventory returns `inconclusive` and exit code 2. A clean scan cannot tell you whether the expected values are correct.
 

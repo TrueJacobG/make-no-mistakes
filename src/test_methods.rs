@@ -11,6 +11,7 @@ struct Test<'a> {
     counts: Counts,
     assertions: Vec<&'a str>,
     conditional: bool,
+    weaknesses: Vec<(&'static str, usize)>,
 }
 type Tests<'a> = BTreeMap<String, Test<'a>>;
 
@@ -42,6 +43,54 @@ fn tokens<'a>(node: Node<'_>, src: &'a str, out: &mut Vec<&'a str>, depth: usize
     Some(())
 }
 
+// Only unambiguous arities. JUnit 4 and 5 put optional messages on opposite sides.
+fn weakness(n: Node<'_>, src: &str, name: &str) -> Option<&'static str> {
+    let args = n.child_by_field_name("arguments")?;
+    let mut args = children(args).filter(|a| !a.is_extra());
+    let left = args.next()?;
+    let right = args.next();
+    if args.next().is_some() {
+        return None;
+    }
+    let literal = |node: Node<'_>| {
+        matches!(
+            node.kind(),
+            "true"
+                | "false"
+                | "null_literal"
+                | "string_literal"
+                | "character_literal"
+                | "decimal_integer_literal"
+                | "hex_integer_literal"
+                | "octal_integer_literal"
+                | "binary_integer_literal"
+                | "decimal_floating_point_literal"
+                | "hex_floating_point_literal"
+        )
+    };
+    match (name, right) {
+        ("assertTrue" | "assertFalse" | "assertNull" | "assertNotNull", None) if literal(left) => {
+            Some("constant_assertion")
+        }
+        ("assertEquals" | "assertNotEquals" | "assertSame" | "assertNotSame", Some(right)) => {
+            if literal(left) && literal(right) {
+                return Some("constant_assertion");
+            }
+            if left.kind() == "identifier"
+                && right.kind() == "identifier"
+                && src[left.byte_range()] == src[right.byte_range()]
+            {
+                return Some("same_operand");
+            }
+            None
+        }
+        ("assertThat", None) if n.parent()?.kind() == "expression_statement" => {
+            Some("standalone_assert_that")
+        }
+        _ => None,
+    }
+}
+
 fn inspect<'a>(n: Node<'_>, src: &'a str, test: &mut Test<'a>, depth: usize) -> Option<()> {
     if depth > 128 {
         return None;
@@ -57,6 +106,9 @@ fn inspect<'a>(n: Node<'_>, src: &'a str, test: &mut Test<'a>, depth: usize) -> 
                 test.conditional = true;
             }
             if test.counts.calls.contains_key(name) {
+                if let Some(reason) = weakness(n, src, name) {
+                    test.weaknesses.push((reason, n.start_position().row + 1));
+                }
                 // Capture the entire fluent chain once, including its terminal matcher.
                 let mut expr = n;
                 while let Some(p) = expr.parent().filter(|p| p.kind() == "method_invocation") {
@@ -121,6 +173,7 @@ fn collect<'a>(
                 counts: count(&src[n.byte_range()]),
                 assertions: Vec::new(),
                 conditional: inherited.1,
+                weaknesses: Vec::new(),
             };
             test.counts.disabled += inherited.0;
             for child in children(n) {
@@ -210,12 +263,24 @@ pub fn review(
         } else {
             vec!["test_removed"]
         };
-        if !signals.is_empty() {
+        if !signals.is_empty() || b.is_some_and(|t| !t.weaknesses.is_empty()) {
             flagged += 1;
         }
-        rows.push(json!({"id":key.trim_start_matches('.'),"name":test.name,
+        let mut row = json!({"id":key.trim_start_matches('.'),"name":test.name,
             "before_line":a.map(|t|t.line),"after_line":b.map(|t|t.line),
-            "signals":signals,"expectation":"unverified"}));
+            "signals":signals,"expectation":"unverified"});
+        if let Some(current) = b
+            && !current.weaknesses.is_empty()
+        {
+            row["assertion_findings"] = json!(
+                current
+                    .weaknesses
+                    .iter()
+                    .map(|(signal, line)| json!({"signal":signal,"line":line}))
+                    .collect::<Vec<_>>()
+            );
+        }
+        rows.push(row);
     }
     Some((rows, flagged))
 }
@@ -264,5 +329,57 @@ mod tests {
             json!(["assertion_changed"])
         );
         assert_eq!(signals(src, ""), json!(["test_removed"]));
+    }
+}
+
+#[cfg(test)]
+mod assertion_tests {
+    use super::*;
+    fn review_call(statement: &str) -> Value {
+        let src = format!("class T {{ @Test void test(){{ {statement}; }} }}");
+        let (rows, flagged) = review(Some(&src), Some(&src), true).unwrap();
+        let findings = rows[0]["assertion_findings"].as_array();
+        assert_eq!(flagged, usize::from(findings.is_some()));
+        json!(
+            findings
+                .into_iter()
+                .flatten()
+                .map(|f| &f["signal"])
+                .collect::<Vec<_>>()
+        )
+    }
+    #[test]
+    fn flags_uninformative_assertions_without_disclosing_arguments() {
+        for expr in [
+            "assertTrue(true)",
+            "assertFalse(false)",
+            "assertNotNull(\"private\")",
+            "assertEquals(1,2)",
+            "assertNull(null)",
+        ] {
+            assert_eq!(review_call(expr), json!(["constant_assertion"]), "{expr}");
+        }
+        assert_eq!(
+            review_call("assertEquals(x, /* comment */ x)"),
+            json!(["same_operand"])
+        );
+        assert_eq!(
+            review_call("assertThat(x)"),
+            json!(["standalone_assert_that"])
+        );
+        assert_eq!(review_call("assertSame(x,x)"), json!(["same_operand"]));
+    }
+    #[test]
+    fn independent_observations_and_overloads_are_not_self_comparisons() {
+        for expr in [
+            "assertTrue(works())",
+            "assertEquals(1,x)",
+            "assertEquals(read(),read())",
+            "assertEquals(message,message,actual)",
+            "assertThat(x).isEqualTo(x())",
+            "assertNotNull(value)",
+        ] {
+            assert_eq!(review_call(expr), json!([]), "{expr}");
+        }
     }
 }

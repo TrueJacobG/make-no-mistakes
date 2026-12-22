@@ -27,6 +27,16 @@ The [Java parser](../src/test_methods.rs) matches annotated methods by file, enc
 | `test_added` or `test_removed` | A method appeared or disappeared. Renames can produce both. |
 | `conditional_execution` | A recognized assumption or conditional JUnit annotation can skip the test. This does not establish that it was skipped. |
 
+Inspect `methods[].assertion_findings` separately from `signals`. Each finding includes a candidate source line and contributes to the flagged method and file counts. These checks also apply when there is no reference or the test never changed.
+
+| Finding | Reason to investigate |
+|---|---|
+| `constant_assertion` | A supported single-argument boolean or null check uses a literal, or both arguments of an equality or identity check are literals. Even a failing comparison of two constants does not observe application behavior. |
+| `same_operand` | A two-argument equality or identity assertion compares the same simple identifier twice. Repeated method calls are deliberately excluded because two calls can observe different state. |
+| `standalone_assert_that` | A one-argument `assertThat(x);` statement has no terminal matcher. Inspect the resolved assertion library. |
+
+These patterns are source hints, including when a custom method shares a JUnit name. The scanner deliberately skips ambiguous optional message overloads. Check the actual contract before changing any expectation.
+
 The scanner compares tokens in memory, ignoring comments and whitespace outside literals. It never writes assertion arguments to the report. It considers enclosing class disable markers, common conditional annotations, selected assumption calls and inline source annotations. It cannot resolve method references, external data, custom runners, helper semantics or every framework. A fluent assertion with a missing matcher can still appear valid without a baseline.
 
 `method_entries` counts the union across snapshots. `flagged_files` includes method findings. A syntax error, duplicate test name in the same class, unsupported nesting or a file larger than 1 MB can make a file incomplete. In that case the file counters remain available and `method_scan_complete` is false. Read `incomplete_files` separately from findings. An audit with incomplete files or zero recognized entries exits 2. All audit results are partial. No expectation has been verified by execution.
