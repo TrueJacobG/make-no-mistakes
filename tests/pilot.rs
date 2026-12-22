@@ -2158,3 +2158,134 @@ fn semantic_review_flags_citations_from_uncommitted_documents() {
     std::fs::write(repo.path().join("docs/same.md"), "Unchanged.\r\n").unwrap();
     assert_eq!(flags(), [Some(true), Some(false), Some(true), Some(true)]);
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn every_primitive_and_boxed_parameter_is_compared() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Types.java",
+        r#"package demo;
+public class Types {
+  public static boolean tiny(byte n) { return n > 5; }
+  public static boolean small(short n) { return n > 300; }
+  public static boolean letter(char c) { return c > 'a'; }
+  public static boolean real(double x) { return x > 0.25; }
+  public static boolean single(float x) { return x > 2.5f; }
+  public static boolean nan(double x) { return x != x; }
+  public static boolean zero(double x) { return Double.compare(x, 0.0) < 0; }
+  public static boolean missing(Integer n) { return n == null; }
+  public static Double half(Double x) { return x == null ? null : x / 2; }
+  public static boolean boxes(Long a, Boolean b, Short c, Float f) { return f == null; }
+  public static boolean others(Byte d, Character e) { return d == null; }
+}
+"#,
+    )]);
+    let source = dir.path().join("src/main/java/demo/Types.java");
+    for (from, to) in [
+        ("n > 5;", "n >= 5;"),
+        ("n > 300", "n >= 300"),
+        ("c > 'a'", "c >= 'a'"),
+        ("x > 0.25", "x >= 0.25"),
+        ("x > 2.5f", "x >= 2.5f"),
+        ("x != x", "false"),
+        ("x, 0.0) < 0", "x, -0.0) < 0"),
+        ("return n == null;", "return n == null || n == 0;"),
+        ("x / 2", "x / 4"),
+        ("return f == null;", "return f != null;"),
+        ("return d == null;", "return e == null;"),
+    ] {
+        replace_in(source.clone(), from, to);
+    }
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["compared"], 11, "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+    let witness = |name: &str| {
+        let method = report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| {
+                m["method"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(&format!("demo.Types.{name}("))
+            })
+            .unwrap_or_else(|| panic!("{name} missing: {report}"));
+        assert!(
+            method["difference_count"].as_u64().unwrap() > 0,
+            "{name}: {report}"
+        );
+        method["smallest_observed"]["input"].clone()
+    };
+    assert_eq!(witness("tiny"), 5);
+    assert_eq!(witness("small"), 300);
+    assert_eq!(witness("letter"), "a");
+    assert_eq!(witness("real"), 0.25);
+    assert_eq!(witness("single"), 2.5);
+    assert_eq!(witness("nan"), "NaN");
+    assert_eq!(witness("zero"), -0.0);
+    assert_eq!(witness("missing"), 0);
+    witness("half");
+    witness("boxes");
+    witness("others");
+    assert_eq!(report["unverified_changes"], serde_json::json!([]));
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn boxed_constructor_arguments_build_the_receiver() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Rate.java",
+        "package demo; public class Rate { private final Double factor; public Rate(Double factor) { if (factor == null) throw new IllegalArgumentException(); this.factor = factor; } public double apply(int n) { return n * factor; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Rate.java"),
+        "n * factor",
+        "n + factor",
+    );
+    let (_, report) = check_in(dir.path(), &[]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+}
+
+/// A constructor with a newer parameter type must not replace the one already used for receivers.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn older_parameter_types_keep_choosing_the_receiver() {
+    let report = check_box(
+        r#"private final String currency;
+public Box(long cents, String currency) { this.currency = currency; }
+public Box(double amount) { this.currency = "PLN"; }
+public String label() { return currency.isEmpty() ? "-" : currency; }"#,
+        r#"? "-""#,
+        r#"? "?""#,
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+}
+
+/// Statics with newer types must not push a run over the limit that older types set.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn statics_with_newer_types_are_left_out_instead_of_failing_the_run() {
+    let ints: String = (100..200)
+        .map(|i| format!("public static int m{i}(int n) {{ return n + {i}; }} "))
+        .collect();
+    let boxed: String = (100..140)
+        .map(|i| format!("public static Integer b{i}(int n) {{ return n; }} "))
+        .collect();
+    let report = check_box(
+        &format!("{ints}{boxed}"),
+        "return n + 100;",
+        "return n + 1;",
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let not_run = report["not_run"].as_array().unwrap();
+    assert_eq!(not_run.len(), 12, "{report}");
+    assert!(
+        not_run
+            .iter()
+            .all(|key| key.as_str().is_some_and(|k| k.starts_with("demo.Box.b"))),
+        "{report}"
+    );
+}

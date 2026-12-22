@@ -100,6 +100,41 @@ pub fn numbers(s: &str) -> Vec<i64> {
     }
     out
 }
+/// Decimal literals such as `0.25` or `1e-3`, which `numbers` reads only in part.
+pub fn decimals(s: &str) -> Vec<f64> {
+    let src = code_only(s);
+    let mut out = Vec::new();
+    for (i, _) in src.match_indices(|c: char| c.is_ascii_digit()) {
+        let prev = src[..i].chars().next_back();
+        if prev.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '.')) {
+            continue;
+        }
+        let part = &src[i..];
+        let len = part
+            .char_indices()
+            .find(|&(k, c)| {
+                let exponent_sign = matches!(c, '+' | '-') && part[..k].ends_with(['e', 'E']);
+                !(c.is_ascii_digit() || matches!(c, '_' | '.' | 'e' | 'E') || exponent_sign)
+            })
+            .map_or(part.len(), |(k, _)| k);
+        let token = &part[..len];
+        if token.contains(['.', 'e', 'E'])
+            && let Ok(value) = token.replace('_', "").parse::<f64>()
+        {
+            out.push(if prev == Some('-') { -value } else { value });
+        }
+    }
+    out
+}
+
+#[test]
+fn reads_decimal_literals() {
+    assert_eq!(
+        decimals("x > 0.25 && y < -1_000.5f || z == 1e-3; a[0x1e] = 7; v2.5 /* 9.5 */"),
+        [0.25, -1000.5, 0.001]
+    );
+}
+
 #[test]
 fn signed_edges() {
     assert_eq!(numbers("n >= -1_000L && n < 1024d"), [-1000, 1024]);

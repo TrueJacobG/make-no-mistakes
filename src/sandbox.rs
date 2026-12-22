@@ -54,10 +54,10 @@ if [[ "$1" == "@inventory" ]]; then
 fi
 if [[ "$1" == "@cases" ]]; then
   used=0
-  while IFS=' ' read -r id module mode owner ctor_kind method kind; do
+  while IFS=' ' read -r id module mode owner ctor_kind method kind may_defer; do
     echo "run $id"
-    # Non-static targets come last. They may not use up the time or output of the whole run.
-    if [[ $mode != run ]] && ((SECONDS >= 60 || used >= 1800000)); then
+    # Targets that may be deferred come last. They may not use up the time or output of the run.
+    if ((may_defer)) && ((SECONDS >= 60 || used >= 1800000)); then
       echo late
       echo done
       continue
@@ -71,7 +71,7 @@ if [[ "$1" == "@cases" ]]; then
       echo failed
     else
       size=$(( $(stat -c %s /tmp/harness/out.1) + $(stat -c %s /tmp/harness/out.2) ))
-      if [[ $mode != run ]] && ((used + size > 1800000)); then
+      if ((may_defer)) && ((used + size > 1800000)); then
         echo late
         used=1800000
       else
@@ -314,6 +314,14 @@ pub fn parse_observations(
                     | "ctor_throw"
                     | "enum"
                     | "java.lang.String"
+                    | "java.lang.Boolean"
+                    | "java.lang.Byte"
+                    | "java.lang.Character"
+                    | "java.lang.Short"
+                    | "java.lang.Integer"
+                    | "java.lang.Long"
+                    | "java.lang.Float"
+                    | "java.lang.Double"
                     | "boolean"
                     | "char"
                     | "int"
