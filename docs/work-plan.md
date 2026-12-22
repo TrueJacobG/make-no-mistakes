@@ -26,8 +26,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | done | Nothing |
 | [1.2 Reach counter](#12-reach-counter) | done | 1.1 set the report fields |
 | [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | ready | 1.2 |
-| [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | waiting | 1.1 |
-| [2.2 Turn observations into questions](#22-turn-observations-into-questions) | waiting | 2.1 |
+| [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | done | 1.1 |
+| [2.2 Turn observations into questions](#22-turn-observations-into-questions) | ready | 2.1 |
 | [2.3 Save answers](#23-save-answers) | waiting | 2.2 |
 | [2.4 Recheck decisions](#24-recheck-decisions) | waiting | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | waiting | 2.3 |
@@ -109,6 +109,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The outcome of every input is available to the next step.
 - A run that is interrupted can continue without repeating finished batches, and notices when the source changed in between.
 - `mnm check` behaves as before.
+
+**Built.** `mnm explore`, described in the [README](../README.md#run-everything-once). Each batch compiles the project again, so a large one spends much of its time compiling. The listing of one repository still has to fit 2 MB.
 
 ### 2.2 Turn observations into questions
 

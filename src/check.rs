@@ -71,23 +71,23 @@ fn revisions(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Static,
     Instance,
     Ctor,
 }
 
-struct Observed {
-    module: String,
-    target: Target,
-    kind: Kind,
-    ctor_arity: usize,
-    ctor_sig: String,
-    cases: Cases,
-    outcomes: Result<Vec<Observation>>,
+pub(crate) struct Observed {
+    pub module: String,
+    pub target: Target,
+    pub kind: Kind,
+    pub ctor_arity: usize,
+    pub ctor_sig: String,
+    pub cases: Cases,
+    pub outcomes: Result<Vec<Observation>>,
 }
 /// A method or constructor the helper listed, before its inputs are planned.
-struct Listed {
+pub(crate) struct Listed {
     module: usize,
     class: String,
     ctor_spec: String,
@@ -99,12 +99,12 @@ struct Listed {
     tier: usize,
 }
 #[derive(Default)]
-struct Inventory {
+pub(crate) struct Inventory {
     methods: BTreeMap<String, Observed>,
     skipped: Vec<String>,
-    /// Why members of changed files cannot be run.
-    reasons: BTreeMap<Member, Skip>,
-    uncompiled: BTreeSet<String>,
+    /// Why members of changed files, or of every file when asked, cannot be run.
+    pub reasons: BTreeMap<Member, Skip>,
+    pub uncompiled: BTreeSet<String>,
     outline: Outline,
     /// Instance methods and constructors that did not fit the run.
     not_run: BTreeSet<String>,
@@ -124,32 +124,35 @@ const REASONS: [&str; 11] = [
     "unsafe_name",
 ];
 #[derive(Clone, Default)]
-struct Skip {
-    access: String,
+pub(crate) struct Skip {
+    pub access: String,
     /// By position in `REASONS`, so overloads that share a key merge in the same order.
-    reasons: BTreeSet<(usize, String)>,
+    pub reasons: BTreeSet<(usize, String)>,
 }
 /// Listed metadata for one side, independent of its staged directory.
-struct ListedSide {
-    modules: Vec<String>,
-    listed: BTreeMap<String, Listed>,
-    inventory: Inventory,
+pub(crate) struct ListedSide {
+    pub modules: Vec<String>,
+    pub listed: BTreeMap<String, Listed>,
+    pub inventory: Inventory,
 }
 /// One staged side, listed but not yet run.
-struct Side {
-    dir: tempfile::TempDir,
-    data: ListedSide,
+pub(crate) struct Side {
+    pub dir: tempfile::TempDir,
+    pub data: ListedSide,
 }
 
 fn clean_field(field: &str) -> bool {
     field.bytes().all(|b| b > b' ' && b != 0x7f)
 }
 
-fn list(
+/// Stages one side and asks the helper what it can run. With `everything`, it also says why it
+/// cannot run the rest, and the static method limit of a single run does not apply.
+pub(crate) fn list(
     s: &Snapshot,
     other: Option<&Snapshot>,
     image: &str,
     libraries: Option<&Libraries>,
+    everything: bool,
 ) -> Result<Side> {
     let dir = tempfile::Builder::new()
         .prefix(".mnm-")
@@ -158,6 +161,9 @@ fn list(
     s.stage(&path)?;
     if let Some(libraries) = libraries {
         libraries.stage(&path, s.modules().into_keys())?;
+    }
+    if everything {
+        std::fs::write(path.join("explain-all"), "")?;
     }
     let mut inventory = Inventory::default();
     if let Some(other) = other {
@@ -239,7 +245,7 @@ fn list(
             return Err("invalid inventory".into());
         }
         statics += usize::from(kind == Kind::Static && tier == 0);
-        if statics > 128 {
+        if statics > 128 && !everything {
             return Err("too many public static methods for the pilot".into());
         }
         let module = current
@@ -431,28 +437,13 @@ fn dash(s: &str) -> &str {
     if s.is_empty() { "-" } else { s }
 }
 
-fn execute(
-    side: Side,
-    order: &[String],
-    ints: &[i64],
-    longs: &[i64],
-    literals: &[i64],
-    decimals: &[f64],
-    image: &str,
-) -> Result<Inventory> {
-    let Side {
-        dir,
-        data:
-            ListedSide {
-                modules,
-                listed,
-                mut inventory,
-            },
-    } = side;
-    let path = dir.path().join("snapshot");
-    let mut plan = String::new();
-    let mut remaining = 8_000_000usize;
-    let mut execution_order = Vec::new();
+fn execute(side: Side, order: &[String], hints: &Hints, image: &str) -> Result<Inventory> {
+    let Side { dir, data } = side;
+    let ListedSide {
+        modules,
+        listed,
+        mut inventory,
+    } = data;
     let first = listed
         .iter()
         .filter(|(_, l)| always_runs(l))
@@ -460,9 +451,48 @@ fn execute(
     let rest = order
         .iter()
         .filter(|key| listed.get(*key).is_some_and(|l| !always_runs(l)));
-    for key in first.chain(rest) {
-        let found = &listed[key];
-        let may_defer = !always_runs(found);
+    let path = dir.path().join("snapshot");
+    let keys = first.chain(rest).collect::<Vec<_>>();
+    let may_defer = |l: &Listed| !always_runs(l);
+    let batch = run_targets(&path, &modules, &listed, &keys, hints, image, may_defer)?;
+    inventory.methods = batch.methods;
+    inventory.not_run.extend(batch.late);
+    inventory
+        .not_run
+        .extend(batch.unplanned.into_iter().map(|(key, _)| key));
+    Ok(inventory)
+}
+
+/// What one container run gave back.
+#[derive(Default)]
+pub(crate) struct Batch {
+    pub methods: BTreeMap<String, Observed>,
+    /// Deferrable targets that did not fit this run, in the order given.
+    pub late: Vec<String>,
+    /// Deferrable targets no inputs can be planned for, and why.
+    pub unplanned: Vec<(String, String)>,
+}
+
+/// Plans inputs for `keys`, runs them in that order in one container and reads what came back.
+/// A target that `may_defer` rejects has to run, or the whole call fails.
+pub(crate) fn run_targets(
+    path: &std::path::Path,
+    modules: &[String],
+    listed: &BTreeMap<String, Listed>,
+    keys: &[&String],
+    hints: &Hints,
+    image: &str,
+    may_defer: impl Fn(&Listed) -> bool,
+) -> Result<Batch> {
+    let mut batch = Batch::default();
+    let mut plan = String::new();
+    let mut remaining = 8_000_000usize;
+    let mut execution_order = Vec::new();
+    // Targets the plan has no room for, by their place in `keys`.
+    let mut crowded = BTreeSet::new();
+    for (place, &key) in keys.iter().enumerate() {
+        let found = listed.get(key).ok_or("missing execution target")?;
+        let may_defer = may_defer(found);
         let combined_spec = if found.ctor_spec.is_empty() {
             found.spec.clone()
         } else if found.spec.is_empty() {
@@ -470,10 +500,17 @@ fn execute(
         } else {
             format!("{},{}", found.ctor_spec, found.spec)
         };
-        let cases = match Cases::plan(&combined_spec, ints, longs, literals, decimals) {
+        let planned = Cases::plan(
+            &combined_spec,
+            &hints.ints,
+            &hints.longs,
+            &hints.literals,
+            &hints.decimals,
+        );
+        let cases = match planned {
             Ok(cases) => cases,
-            Err(_) if may_defer => {
-                inventory.not_run.insert(key.clone());
+            Err(err) if may_defer => {
+                batch.unplanned.push((key.clone(), err.to_string()));
                 continue;
             }
             Err(err) => return Err(err),
@@ -481,7 +518,7 @@ fn execute(
         let wire = cases.wire();
         let Some(rest) = remaining.checked_sub(wire.len()) else {
             if may_defer {
-                inventory.not_run.insert(key.clone());
+                crowded.insert(place);
                 continue;
             }
             return Err("typed plan exceeds 8 MB".into());
@@ -489,7 +526,7 @@ fn execute(
         remaining = rest;
         let id = execution_order.len();
         std::fs::write(path.join(format!("cases-{id}")), wire)?;
-        execution_order.push(key.clone());
+        execution_order.push((place, key.clone(), may_defer));
         let (mode, ctor_sig, ctor_arity, method_sig) = match found.kind {
             Kind::Static => ("run", String::new(), 0, cases.signature.clone()),
             Kind::Ctor => ("ctor", String::new(), 0, cases.signature.clone()),
@@ -517,7 +554,7 @@ fn execute(
             method: found.method.clone(),
             kind: method_sig,
         };
-        inventory.methods.insert(
+        batch.methods.insert(
             key.clone(),
             Observed {
                 module: modules[found.module].clone(),
@@ -532,11 +569,10 @@ fn execute(
     }
     if !plan.is_empty() {
         std::fs::write(path.join("plan"), &plan)?;
-        let data = sandbox::batch(&path, "@cases", image)?;
+        let data = sandbox::batch(path, "@cases", image)?;
         let mut lines = data.lines();
-        for (id, key) in execution_order.into_iter().enumerate() {
-            let may_defer = !always_runs(&listed[&key]);
-            let entry = inventory
+        for (id, (place, key, may_defer)) in execution_order.into_iter().enumerate() {
+            let entry = batch
                 .methods
                 .get_mut(&key)
                 .ok_or("missing execution target")?;
@@ -552,8 +588,8 @@ fn execute(
                 allow_ctor_throw,
             )? {
                 Decoded::Late if may_defer => {
-                    inventory.methods.remove(&key);
-                    inventory.not_run.insert(key);
+                    batch.methods.remove(&key);
+                    crowded.insert(place);
                 }
                 Decoded::Late => return Err("unexpected late static method".into()),
                 Decoded::Ran(outcomes) => entry.outcomes = outcomes,
@@ -563,7 +599,8 @@ fn execute(
             return Err("invalid execution trailer".into());
         }
     }
-    Ok(inventory)
+    batch.late = crowded.into_iter().map(|at| keys[at].clone()).collect();
+    Ok(batch)
 }
 
 fn decode(
@@ -883,7 +920,18 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
     Ok(report)
 }
 
-fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Result<Value> {
+/// The values inputs are built around: numbers on changed lines, or every number without a
+/// reference.
+pub(crate) struct Hints {
+    pub ints: Vec<i64>,
+    pub longs: Vec<i64>,
+    literals: Vec<i64>,
+    decimals: Vec<f64>,
+    /// Some numbers in the sources were left out.
+    pub limited: bool,
+}
+
+pub(crate) fn hints(a: Option<&Snapshot>, b: &Snapshot) -> Hints {
     let literals = match a {
         Some(old) => snapshot::changed(old, b),
         None => b
@@ -905,11 +953,20 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     };
     decimals.sort_by(|a, b| a.abs().total_cmp(&b.abs()).then(a.total_cmp(b)));
     decimals.dedup_by_key(|n| n.to_bits());
-    let hints_limited = literals.len() > 400 || decimals.len() > 400;
+    let limited = literals.len() > 400 || decimals.len() > 400;
     literals.truncate(400);
     decimals.truncate(400);
-    let ints = inputs::generate("combined", &literals, true);
-    let longs = inputs::generate("combined", &literals, false);
+    Hints {
+        ints: inputs::generate("combined", &literals, true),
+        longs: inputs::generate("combined", &literals, false),
+        literals,
+        decimals,
+        limited,
+    }
+}
+
+fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Result<Value> {
+    let hints = hints(a, b);
     let image = sandbox::image()?;
     let root = fetch_from
         .map(|repo| git(repo, &["rev-parse", "--show-toplevel"]))
@@ -921,9 +978,9 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
     };
     let libraries = [a.map(fetch).transpose()?.flatten(), fetch(b)?];
     let [old_libraries, new_libraries] = libraries.each_ref().map(Option::as_ref);
-    let after = list(b, a, &image, new_libraries)?;
+    let after = list(b, a, &image, new_libraries, false)?;
     let before = a
-        .map(|old| list(old, Some(b), &image, old_libraries))
+        .map(|old| list(old, Some(b), &image, old_libraries, false))
         .transpose()?;
     let (order, mut not_run) = choose(before.as_ref().map(|s| &s.data), &after.data);
     let members: BTreeMap<String, Member> = before
@@ -934,7 +991,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
             listed.map(|(key, l)| (key.clone(), member(&side.data, l)))
         })
         .collect();
-    let run = |side| execute(side, &order, &ints, &longs, &literals, &decimals, &image);
+    let run = |side| execute(side, &order, &hints, &image);
     let after = run(after)?;
     let before = before.map(run).transpose()?.unwrap_or_default();
     not_run.extend(before.not_run.iter().chain(&after.not_run).cloned());
@@ -1157,10 +1214,10 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         "changed_members":changed_results,
         "unverified_changes":changed_members.changes,
         "unverified_files":changed_members.files,
-        "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
+        "image":image,"input_counts":{"int":hints.ints.len(),"long":hints.longs.len()},"strategy":"combined","seed":42,
         "candidate_only":added,"reference_only":removed,"not_run":not_run,
-        "numeric_hints_limited":hints_limited,
-        "partial":uncompiled||hints_limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0||matches!(r.get("state").and_then(Value::as_str),Some("unreadable"|"schema_changed"|"not_compared")))||added+removed+failed+not_run.len()>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
+        "numeric_hints_limited":hints.limited,
+        "partial":uncompiled||hints.limited||results.iter().any(|r|r["truncated"]==true||r["unmatched_cases"].as_u64().unwrap_or(0)>0||matches!(r.get("state").and_then(Value::as_str),Some("unreadable"|"schema_changed"|"not_compared")))||added+removed+failed+not_run.len()>0||!before.skipped.is_empty()||!after.skipped.is_empty(),
         "compared":compared,"changed":changes,"failed":failed,"methods":results,
         "unsupported_before":before.skipped,"unsupported_after":after.skipped,
         "repeats_per_side":2

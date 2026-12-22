@@ -104,6 +104,16 @@ mnm review path/to/repo --assess < assessment.json
 
 mnm lists every assertion it recognizes and the doc lines your agent can cite. your agent reads them, says `supported`, `conflict` or `unclear`, and mnm checks the citations point at real lines. citations from files you haven't committed are flagged. it can't check the agent read them right, and it never authorizes a test change. [the format](docs/test-auditing.md#review-against-documentation).
 
+### run everything once
+
+```sh
+mnm explore path/to/repo
+```
+
+no reference, no comparison: every method mnm can call gets sampled inputs, and what each call returned or threw is saved under `.mnm/.local/explore/`. it has no 128 method limit, it works in batches, and if it stops you just run it again. change the sources and it starts over. it's the raw material for the [questions](docs/question-loop.md), which aren't built yet. it takes `--fetch` like `check` does.
+
+the report counts what ran and lists what didn't: `failures`, `not_run`, `skipped` (same [reasons](#changed-members)) and `uncompiled` modules. the saved files hold the values your code returned, strings included, so treat them like your code. they're ignored by git.
+
 ### reading the result
 
 you get json. look at:
@@ -206,6 +216,7 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 
 Use `mnm --help` for JSON command discovery or `mnm check --help` for comparison options and exit codes. Both accept `-h` and work without Git, Docker or a checkout.
 
+- `mnm explore [repo] [--fetch]` runs the current version alone. A saved batch is reused only by the same MNM build, image, sources and libraries. Progress for anything else is deleted. MNM refuses to use `.mnm/.local` if Git tracks a file in it or a folder there is a link. Exit 2 means a method failed or nothing ran.
 - `mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]` reads local committed revisions. Supply the actual target pair and fully qualified class. No checkout or branch mutation.
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.
 - `mnm plan 47329` previews combined probes around numeric constants without Docker. `mnm doctor` checks local image availability only.
