@@ -1,0 +1,238 @@
+{
+  "candidate": "20c623a91051a3ea0e75c218dc6aa44233b3d246",
+  "changed_tests": [],
+  "elapsed_ms": 7198,
+  "expectations_verified": false,
+  "intent": "unresolved",
+  "junit5": {
+    "candidate_tests": {
+      "candidate": {
+        "assumptions_failed": 0,
+        "failed": 0,
+        "failed_containers": 0,
+        "ignored": 0,
+        "methods_started": 15,
+        "run": 15,
+        "skipped_containers": 0
+      },
+      "expected_markers": 15,
+      "reference": {
+        "assumptions_failed": 0,
+        "failed": 0,
+        "failed_containers": 0,
+        "ignored": 0,
+        "methods_started": 15,
+        "run": 15,
+        "skipped_containers": 0
+      }
+    },
+    "image": "sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7",
+    "runner": "JUnit Platform 1.12.2"
+  },
+  "partial": true,
+  "reference": "fe4e93d54c0d2f337ab7a3fded0fbd74d09797af",
+  "schema": "mnm.pilot.1",
+  "scope": "source review and isolated JUnit runs",
+  "selection": "last commit vs first parent",
+  "status": "no_signals_observed",
+  "test_review": "see the requested JUnit runner for execution evidence and missing runs",
+  "test_signals": {
+    "executed": true,
+    "files": [
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "before": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 13,
+            "before_line": 13,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#convertInternal",
+            "name": "convertInternal",
+            "signals": []
+          },
+          {
+            "after_line": 53,
+            "before_line": 53,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#format",
+            "name": "format",
+            "signals": []
+          },
+          {
+            "after_line": 80,
+            "before_line": 80,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#formatNegativeValuesThrows",
+            "name": "formatNegativeValuesThrows",
+            "signals": []
+          },
+          {
+            "after_line": 74,
+            "before_line": 74,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#formatWithDecimalFormat",
+            "name": "formatWithDecimalFormat",
+            "signals": []
+          },
+          {
+            "after_line": 64,
+            "before_line": 64,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#formatWithPattern",
+            "name": "formatWithPattern",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java",
+        "signals": []
+      },
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 55,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "before": {
+          "calls": {
+            "assertEquals": 55,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 13,
+            "before_line": 13,
+            "expectation": "unverified",
+            "id": "BitUnitTest#convertInternal",
+            "name": "convertInternal",
+            "signals": []
+          },
+          {
+            "after_line": 59,
+            "before_line": 59,
+            "expectation": "unverified",
+            "id": "BitUnitTest#format",
+            "name": "format",
+            "signals": []
+          },
+          {
+            "after_line": 86,
+            "before_line": 86,
+            "expectation": "unverified",
+            "id": "BitUnitTest#formatNegativeValuesThrows",
+            "name": "formatNegativeValuesThrows",
+            "signals": []
+          },
+          {
+            "after_line": 80,
+            "before_line": 80,
+            "expectation": "unverified",
+            "id": "BitUnitTest#formatWithDecimalFormat",
+            "name": "formatWithDecimalFormat",
+            "signals": []
+          },
+          {
+            "after_line": 70,
+            "before_line": 70,
+            "expectation": "unverified",
+            "id": "BitUnitTest#formatWithPattern",
+            "name": "formatWithPattern",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java",
+        "signals": []
+      },
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "before": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 13,
+            "before_line": 13,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#convertInternal",
+            "name": "convertInternal",
+            "signals": []
+          },
+          {
+            "after_line": 53,
+            "before_line": 53,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#format",
+            "name": "format",
+            "signals": []
+          },
+          {
+            "after_line": 80,
+            "before_line": 80,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#formatNegativeValuesThrows",
+            "name": "formatNegativeValuesThrows",
+            "signals": []
+          },
+          {
+            "after_line": 74,
+            "before_line": 74,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#formatWithDecimalFormat",
+            "name": "formatWithDecimalFormat",
+            "signals": []
+          },
+          {
+            "after_line": 64,
+            "before_line": 64,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#formatWithPattern",
+            "name": "formatWithPattern",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java",
+        "signals": []
+      }
+    ],
+    "flagged_files": 0,
+    "flagged_methods": 0,
+    "has_reference": true,
+    "incomplete_files": 0,
+    "method_entries": 15
+  }
+}

@@ -2,7 +2,7 @@ mod cases;
 mod check;
 mod fetch;
 mod inputs;
-mod junit4;
+mod junit;
 mod outline;
 mod sandbox;
 mod snapshot;
@@ -18,7 +18,7 @@ struct Target {
 }
 
 const CHECK_USAGE: &str = "mnm check [repo] [--base REF] [--fetch]";
-const AUDIT_USAGE: &str = "mnm audit [--junit4] [repo] [--base REF]";
+const AUDIT_USAGE: &str = "mnm audit [--junit4|--junit5] [repo] [--base REF]";
 const COMMANDS: &[&str] = &[
     CHECK_USAGE,
     AUDIT_USAGE,
@@ -60,7 +60,7 @@ fn run() -> Result<Value> {
             return Ok(json!({
                 "status":"help","usage":AUDIT_USAGE,
                 "summary":"Review all recognized Java tests, including unchanged files. In source-only mode only test edits affect automatic reference selection. By default no builds, downloads or project tests run.",
-                "options":{"--junit4":"Run current and previous tests against both production snapshots in offline Docker. Use only on trusted, single-module JUnit 4 projects."},
+                "options":{"--junit5":"Run Jupiter and Vintage tests offline in Docker with MNM_JUNIT5_JAR. Use only on trusted single-module projects.","--junit4":"Run current and previous tests against both production snapshots in offline Docker. Use only on trusted, single-module JUnit 4 projects."},
             "results":"Inspect test_signals.files[].methods and incomplete_files. Expectations remain unverified.",
                 "exit_codes":{"0":"Scan completed, including findings.","2":"Missing tests, incomplete scan or invalid arguments."}
             }));

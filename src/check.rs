@@ -631,7 +631,12 @@ fn names(modules: &BTreeSet<String>) -> Vec<&str> {
 }
 
 pub fn check(args: &[String], audit: bool) -> Result<Value> {
-    let execute = audit && args.first().is_some_and(|s| s == "--junit4");
+    let engine = match (audit, args.first().map(String::as_str)) {
+        (true, Some("--junit4")) => Some(crate::junit::Engine::Four),
+        (true, Some("--junit5")) => Some(crate::junit::Engine::Five),
+        _ => None,
+    };
+    let execute = engine.is_some();
     let args = if execute { &args[1..] } else { args };
     let fetching = args.iter().any(|a| a == "--fetch");
     if audit && fetching {
@@ -683,15 +688,15 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
             |e| json!({"status":"inconclusive","reason":e.to_string(),"partial":true}),
         )
     };
-    if execute {
-        crate::junit4::attach(&mut report, a.as_ref(), &b, &mut review);
+    if let Some(engine) = engine {
+        crate::junit::attach(engine, &mut report, a.as_ref(), &b, &mut review);
     }
     report["selection"] = json!(selection);
     report["reference"] = json!(a.as_ref().map(|s| &s.rev));
     report["candidate"] = json!(b.rev);
     report["changed_tests"] = json!(test_changes);
     report["test_review"] = if execute {
-        json!("see junit4 for execution evidence and missing runs")
+        json!("see the requested JUnit runner for execution evidence and missing runs")
     } else {
         json!("source hints only; project tests not executed")
     };

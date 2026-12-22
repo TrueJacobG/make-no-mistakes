@@ -1,0 +1,71 @@
+{
+  "candidate": "bc3f5b5482affcefe4b636b2bef1c686bbccc8b9",
+  "changed_tests": [],
+  "elapsed_ms": 3177,
+  "expectations_verified": false,
+  "intent": "unresolved",
+  "junit5": {
+    "candidate_tests": {
+      "candidate": {
+        "assumptions_failed": 0,
+        "failed": 0,
+        "failed_containers": 0,
+        "ignored": 0,
+        "methods_started": 2,
+        "run": 5,
+        "skipped_containers": 0
+      },
+      "expected_markers": 2
+    },
+    "image": "sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7",
+    "runner": "JUnit Platform 1.12.2"
+  },
+  "partial": true,
+  "reference": null,
+  "schema": "mnm.pilot.1",
+  "scope": "source review and isolated JUnit runs",
+  "selection": "no parent available; candidate only",
+  "status": "no_signals_observed",
+  "test_review": "see the requested JUnit runner for execution evidence and missing runs",
+  "test_signals": {
+    "executed": true,
+    "files": [
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 2
+          },
+          "disable_markers": 0,
+          "test_markers": 2
+        },
+        "before": null,
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 29,
+            "before_line": null,
+            "expectation": "unverified",
+            "id": "CalculatorTests#add",
+            "name": "add",
+            "signals": []
+          },
+          {
+            "after_line": 22,
+            "before_line": null,
+            "expectation": "unverified",
+            "id": "CalculatorTests#addsTwoNumbers",
+            "name": "addsTwoNumbers",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/example/project/CalculatorTests.java",
+        "signals": []
+      }
+    ],
+    "flagged_files": 0,
+    "flagged_methods": 0,
+    "has_reference": false,
+    "incomplete_files": 0,
+    "method_entries": 2
+  }
+}

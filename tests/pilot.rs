@@ -1768,3 +1768,61 @@ fn junit4_preserves_test_review_when_production_is_missing() {
         );
     }
 }
+
+#[test]
+#[ignore = "uses Docker and MNM_JUNIT5_JAR"]
+fn jupiter_counts_parameterized_invocations_and_disables() {
+    let path = "src/test/java/T.java";
+    let repo = committed_project(&[
+        (
+            "src/main/java/Limit.java",
+            "class Limit { static int limit(){return 10;} }",
+        ),
+        (
+            path,
+            r#"import org.junit.jupiter.params.*;
+import org.junit.jupiter.params.provider.*;
+import static org.junit.jupiter.api.Assertions.*;
+class T {
+ @ParameterizedTest @ValueSource(ints={1,2}) void limit(int i){assertTrue(i<Limit.limit());}
+}"#,
+        ),
+    ]);
+    let run = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+            .current_dir(repo.path())
+            .args(["audit", "--junit5"])
+            .output()
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let r = run();
+    assert_eq!(r["status"], "no_signals_observed", "{r}");
+    assert_eq!(r["junit5"]["candidate_tests"]["candidate"]["run"], 2);
+    replace_in(
+        repo.path().join(path),
+        "@ParameterizedTest",
+        "@org.junit.jupiter.api.Disabled @ParameterizedTest",
+    );
+    let r = run();
+    assert_eq!(r["status"], "inconclusive");
+    assert_eq!(r["junit5"]["candidate_tests"]["candidate"]["run"], 0);
+}
+
+#[test]
+fn jupiter_without_jar_preserves_source_signals() {
+    let repo = committed_project(&[
+        ("src/main/java/Limit.java", "class Limit {}"),
+        ("src/test/java/T.java", "class T { @Test void foo(){} }"),
+    ]);
+    let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo.path())
+        .env_remove("MNM_JUNIT5_JAR")
+        .args(["audit", "--junit5"])
+        .output()
+        .unwrap();
+    let r: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(r["test_signals"]["flagged_methods"], 1);
+    assert_eq!(r["test_signals"]["executed"], false);
+}

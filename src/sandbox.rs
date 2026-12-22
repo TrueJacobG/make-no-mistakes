@@ -22,15 +22,19 @@ mkdir buildrun tool work harness
 javac -proc:none -d tool /snapshot/Build.java || exit 32
 cd buildrun
 java -Xmx256m -cp /tmp/tool Build /snapshot /tmp/buildrun/classes || exit 31
-if [[ "$1" == "@junit4" ]]; then
-  junit=/opt/gradle/lib/junit-4.13.2.jar
-  hamcrest=/opt/gradle/lib/hamcrest-core-1.3.jar
-  [[ -f "$junit" && -f "$hamcrest" ]] || exit 35
-  cp="$junit:$hamcrest"
-  javac -proc:none -cp "$cp" -d /tmp/tool /snapshot/TestRun.java || exit 32
+if [[ "$1" == "@junit4" || "$1" == "@junit5" ]]; then
+  if [[ "$1" == "@junit5" ]]; then
+    cp=/snapshot/platform.jar
+    echo "329bd10288875a74d04c9ca6b7c9889c265ddf87b21a9ea42a7f7392f391472a  $cp" | sha256sum --check --status || exit 35
+    runner=PlatformRun
+  else
+    cp=/opt/gradle/lib/junit-4.13.2.jar:/opt/gradle/lib/hamcrest-core-1.3.jar
+    runner=TestRun
+  fi
+  javac -proc:none -cp "$cp" -d /tmp/tool "/snapshot/$runner.java" || exit 32
   mapfile -d '' tests < <(find /snapshot/src/test/java -type f -name '*.java' -print0)
   javac -proc:none -cp "$cp:classes/0" -d tests "${tests[@]}" || exit 36
-  java -Xmx256m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/tool:$cp:classes/0:tests" TestRun tests || exit 37
+  java -Xmx256m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/tool:$cp:classes/0:tests" "$runner" tests || exit 37
   exit 0
 fi
 javac -proc:none /snapshot/Probe.java -d . || exit 32

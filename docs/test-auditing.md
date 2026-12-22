@@ -37,7 +37,7 @@ Plain `mnm audit` reads only test sources in a Gradle Git checkout, including te
 
 ## Optional JUnit 4 execution
 
-Run `mnm audit --junit4 [repo] [--base REF]` only when both the reference and current code and tests are trusted. Put the flag immediately after `audit`. Local production changes also affect automatic reference selection in this mode. MNM never downloads libraries or invokes project build scripts here. It uses the [offline sandbox](execution-isolation.md), Java 21, the Gradle image’s JUnit 4.13.2 and Hamcrest Core 1.3. Only a single root module with ordinary Java sources and these libraries is supported. No project resources, annotation processing, additional dependencies, JUnit 5 or Gradle-specific configuration are supplied.
+Run `mnm audit --junit4 [repo] [--base REF]` only when both the reference and current code and tests are trusted. Put the flag immediately after `audit`. Local production changes also affect automatic reference selection in this mode. MNM never downloads libraries or invokes project build scripts here. It uses the [offline sandbox](execution-isolation.md), Java 21, the Gradle image’s JUnit 4.13.2 and Hamcrest Core 1.3. Only a single root module with ordinary Java sources and these libraries is supported. No project resources, annotation processing, additional dependencies or Gradle-specific configuration are supplied.
 
 Each available combination gets its own disposable container. Read these fields under `junit4`.
 
@@ -51,6 +51,18 @@ Each available combination gets its own disposable container. Read these fields 
 Identical suites run once per production version. Without a reference only the candidate pair runs. Each summary contains the JUnit run, failure, ignored and failed-assumption counts. The helper discovers classes declaring JUnit 4 test methods, suppresses messages and stack traces, and returns counts only. Matching totals cannot prove which methods ran. Parameterized invocations may hide missing tests. A single run cannot rule out flakiness.
 
 `test_signals.executed` means at least one test run was reported. Check each cell separately. Missing Docker, unsupported layouts, compilation or execution errors, zero tests and mismatched marker totals make the result inconclusive. Failed assertions, assumptions or ignored tests require review when the matrix is otherwise complete. Source findings survive a blocked run. Counts are observations, never verified expectations. No existing test is edited.
+
+## JUnit Platform setup
+
+For Jupiter and Vintage, download the pinned console standalone jar from Maven Central once outside the analyzed checkout. Use an absolute path. Keep the executable jar outside Git.
+
+```sh
+export MNM_JUNIT5_JAR="$HOME/junit-platform-console-standalone-1.12.2.jar"
+curl -fSL https://repo.maven.apache.org/maven2/org/junit/platform/junit-platform-console-standalone/1.12.2/junit-platform-console-standalone-1.12.2.jar -o "$MNM_JUNIT5_JAR"
+mnm audit --junit5 path/to/repo --base main
+```
+
+The runner checks the jar against SHA-256 `329bd10288875a74d04c9ca6b7c9889c265ddf87b21a9ea42a7f7392f391472a` inside the offline container before using it. Missing or incompatible prerequisites leave execution inconclusive. The same trust and single-module restrictions as the JUnit 4 runner apply. Read the matrix under `junit5`. The runner counts distinct class and method names separately from invocations, so parameter rows can share a method. Missing method counts, failed or skipped containers and zero starts prevent a complete run. Aggregate totals cannot establish which individual cases ran. Dynamic tests, custom engines, inherited methods and extensions may require project-specific configuration.
 
 ## Find the tests
 
