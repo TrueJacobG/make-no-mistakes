@@ -2,7 +2,7 @@
 
 The [MVP](mvp-architecture.md) tests usefulness before committing to this stack. Q34 permits a thin first-party Java execution helper. Q57 prefers documented external prerequisites. Q58 sets no performance gate. Validate candidates only when the chosen product path requires them.
 
-This chapter preserves the discovery research and its primary references. It is a design comparison. No package was installed, benchmarked, licensed for distribution or qualified against a real MNM fixture. Recheck upstream versions and compatibility before adoption.
+This chapter preserves the discovery research and its primary references. It is a design comparison. The pilot has since adopted Tree-sitter. No other candidate below was qualified against a real MNM fixture. Recheck upstream versions and compatibility before adoption.
 
 ## Java representation decision
 
@@ -52,4 +52,4 @@ Reference projects do not become dependencies by appearing here. Existing tool b
 
 Build the correspondence among representations, behavioral IR, abstract domains, application models, scenario and obligation graph, evidence lifecycle, bidirectional audits, impact comparison and agent-facing explanations. Avoid rebuilding a compiler, general solver, JVM, mutation runner or database engine without evidence that reuse fails.
 
-Before distribution evaluate direct and transitive licenses, notices, native linkage, external invocation versus bundling, platform compatibility and offline operation. See upstream [Ristretto](https://github.com/theseus-rs/ristretto), [SCIP Java](https://github.com/scip-code/scip-java) and [Salsa](https://github.com/salsa-rs/salsa) for candidate terms. No project license or redistribution approval has been selected.
+Before distribution evaluate direct and transitive licenses, notices, native linkage, external invocation versus bundling, platform compatibility and offline operation. See upstream [Ristretto](https://github.com/theseus-rs/ristretto), [SCIP Java](https://github.com/scip-code/scip-java) and [Salsa](https://github.com/salsa-rs/salsa) for candidate terms. MNM itself uses the [MIT license](../LICENSE). Redistribution of third-party components has not been reviewed.

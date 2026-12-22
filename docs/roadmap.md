@@ -1,50 +1,50 @@
 # Roadmap and handoff
 
-**Status — [0A pilot](../benchmarks/0a/README.md) implemented and exercised on a public example.** No scored study or full product release yet.
+**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [question loop](question-loop.md) is not built. No study has run.
 
-## A. Validate usefulness
+Java comes first and gets finished before another language starts (Q66). Until then MNM is tested on [small open source projects](open-source.md).
 
-The goal is adoption by developers and their agents. Q30 records a planning assumption of more than 15 hours per week, without a delivery commitment. Start with the [shared methodology](benchmark-methodology.md). Set the eligibility rule, severity, grouping, judgments and decision thresholds before selecting cases. Keep later fixes hidden from evaluated workflows.
+## Java, in order
 
-1. Run [0A](experiment-0a.md) first to test incremental regression detection.
-2. Independently evaluate [0B](experiment-0b.md) for new behavior and [0C](experiment-0c.md) for weak tests.
-3. Record continue, narrow, reconsider or inconclusive separately. A failed 0A does not veto 0B or 0C. Preserve failures and costs. No fixed latency or memory goals.
-4. Use [technical experiments 1–5](experiments.md) where justified by the surviving hypotheses. Evaluate source mapping and execution first. Do not make a solver, complete IR or persistent query engine prerequisites for a useful pilot.
+| Step | Build | Done when |
+|---|---|---|
+| 1. Measure | The [reach count](experiments.md#reach-count) on small open source projects | We know how many changed methods MNM can compare and what blocks the rest |
+| 2. Question loop | Find undecided behavior, look up or ask for an answer, save it and check the test that protects it. Whole repository and branch, plain methods only. | A small library reaches zero open questions, and a later change that breaks a decision is reported |
+| 3. Normal Java code | Collections, `BigDecimal`, dates, nested objects, and running tests that use outside libraries or several modules | The main blockers from step 1 are gone |
+| 4. Spring, Postgres, Liquibase | Start the application against a disposable database. Send requests and check responses and stored rows. | A small Spring application reaches zero open questions for its HTTP and database behavior |
+| 5. RabbitMQ | Send messages, including duplicates and redelivery. Check consumers and published messages. | The same, for its messaging behavior |
+| 6. Failures | Timeouts, partial success, rollback after an external effect, and two requests at once | Each supported failure is either decided and tested or listed as open |
+| 7. Final check | Plant known bugs in several small Spring applications and run full audits | Planted bugs are found, misses are explained and every audit reaches zero open questions |
 
-## B. First usable version
+Java is finished when step 7 passes. Set the projects, the planted bugs and the passing score before running it.
 
-Target agents editing Java 21+ Gradle applications, including methods inside Spring projects. Support pure methods and constructible domain objects. Compare modified methods, explore new ones, audit expectations and revisit associated tests on both sides. Use isolated on-demand reference builds, deterministic then adaptive inputs, grouped observations, minimized witnesses, reusable examples and optional test skeletons. Deliver structured evidence from the first experiment.
+Step 2 comes before Spring because it is the main idea and is cheaper to get right on simple code. Step 1 can change the order inside step 3. Every step keeps [isolation](execution-isolation.md), deterministic replay, structured output and an honest list of what was not checked.
 
-Exit when an agent can distinguish a regression candidate, an intended difference, a new unverified boundary and a weakened expectation. Demonstrate blocked execution, deterministic replay, safe cache invalidation and no false green. See [MVP architecture](mvp-architecture.md) and [acceptance](acceptance.md).
+Steps 2 to 7 also have to preserve finding identity across edits, reopen answers when their basis changes and recover from interruption. See [persistence](knowledge-and-persistence.md) and [incremental analysis](incremental-analysis.md).
 
-Defer live application execution, full repository adoption, formal contract verification, general static reasoning, persistence modeling, concurrency, performance analysis and cascading simplification. The proposed CLI describes the destination. Unsupported scope must be disclosed.
+## After Java
 
-## B2. Later end-to-end demonstration
+1. Ruby with Rails.
+2. TypeScript with Fastify and Hono. Frontend TypeScript remains open.
 
-Use the [countA fixture](reference-scenario.md). Support a narrow Java 21 subset, a Gradle application, one enforced Spring endpoint, representative database facts, an alternate caller, existing tests and a distinguishing mutation. Preserve source, symbol, bytecode and test identities. Report human and structured findings, save portable evidence and audit an incremental edit. Unsupported behavior stays explicit.
+Each language gets its own frontend and semantics. Share only what the Java work has shown to be common. Maven is excluded.
 
-Exit when a new agent can explain the original safe bound, the missing assertion, an approved decision, a proposed simplification and the regression introduced by changing a caller. Verify both granularities against independent full scans.
+## Later capabilities
 
-## C. Broaden Java and Spring coverage
+These stay in the design and do not block finishing Java. Move one forward only if a step above cannot meet its goal without it.
 
-Expand types, calls, exceptions, loops, standard library summaries, generated code, configurations and validation. Add controller and integration test mapping, transaction boundaries, query semantics, migrations, data lifecycle, state and external effects. Introduce basic concurrency checks and cost estimates. Maintain an explicit support matrix as each model is implemented.
+- [Static reasoning and proofs](behavioral-analysis.md), solvers and the [full architecture](architecture.md)
+- [Simplification](simplification.md)
+- Performance and resource advice, opaque database procedures and systematic concurrency analysis from [application models](application-models.md)
+- Optional observation of a running application
 
-## D. Make repeated use dependable
-
-Harden persistent identities, invalidation, recovery after interruption, multi-module and custom test discovery, mutation attribution, baseline comparison, acknowledgment review and grouped findings. Validate in larger authorized repositories. Measure false positives, missed cases, time, memory, storage, human decisions and reproducibility. Define stable report schemas, compatibility, exit codes and distribution requirements.
-
-## E. Advanced work
-
-Explore richer loop invariants, deeper SQL and trigger interpretation, dependency inspection, optional runtime observation, deadlocks, interleavings, distributed effects and wider equivalence checks. Retain explicit boundaries where complete verification is infeasible.
-
-Add Ruby with Rails and TypeScript with Fastify and Hono through separate semantic frontends when the shared abstractions have evidence behind them. Frontend TypeScript remains open. Maven is excluded.
+The [countA fixture](reference-scenario.md) stays a useful worked example for steps 2 and 4.
 
 ## Open choices
 
-- Exact Gradle and JDK compatibility matrix, source mapping strategy and supported generated constructs.
-- Initial database dialect, persistence fixture and dependency model sources.
-- Evidence interchange format, policy for missing private knowledge and baseline promotion.
-- Test attribution granularity, platform-specific isolation and reproducibility guarantees.
-- CLI spelling, packaged external dependencies and performance targets. The license is MIT.
+- Exact Gradle and JDK versions, custom source sets and generated code.
+- How Postgres and RabbitMQ containers are provisioned and pinned.
+- Record formats, stable report schemas, exit codes and command names.
+- What counts as one question. See the [open design points](question-loop.md#still-to-design).
 
-Resolve choices when the relevant experiment or implementation milestone needs them. Preserve [confirmed decisions](decisions/index.md) unless a user explicitly revises them.
+Resolve a choice when its step needs it. Preserve [confirmed decisions](decisions/index.md) unless a user explicitly revises them.

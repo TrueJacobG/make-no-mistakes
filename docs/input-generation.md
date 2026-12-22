@@ -16,7 +16,7 @@ The smallest observed witness uses lexicographic argument ranks, favoring lower 
 
 ## Proposed scheduling order
 
-The ordering is a starting heuristic. Evaluate it against [0A](experiment-0a.md). Preserve deterministic replay and targeted cases before adaptive exploration.
+The ordering is a starting heuristic. Evaluate it in the [question study](experiments.md#question-study). Preserve deterministic replay and targeted cases before adaptive exploration.
 
 | Priority | Candidate source | Example and purpose |
 |---|---|---|

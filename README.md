@@ -18,6 +18,8 @@ try the [ByteUnits demo](#run-it). change `>=` to `>` and the output for `1024` 
 
 it's an early pilot written in rust. it works, but on small stuff.
 
+where it's going: ai writes the code and the tests, everything is green, and you still don't know if it does what you wanted. mnm should find every behavior nobody decided on, ask you about it, remember the answer and make sure a test protects it. that part isn't built yet. [how it should work](docs/question-loop.md).
+
 ### what works (and what doesn't)
 
 - works: small gradle java libraries, single or multi-module. outside libraries need `--fetch`
@@ -124,7 +126,7 @@ exit code `0` means it ran, **even if it found a difference**. `2` means it coul
 
 the rest is the full reference and the spec for where this is going. humans welcome, agents start at [AGENTS.md](AGENTS.md).
 
-MNM is a proposed open-source CLI for finding gaps between what an application can do, what people expect it to do and what its tests actually verify. The first target is Java 21+ with Gradle, including methods in Spring projects. MNM's own implementation will be a Rust core with a thin Java helper that runs application methods. See the [pilot results](benchmarks/0a/README.md) and [historical study protocol](benchmarks/0a/protocol.md).
+MNM is an open-source CLI for finding gaps between what an application does, what people decided it should do and what its tests verify. The first target is Java 21+ with Gradle. Spring applications with Postgres, Liquibase and RabbitMQ come after plain Java code. The implementation is a Rust core with a thin Java helper that runs application methods. See the [pilot results](benchmarks/0a/README.md) and the [roadmap](docs/roadmap.md).
 
 ### How `mnm check` works
 
@@ -184,17 +186,18 @@ MNM should identify 100, find callers that can supply it, audit the unchanged te
 
 | Reader or task | Reading path |
 |---|---|
-| New contributor | [Vision](docs/vision.md) → [Requirements](docs/product-requirements.md) → [Worked example](docs/reference-scenario.md) |
-| Agent taking over | [Agent instructions](AGENTS.md) → [Decision register Q1–Q60](docs/decisions/index.md) → [Roadmap](docs/roadmap.md) |
-| Designing the engine | [Architecture](docs/architecture.md) · [Behavior analysis](docs/behavioral-analysis.md) · [Spring and persistence](docs/application-models.md) |
+| New contributor | [Vision](docs/vision.md) → [Question loop](docs/question-loop.md) → [Roadmap](docs/roadmap.md) |
+| Agent taking over | [Agent instructions](AGENTS.md) → [Decision register Q1–Q68](docs/decisions/index.md) → [Roadmap](docs/roadmap.md) |
+| Building the next steps | [First version](docs/mvp-architecture.md) · [Requirements](docs/product-requirements.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) · [Acceptance matrix](docs/acceptance.md) |
 | Determining whether to trust a change | [Verification](docs/verification-model.md) · [Test auditing](docs/test-auditing.md) · [Incremental analysis](docs/incremental-analysis.md) |
-| Working through findings | [Agent workflow](docs/agent-integration.md) · [Simplification](docs/simplification.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) |
-| Evaluating the proposal | [CLI and configuration](docs/configuration.md) · [Technical research](docs/technical-research.md) · [Validation experiments](docs/experiments.md) |
-| Checking terminology or coverage | [Glossary](docs/glossary.md) · [Acceptance matrix](docs/acceptance.md) |
+| Using MNM from an agent | [Agent workflow](docs/agent-integration.md) · [FF integration](docs/ff-integration.md) · [CLI and configuration](docs/configuration.md) |
+| Measuring MNM on real projects | [Reach count and question study](docs/experiments.md) · [Open source contributions](docs/open-source.md) |
+| Checking terminology | [Glossary](docs/glossary.md) · [Worked example](docs/reference-scenario.md) |
+| Later, not needed to finish Java | [Architecture](docs/architecture.md) · [Behavior analysis](docs/behavioral-analysis.md) · [Application models](docs/application-models.md) · [Simplification](docs/simplification.md) · [Technical research](docs/technical-research.md) |
 
 ### First usable version
 
-An agent changing a Gradle project should be able to ask three questions in one check. Which inputs distinguish the old code from the new? What happens at the boundaries of a brand-new method? Did a test lose protection? A difference needs interpretation. A finite run without differences cannot certify equivalence.
+An agent changing a Gradle project should be able to ask three questions in one check. Which inputs distinguish the old code from the new? What happens at the boundaries of a brand-new method? Did a test lose protection? Whatever nobody has decided becomes a question. A difference needs interpretation. A finite run without differences cannot certify equivalence.
 
 Start with [MVP architecture](docs/mvp-architecture.md). Follow [differential execution](docs/differential-execution.md) or [new behavior exploration](docs/behavioral-exploration.md) through [input generation](docs/input-generation.md), [comparison and grouping](docs/comparison.md), [shrinking](docs/shrinking.md) and [execution isolation](docs/execution-isolation.md). The optional [FF integration](docs/ff-integration.md) belongs to Full Framework.
 
@@ -211,8 +214,8 @@ Reading this specification requires no tools. The following prerequisites descri
 | PIT, JaCoCo and controlled agent access | Relevant comparison workflows in the benchmarks. No model account is required for deterministic MNM analysis. |
 | Rust toolchain | Future contributors building the core from source |
 
-Do not vendor a JDK or prebuilt application binaries. Document exact supported versions and any additional dependencies here when validated. A proposed `mnm doctor` would diagnose missing prerequisites before execution.
+Do not vendor a JDK or prebuilt application binaries. Document exact supported versions and any additional dependencies here when validated. `mnm doctor` only checks for the local Docker image today. It should later diagnose every missing prerequisite before execution.
 
 ### Next milestone
 
-Use the [frozen 0A protocol](benchmarks/0a/protocol.md) and [benchmark methodology](docs/benchmark-methodology.md) for historical sampling. Evaluate [0A regressions](docs/experiment-0a.md), [0B new behavior](docs/experiment-0b.md) and [0C test trust](docs/experiment-0c.md) independently. No scored gate has been established. The [roadmap](docs/roadmap.md) separates this work from later static verification.
+Run the [reach count](docs/experiments.md#reach-count) on small open source projects to learn how much ordinary code MNM can compare. Then build the [question loop](docs/question-loop.md) for plain methods. The [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.

@@ -27,7 +27,7 @@ Full and light describe incompatible starting scopes. Reject contradictory reque
 | `mnm compare --base <target>` | Added, removed, preserved and unresolved behavior |
 | `mnm scenarios` | Behavioral scenarios and executable coverage |
 | `mnm findings` | Persistent backlog filterable by priority, domain and disposition |
-| `mnm unresolved` | Grouped questions and technical blockers |
+| `mnm unresolved` | Every open question and technical blocker, grouped by shared answer |
 | `mnm acknowledge <id> --reason <text>` | Record an explicit bounded user decision about residual uncertainty |
 | `mnm simplify` / `mnm simplify --cascade` | Local or cascading proposal with preservation evidence |
 
@@ -87,7 +87,7 @@ Keep adjudication labels and future fixes outside agent-visible records until ev
 
 | Invocation | Role |
 |---|---|
-| `mnm doctor` | Check external prerequisites, project compatibility and available isolation |
+| `mnm doctor` | Extend the existing Docker image check to external prerequisites, project compatibility and available isolation |
 | `mnm explore <symbol>` | Inspect candidate behavior even when there is no predecessor |
 | `mnm reproduce <finding-id>` | Replay a stored case against identified artifacts |
 | `mnm reproduce --regressions` | Revisit approved historical examples |

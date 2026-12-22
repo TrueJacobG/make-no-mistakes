@@ -1,20 +1,37 @@
-# Technical validation plan
+# Measuring and validating MNM
 
-The [0A pilot](../benchmarks/0a/README.md) is runnable. The scored studies remain unrun. Experiment 0 uses public open-source history and labeled synthetic test controls. Experiments 1–5 use synthetic projects. Use authorized, disposable execution environments. Never use live customer data or production endpoints. Gradle only. Record unsupported cases instead of silently excluding them.
+The reach count comes first and needs no AI model. The question study follows once the [question loop](question-loop.md) works on plain methods. Experiments 1–5 qualify technology for [later capabilities](roadmap.md#later-capabilities) and run only when a roadmap step needs them. Nothing here has run yet.
 
-For each run retain exact tool and dependency versions, platform, module graph, compiler settings, fixture revision, expected mapping or verdict, actual output, misses, false positives, cold and warm durations, peak memory and conclusion. Compare like-for-like snapshots. Report adoption, narrower supported scope, rejection or further investigation. No performance numbers have been measured.
+Use authorized, disposable execution environments. Never use live customer data or production endpoints. Gradle only. For each run record the project and revision, tool and dependency versions, platform, settings, results, misses, false reports, blocked cases, duration and peak memory. Compare like-for-like snapshots. Record unsupported cases instead of silently excluding them.
 
-## 0. Validate three product hypotheses
+## Reach count
 
-Read the [shared benchmark protocol](benchmark-methodology.md) first. Use machine-readable records from the first case. Compare workflows on identical information. Keep later fixes separate. The outcome of each study informs its own capability.
+**Question.** On ordinary code, how many changed methods can MNM compare, and what stops it on the rest?
 
-| Order | Question | Decision |
-|---|---|---|
-| [0A](experiment-0a.md) | Does differential execution expose serious missed regressions? | Q36 incremental catches and Q40 human noise |
-| [0B](experiment-0b.md) | Can exploration find missed scenarios in newly introduced behavior? | Proposed independent defect and noise thresholds |
-| [0C](experiment-0c.md) | Does auditing identify weak or misleading tests? | Proposed category-level precision and recall |
+1. Write down the project list and the rule for picking commits before running anything. A proposed start is five small [open source projects](open-source.md) and the 20 most recent commits in each that change Java production code.
+2. Read the code first. Then run `mnm check` on each commit against its parent in a disposable clone.
+3. Count changed methods and constructors as compared, failed, not run, unsupported or never compiled. Break unsupported ones down by the type or construct that blocked them. Leave out compiler-generated members.
+4. Publish totals per project, including projects where nothing worked.
 
-These studies precede substantial investment in the broader engine. The remaining experiments qualify candidate technologies as needed. No study has run. The exact protocol must be settled before selecting cases.
+There is no pass mark. The result orders the work on normal Java code and gives later steps a number to improve.
+
+## Question study
+
+**Question.** Do MNM's questions expose real bugs or missing decisions that the author, the agent and the tests overlooked?
+
+Use small projects and changes with known outcomes, including changes with nothing wrong. Keep the later fix hidden from the agent. Give one agent the usual tools and another the same tools plus MNM.
+
+| Count | Meaning |
+|---|---|
+| Questions that exposed a confirmed bug | Main benefit |
+| Questions that exposed a missing decision | Main benefit |
+| Questions a collected source already answered | The lookup failed |
+| Repeated or meaningless questions | Noise. Q40 proposed at most 20%. |
+| Known bugs with no question | Misses |
+
+Choose the sample, the scoring rules and the threshold before selecting cases. Every open question is still shown to the user. Reduce noise by improving questions and lookup, never by hiding questions.
+
+This replaces [0A](experiment-0a.md) (Q67). [0B](experiment-0b.md) asks a similar question about new code, and its case selection may be reused. [0C](experiment-0c.md) stays a separate proposal about test quality. The [benchmark methodology](benchmark-methodology.md) still applies to blinding, records and noise.
 
 ## 1. Link source to compiler evidence
 
