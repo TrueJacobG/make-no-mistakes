@@ -150,7 +150,7 @@ a skipped member lists every reason that applies:
 
 `reasons_from: "before"` means the reasons describe the old version: the new one has none, but there was nothing to compare it with.
 
-only changes to methods and constructors are listed. changed fields and other declarations are in `unverified_changes`, and so is every member here that isn't `compared`. methods inside an enum constant's body or an anonymous class count as part of their class's declarations. without a reference the list is empty, and when a run fails there is no list.
+only changes to methods and constructors are listed. changed fields and other declarations are in `unverified_changes`, and so is every member here that isn't `compared`. methods inside an enum constant's body, or inside an anonymous class in a field initializer, count as part of their class's declarations. without a reference the list is empty, and when a run fails there is no list.
 
 ### license
 
