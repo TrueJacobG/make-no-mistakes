@@ -87,3 +87,7 @@ The expected result is unchanged sampled production behavior, one changed test p
 Run `mnm audit --junit4` in a disposable copy of the clean pinned checkout after replacing the single `count >= 1024d` with `count > 1024d` in BinaryByteUnit.java. The [JUnit report](junit4-edit.json) records 15 tests executed against each revision, zero failures on the reference and two failures after the synthetic edit. The tests were unchanged. This demonstrates that the existing suite already catches this change. The image provides JUnit 4.13.2 while the upstream build requests 4.13.1. This isolated subset cannot substitute for workflow A in the historical protocol.
 
 The separate `original_assertion_catches_regression_hidden_by_weaker_test` fixture starts with a method returning 10, changes the result to 9 and replaces exact equality with positivity in its temporary checkout. The original test fails only against the new implementation. The edited test passes against both implementations. This is a review signal. Intent still needs independent evidence.
+
+## Scoring
+
+The [offline calculation guide](scoring.md) describes the input contract and synthetic threshold checks. No historical cases have been scored.
