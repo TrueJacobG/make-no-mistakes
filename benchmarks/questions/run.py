@@ -99,6 +99,9 @@ case "$1" in
 esac
 """)
     script.chmod(0o755)
+    # Docker mounts an empty folder where it does not share the path. Find that out before a run.
+    if subprocess.run([str(script), "sh", "test -d src"]).returncode:
+        sys.exit(f"the container cannot see {folder / 'project'}; does Docker share that path?")
     return script
 
 
@@ -121,7 +124,10 @@ def agent(folder, text, options, schema=None, commands=(), tools="Read,Write,Edi
         "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--strict-mcp-config",
         "--disable-slash-commands", "--no-session-persistence", "--max-budget-usd", DOLLARS, "--tools", tools,
         "--disallowedTools", *(f"Read(/{path}/**)" for path in closed_folders(options)),
+        *(f"Edit(/{path}/**)" for path in options.open),
     ]
+    for path in options.open:
+        command += ["--add-dir", str(path)]
     allowed = [f"Bash({one}:*)" for one in commands] + options.allow
     if allowed:
         command += ["--allowedTools", *allowed]
@@ -256,6 +262,8 @@ def main():
                              help="a folder no role may read; replaces ~/DEV")
             one.add_argument("--allow", action="append", default=[],
                              help="a permission rule for something this machine's own instructions require")
+            one.add_argument("--open", type=pathlib.Path, action="append", default=[],
+                             help="a folder those instructions need, which every role may read and not edit")
         if step is judge:
             one.add_argument("--partial", action="store_true")
     options = parser.parse_args()
@@ -263,6 +271,7 @@ def main():
     if options.step_function is not observe:
         options.closed = [path.expanduser().resolve() for path in options.closed or [pathlib.Path("~/DEV")]]
         options.key = options.key.expanduser().resolve()
+        options.open = [path.expanduser().resolve() for path in options.open]
         if any(options.work.is_relative_to(path) for path in closed_folders(options)):
             sys.exit("--work must lie outside every folder that is closed to the agents")
     for name in ("junit", "mnm"):

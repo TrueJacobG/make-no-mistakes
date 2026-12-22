@@ -18,7 +18,9 @@
 
 The user's own settings, hooks and global instructions stay on. They are part of how this user's agent normally works, and the hooks are safety checks. Record them with the results.
 
-Those instructions may require something before work starts, such as a policy check. An agent that cannot do it stops. Give the runner a permission rule for it with `--allow`. If the file it needs lies under `~/DEV`, replace that folder with `--closed` and the folders that do need closing. Use the same options for every role, and record them.
+Those instructions may require something before work starts, such as a policy check. An agent that cannot do it stops. Give the runner a permission rule for the command with `--allow`, and name a folder it needs with `--open`: the roles may read that folder and not edit it. If the folder lies under `~/DEV`, replace `~/DEV` with `--closed` and the folders that do need closing. Use the same options for every role, and record them. A run's record holds whatever those instructions printed, so do not publish records without reading them.
+
+Docker must share the work folder, or the container sees an empty one. The runner checks this before each run.
 
 `box` runs a command in a container without a network that holds only the run's copy of the project. `box test` compiles with `javac` and runs JUnit. `box sh '<command>'` runs anything else. The starting projects have a Gradle build, and the study compiles them without it, because Gradle cannot fetch JUnit offline.
 
