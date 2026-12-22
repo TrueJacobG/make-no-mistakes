@@ -8,10 +8,7 @@ Use authorized, disposable execution environments. Never use live customer data 
 
 **Question.** On ordinary code, how many changed methods can MNM compare, and what stops it on the rest?
 
-1. Write down the project list and the rule for picking commits before running anything. A proposed start is five small [open source projects](open-source.md) and the 20 most recent commits in each that change Java production code.
-2. Read the code first. Then run `mnm check` on each commit against its parent in a disposable clone.
-3. Count changed methods and constructors as compared, failed, not run, unsupported or never compiled. Break unsupported ones down by the type or construct that blocked them. Leave out compiler-generated members.
-4. Publish totals per project, including projects where nothing worked.
+Five small open source projects are recorded, with up to 20 commits each. The [protocol](../benchmarks/reach/README.md) has the projects, the commits, the counting rules and the files to produce. MNM first has to say why it skips a method, which is [task 1.1](work-plan.md#11-say-why-a-method-was-skipped).
 
 There is no pass mark. The result orders the work on normal Java code and gives later steps a number to improve.
 

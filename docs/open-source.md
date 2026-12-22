@@ -4,7 +4,7 @@ MNM is tested on small open source Java projects (Q68). They are real code, anyo
 
 ## Choosing projects
 
-Pick small Java projects that build with Gradle, have a clear license and can run in the [isolated environment](execution-isolation.md). Move to small Spring applications when the [roadmap](roadmap.md) reaches them. Read the code before running it. Record the project, the exact revision and why it was chosen. Keep the projects MNM cannot handle in the record.
+Pick small Java projects that build with Gradle, have a clear license and can run in the [isolated environment](execution-isolation.md). Move to small Spring applications when the [roadmap](roadmap.md) reaches them. Read the code before running it. Record the project, the exact revision and why it was chosen. Keep the projects MNM cannot handle in the record. The first five are chosen in the [reach protocol](../benchmarks/reach/README.md).
 
 ## From finding to contribution
 

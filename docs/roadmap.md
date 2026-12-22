@@ -2,6 +2,8 @@
 
 **Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [question loop](question-loop.md) is not built. No study has run.
 
+The [work plan](work-plan.md) splits the steps into tasks and shows what is ready to start.
+
 Java comes first and gets finished before another language starts (Q66). Until then MNM is tested on [small open source projects](open-source.md).
 
 ## Java, in order
