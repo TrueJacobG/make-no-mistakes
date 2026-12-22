@@ -1,6 +1,6 @@
 # Question and decision records
 
-**Status.** Proposed. Nothing here is implemented. Tasks 2.2 to 2.4 in the [work plan](work-plan.md) build it and may change it. The behavior it serves is in [the question loop](question-loop.md).
+**Status.** `mnm questions` implements the fixture, the rule and the question report. Answers and saved decisions are still proposed. Tasks 2.3 and 2.4 in the [work plan](work-plan.md) build them and may change them. The behavior it serves is in [the question loop](question-loop.md).
 
 ## The fixture
 
@@ -27,7 +27,7 @@ A supplied source says: “Orders of 100.00 or more ship free.” Nothing mentio
 | Negative | −1 and the lowest `int` | 500 | Open, one question listing both inputs |
 | Ordinary | Any other sampled total | 500 below the limit, 0 above | Below is open and shares the question just below the limit. Above is decided by the source. |
 
-This gives three open questions: the normal price, zero and negative totals.
+This gives three open questions: the normal price, zero and negative totals. Until sources can answer (task 2.3), the question at the limit is open too, so `mnm questions` prints four.
 
 ## What counts as one question
 
@@ -42,9 +42,18 @@ A starting rule, to be judged by the questions it produces.
 
 Order questions by exceptions first, then differences from the previous version, then values next to a limit, then the rest.
 
+How the first version applies the rule:
+
+- A limit is a number in the code where the outcome changes between two sampled inputs that differ by one. The group holding the number is `limit:N`, its neighbors are `below:N` or `above:N`.
+- A text or byte array has a length limit, `length:N`, only between inputs that differ in length alone.
+- More than three different return values for one parameter and class become one question with `varies`.
+- A second question with the same method, parameter and class gets `:2` after its ID.
+- A constructor that throws while a method's object is built counts towards that constructor's questions.
+- The differences from a previous version are task 2.6.
+
 ## Question
 
-`mnm questions` prints one report. Field names are proposals, the numbers are illustrative and only one question is shown.
+`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. `decided_by_user`, `decided_by_source`, `violated`, `previous` and `sources_checked` come with tasks 2.3 to 2.6 and are not printed yet. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
 
 ```json
 {

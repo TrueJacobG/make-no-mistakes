@@ -27,8 +27,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [1.2 Reach counter](#12-reach-counter) | done | 1.1 set the report fields |
 | [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | ready | 1.2 |
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | done | 1.1 |
-| [2.2 Turn observations into questions](#22-turn-observations-into-questions) | ready | 2.1 |
-| [2.3 Save answers](#23-save-answers) | waiting | 2.2 |
+| [2.2 Turn observations into questions](#22-turn-observations-into-questions) | done | 2.1 |
+| [2.3 Save answers](#23-save-answers) | ready | 2.2 |
 | [2.4 Recheck decisions](#24-recheck-decisions) | waiting | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | waiting | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
@@ -124,6 +124,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - Methods that could not run are listed as not checked, with the reason from task 1.1.
 - The same source gives the same question IDs in the same order.
 - The rule was tried on one library from the reach count. The pull request says how many questions it produced and shows ten of them unedited.
+
+**Built.** `mnm questions`, described in the [README](../README.md#ask-about-it). On `brigadier` it gave 178 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule.
 
 ### 2.3 Save answers
 
