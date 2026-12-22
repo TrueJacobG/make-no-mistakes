@@ -24,7 +24,8 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | File | Responsibility |
 |---|---|
 | `src/main.rs` | Commands, help, exit codes, and the older `compare` and `demo` route |
-| `src/check.rs` | Revision choice, listing, the 128 slots per side, comparison, report |
+| `src/check.rs` | Revision choice, listing, the 128 slots per side, running a batch of targets, comparison, report |
+| `src/explore.rs` | `mnm explore`: every method of one version, batch by batch, saved under `.mnm/.local/` |
 | `src/snapshot.rs` | Reading sources and running Git safely |
 | `src/inputs.rs` | Numbers taken from changed lines |
 | `src/cases.rs` | Values per type and combinations, up to 400 per method |
@@ -45,12 +46,13 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 ## Things that surprise people
 
 - Rust and Java talk through plain lines of text. `list` in `check.rs` reads what `inventory` in `Probe.java` prints. Change both together, and keep rejecting anything unexpected.
-- `why` lines explain skipped members, only for classes in changed files. A new reason goes in `reasons` in `Probe.java`, `REASONS` in `check.rs` and the README table. The signature must match what `Outline.java` writes for the same member.
+- `why` lines explain skipped members, for classes in changed files, or for every class under `mnm explore`. A new reason goes in `reasons` in `Probe.java`, `REASONS` in `check.rs` and the README table. The signature must match what `Outline.java` writes for the same member.
 - A project's code can print or write anything. Treat every line from the container as untrusted.
 - A failure must never look like “no difference”. When adding a case that cannot be compared, make sure `behavior` in `check.rs` reports it as `inconclusive` or lists it.
 - Temporary folders are created in the current directory, because Docker has to mount them. They are ignored by Git.
 - The Java files are built into the binary with `include_str!`. Rebuild after editing them.
-- String results are hidden in reports, except in the pinned demo. The planned `mnm questions` will show them (Q69).
+- `explore` trusts its own saved batches only. It refuses files Git tracks, because a committed one could fake an observation.
+- String results are hidden in reports, except in the pinned demo. `explore` saves them locally. The planned `mnm questions` will show them (Q69).
 - A static method with only the older parameter types (`int`, `long`, `boolean`, `String`, enums) always runs. Everything else competes for the remaining slots, and what does not fit is listed in `not_run`.
 
 ## Adding a parameter type

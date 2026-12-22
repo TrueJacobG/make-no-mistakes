@@ -47,6 +47,7 @@ if [[ "$1" == "@inventory" ]]; then
     java -Xmx256m -cp /tmp/tool Outline /snapshot >members || exit 34
   fi
   cat members
+  if [[ -f /snapshot/explain-all ]]; then echo '*' >members; fi
   for i in $(cat compiled); do
     echo "module $i"
     java -Xmx96m -cp ".:$(cat "classpath-$i")" Probe "/tmp/buildrun/classes/$i" /tmp/buildrun/members || exit 33

@@ -874,6 +874,7 @@ public final class Probe {
         for (String line : Files.readAllLines(members)) {
             String[] fields = line.split(" ");
             if (fields.length == 5 && fields[0].equals("member")) names.add(fields[2]);
+            if (line.equals("*")) names.add(line);
         }
         return names;
     }
@@ -885,7 +886,7 @@ public final class Probe {
                 name = name.substring(0, name.length() - 6);
                 if (name.endsWith("package-info") || name.equals("module-info")) continue;
                 Class<?> owner = Class.forName(name, false, Probe.class.getClassLoader());
-                if (changed.contains(name)) explain(report, owner);
+                if (changed.contains("*") || changed.contains(name)) explain(report, owner);
                 Constructor<?> simplest = simplestConstructor(owner);
                 boolean constructibleClass = !Modifier.isAbstract(owner.getModifiers())
                         && !owner.isEnum() && publiclyAccessible(owner);

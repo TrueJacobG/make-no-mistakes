@@ -2631,3 +2631,261 @@ public class Box {
         .unwrap();
     assert_eq!(hidden["access"], "private", "{report}");
 }
+
+fn explore_in(dir: &std::path::Path) -> (Option<i32>, serde_json::Value) {
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(dir)
+        .arg("explore")
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        serde_json::from_slice(&output.stdout).unwrap(),
+    )
+}
+
+/// Every saved record, and the finished batch files in order.
+fn saved_in(
+    dir: &std::path::Path,
+    report: &serde_json::Value,
+) -> (Vec<serde_json::Value>, Vec<std::path::PathBuf>) {
+    let folder = dir.join(report["progress"].as_str().unwrap());
+    let mut files = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    files.sort();
+    let records = files
+        .iter()
+        .flat_map(|file| {
+            let data = std::fs::read(file).unwrap();
+            serde_json::from_slice::<Vec<serde_json::Value>>(&data).unwrap()
+        })
+        .collect();
+    (records, files)
+}
+
+#[test]
+fn explore_refuses_progress_that_git_tracks() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/A.java",
+            "package demo; public class A { public static int one(int n) { return n; } }",
+        ),
+        (".mnm/.local/explore/made-up", "[]"),
+    ]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(2), "{report}");
+    assert!(
+        report["reason"].as_str().unwrap().contains("Git tracks"),
+        "{report}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn explore_refuses_a_linked_progress_folder() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/A.java",
+        "package demo; public class A { public static int one(int n) { return n; } }",
+    )]);
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join(".mnm")).unwrap();
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(2), "{report}");
+    assert!(
+        report["reason"].as_str().unwrap().contains("symlinked"),
+        "{report}"
+    );
+    assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_runs_more_methods_than_one_check_and_continues_where_it_stopped() {
+    let methods = (0..150)
+        .map(|n| format!("public static int f{n}(int n) {{ return n > 7 ? 1 : 0; }}\n"))
+        .collect::<String>();
+    let source = format!(
+        "package demo; public class Many {{ {methods} \
+         public static void log(int n) {{ }} private static int hidden(int n) {{ return n; }} }}"
+    );
+    let dir = committed_project(&[("src/main/java/demo/Many.java", &source)]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["status"], "observed", "{report}");
+    assert_eq!(report["ran"], 150, "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+    assert_eq!(report["reused"], 0, "{report}");
+    assert!(report["runs"].as_u64().unwrap() >= 3, "{report}");
+    for (member, reason) in [
+        ("demo.Many.log(int)", "return_type:void"),
+        ("demo.Many.hidden(int)", "not_public"),
+        ("demo.Many.<init>()", "constructor_without_parameters"),
+    ] {
+        assert!(
+            report["skipped"].as_array().unwrap().iter().any(|entry| {
+                entry["member"] == member && entry["reasons"] == serde_json::json!([reason])
+            }),
+            "{member}: {report}"
+        );
+    }
+    let (records, files) = saved_in(dir.path(), &report);
+    let keys = records
+        .iter()
+        .map(|r| r["key"].as_str().unwrap().to_owned())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(keys.len(), 150);
+    for record in &records {
+        let rows = record["observations"].as_array().unwrap();
+        assert!(
+            rows.iter()
+                .any(|row| { row["input"] == 8 && row["result"]["value"] == "1" })
+        );
+    }
+    let untracked = Command::new("git")
+        .current_dir(dir.path())
+        .args(["status", "--porcelain"])
+        .output()
+        .unwrap();
+    assert!(untracked.stdout.is_empty(), "{untracked:?}");
+
+    // As if the run had stopped before its last batch.
+    let last = files.last().unwrap();
+    let lost = serde_json::from_slice::<Vec<serde_json::Value>>(&std::fs::read(last).unwrap())
+        .unwrap()
+        .len();
+    std::fs::remove_file(last).unwrap();
+    let resumed = explore_in(dir.path()).1;
+    assert_eq!(resumed["snapshot"], report["snapshot"], "{resumed}");
+    assert_eq!(resumed["ran"], 150, "{resumed}");
+    assert_eq!(resumed["reused"], 150 - lost, "{resumed}");
+    assert_eq!(resumed["runs"], 1, "{resumed}");
+
+    let (_, check) = check_in(dir.path(), &[]);
+    assert_eq!(
+        check["reason"], "too many public static methods for the pilot",
+        "{check}"
+    );
+
+    std::fs::write(
+        dir.path().join("src/main/java/demo/Many.java"),
+        "package demo; public class Many { public static int f0(int n) { return 0; } }",
+    )
+    .unwrap();
+    let changed = explore_in(dir.path()).1;
+    assert_ne!(changed["snapshot"], report["snapshot"], "{changed}");
+    assert_eq!(changed["discarded_previous"], true, "{changed}");
+    assert_eq!(changed["reused"], 0, "{changed}");
+    assert_eq!(changed["ran"], 1, "{changed}");
+    assert!(
+        !dir.path()
+            .join(report["progress"].as_str().unwrap())
+            .exists()
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_gets_past_a_method_that_stops_the_container() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Jobs.java",
+        "package demo; public class Jobs { \
+         public static int a(int n) { return n; } \
+         public static int stop(int n) { \
+             ProcessHandle p = ProcessHandle.current().parent().orElse(null); \
+             while (p != null && p.pid() > 1) { \
+                 ProcessHandle next = p.parent().orElse(null); p.destroyForcibly(); p = next; } \
+             return n; } \
+         public static int z(int n) { return -n; } }",
+    )]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(2), "{report}");
+    assert_eq!(report["ran"], 2, "{report}");
+    assert_eq!(report["failed"], 1, "{report}");
+    assert_eq!(
+        report["failures"][0]["method"], "demo.Jobs.stop(int)",
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_does_not_count_what_never_ran_and_tries_failures_again() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Closed.java",
+            "package demo; public class Closed { \
+             public Closed(int n) { throw new IllegalStateException(); } \
+             public int f(int x) { return x; } }",
+        ),
+        (
+            "src/main/java/demo/Clock.java",
+            "package demo; public class Clock { \
+             public static long now(int n) { return System.nanoTime(); } \
+             public static int same(int n) { return n; } }",
+        ),
+    ]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(2), "{report}");
+    assert_eq!(report["failed"], 1, "{report}");
+    assert!(
+        report["not_run"].as_array().unwrap().iter().any(|entry| {
+            entry["method"] == "demo.Closed.f(int)"
+                && entry["reason"] == "constructor threw on all sampled inputs"
+        }),
+        "{report}"
+    );
+    // The constructor itself ran and threw, and `same` ran.
+    assert_eq!(report["ran"], 2, "{report}");
+    let again = explore_in(dir.path()).1;
+    assert_eq!(again["reused"], 3, "{again}");
+    assert_eq!(again["runs"], 1, "{again}");
+    assert_eq!(again["failed"], 1, "{again}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_runs_large_results_one_after_another() {
+    let fields = (0..71)
+        .map(|n| format!("private int f{n}; "))
+        .collect::<String>();
+    let source = format!(
+        "package demo; public class Wide {{ {fields} \
+         public int a(int x, int y) {{ return x; }} \
+         public int b(int x, int y) {{ return y; }} \
+         public int c(int x, int y) {{ return 0; }} }}"
+    );
+    let dir = committed_project(&[("src/main/java/demo/Wide.java", &source)]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["ran"], 3, "{report}");
+    // Each result is too large to share a run.
+    assert_eq!(report["runs"], 3, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_leaves_out_a_method_it_cannot_plan_wherever_it_sits() {
+    let long = "A".repeat(300);
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Name.java",
+            &format!("package demo; public enum Name {{ {long} }}"),
+        ),
+        (
+            "src/main/java/demo/Pick.java",
+            "package demo; public class Pick { \
+             public static int a(Name name) { return 1; } \
+             public static int z(int n) { return n; } }",
+        ),
+    ]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+    assert_eq!(report["ran"], 1, "{report}");
+    assert_eq!(
+        report["not_run"][0]["method"], "demo.Pick.a(demo.Name)",
+        "{report}"
+    );
+}
