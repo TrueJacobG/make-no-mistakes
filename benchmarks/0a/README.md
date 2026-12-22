@@ -56,7 +56,7 @@ The [automatic control](automatic-control.json) runs the installed `mnm check` i
 
 ## Next step
 
-Run the [reach count](../../docs/experiments.md#reach-count). It needs no model and is separate from this smoke test.
+Run the [reach count](../reach/README.md). It needs no model and is separate from this smoke test.
 
 ## Typed method pilot
 

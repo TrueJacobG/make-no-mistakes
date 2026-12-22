@@ -1,0 +1,209 @@
+# Work plan
+
+The [roadmap](roadmap.md) says what to build and in which order. This page splits it into tasks an agent can pick up. Read the [agent instructions](../AGENTS.md) and the [code map](code-map.md) first.
+
+## How to take a task
+
+1. Pick the first task marked **ready** whose dependencies are done. Check open pull requests and branches so two agents do not build the same thing.
+2. Work on one branch per task. In that pull request change the task's status here, and update the docs that describe the behavior you changed.
+3. Meet every line under “Done when”. Add tests for new behavior. Never change an existing test expectation without the user's confirmation.
+4. If the task turns out wrong or too large, say so in the pull request and edit this page. Do not quietly deliver less.
+
+| Status | Meaning |
+|---|---|
+| ready | Can start now |
+| waiting | Needs another task first |
+| in progress | Somebody has a branch |
+| needs the user | Blocked on a [decision](#decisions-only-the-user-can-make) |
+| done | Merged |
+
+Tasks that edit the same files should run one after another. Most tasks in steps 1 to 3 touch `src/check.rs` or `java/Probe.java`.
+
+## Overview
+
+| Task | Status | Depends on |
+|---|---|---|
+| [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | ready | Nothing |
+| [1.2 Reach counter](#12-reach-counter) | waiting | 1.1 sets the report fields |
+| [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | waiting | 1.2 |
+| [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | waiting | 1.1 |
+| [2.2 Turn observations into questions](#22-turn-observations-into-questions) | waiting | 2.1 |
+| [2.3 Save answers](#23-save-answers) | waiting | 2.2 |
+| [2.4 Recheck decisions](#24-recheck-decisions) | waiting | 2.3 |
+| [2.5 Check the protecting test](#25-check-the-protecting-test) | waiting | 2.3 |
+| [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
+| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
+| [3.x Normal Java code](#step-3-normal-java-code) | waiting | 1.3 sets the order |
+| `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
+
+## Step 1: measure
+
+### 1.1 Say why a method was skipped
+
+**Problem.** `unsupported_before` and `unsupported_after` list signatures without a reason. The report also never lists changed methods that were compared, only the changed ones that were not (`unverified_changes`). A count cannot be built from that.
+
+**Build.** Give every skipped method and constructor one reason. Report every changed member with its result. `inventory` in `java/Probe.java` decides what is skipped, and `list` and `behavior` in `src/check.rs` read it.
+
+| Reason to report | When the helper skips today |
+|---|---|
+| `not_public` | The method or constructor is not public |
+| `owner_not_public` | The class or an enclosing class is not public |
+| `owner_abstract` | Abstract class or interface, for an instance method |
+| `enum_receiver` | Instance method of an enum or of one of its constants |
+| `no_supported_constructor` | No public constructor takes only supported types |
+| `too_many_parameters` | More than four |
+| `parameter_type` | A type the helper cannot build. Include the type. |
+| `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
+| `static_without_parameters` | Static method with no parameters |
+| `unsafe_name` | A name that would break the wire format |
+
+**Done when**
+
+- Every skipped entry has a reason, and type reasons name the type.
+- Several reasons can apply. Report all of them in a fixed order, so a count does not depend on which check ran first.
+- Constructors without parameters, and those of abstract, enum and non-public classes, are not listed at all today. Changed ones get a result too.
+- Each changed method and constructor appears once with its result: compared, failed, not run, skipped or not compiled.
+- The existing fields keep their names and meaning. New fields are described in the [README](../README.md).
+- One test per reason, and one showing that a changed private method is reported as `not_public`.
+
+### 1.2 Reach counter
+
+**Build.** A small tool that runs `mnm check` on recorded commits and adds up the results. Follow `examples/score_0a.rs`, which is a separate example and not part of the CLI. The input, output and counting rules are in the [reach protocol](../benchmarks/reach/README.md).
+
+**Done when**
+
+- Running it twice on the same input gives the same totals.
+- A commit that fails to build or crashes MNM is counted, never dropped.
+- A test covers the counting with recorded sample reports and needs no Docker.
+
+### 1.3 Run and publish the reach count
+
+**Do.** Follow the [reach protocol](../benchmarks/reach/README.md) with the recorded projects. Read a project's code before running it.
+
+**Done when**
+
+- Results for all five projects are in `benchmarks/reach/`, including those where nothing worked.
+- A summary ranks the reasons by how many changed methods each one blocks.
+- [Step 3](#step-3-normal-java-code) is reordered to match, and the roadmap status is updated.
+
+## Step 2: question loop
+
+The behavior is described in [the question loop](question-loop.md). The [record format](question-records.md) proposes the questions, answers and saved decisions. All of it is a proposal until task 2.2 has tried it on a real library.
+
+### 2.1 Run a whole repository without a reference
+
+**Problem.** `mnm check` explores without a reference only when a repository has no parent commit. New methods show one input for each distinct outcome, and at most 12 of them. For the shipping fixture that is 0 and 10000, so the result for a negative total is lost. More than 128 public static methods with the older parameter types on one side stop the whole run with an error.
+
+**Build.** A way to run the current version alone over every supported method, in batches.
+
+**Done when**
+
+- A fixture with more than 128 such methods completes, and every method is either run or listed with a reason.
+- The outcome of every input is available to the next step.
+- A run that is interrupted can continue without repeating finished batches, and notices when the source changed in between.
+- `mnm check` behaves as before.
+
+### 2.2 Turn observations into questions
+
+**Build.** The proposed `mnm questions` command. Group outcomes using the [starting rule](question-records.md#what-counts-as-one-question).
+
+**Done when**
+
+- The shipping fixture in the record format gives exactly the questions listed there.
+- Every observed outcome belongs to a question or a decision. A test checks that nothing is left over.
+- A method that returns text shows it in the question, following the [text rules](question-records.md#text-results). `mnm check` still hides text.
+- Methods that could not run are listed as not checked, with the reason from task 1.1.
+- The same source gives the same question IDs in the same order.
+- The rule was tried on one library from the reach count. The pull request says how many questions it produced and shows ten of them unedited.
+
+### 2.3 Save answers
+
+**Build.** Accept answers as JSON on standard input, as `mnm review --assess` does, and save them as [decisions](question-records.md#saved-decision). Reuse the checks in `assess` in `src/review.rs`: a snapshot key, bounded text and rejection of the whole input on any error.
+
+**Done when**
+
+- Answers from the user and from a source are kept apart and listed apart.
+- Two sources that disagree leave the question open and show both.
+- A stale snapshot, an unknown question or a malformed answer changes nothing on disk.
+- A decision can replace an earlier one and keeps a link to it. Nothing is deleted.
+
+### 2.4 Recheck decisions
+
+**Build.** Run each decision's examples against the current code and set its [state](question-loop.md#states).
+
+**Done when**
+
+- Changing `>=` to `>` in the fixture reports the decision about 100 as violated, with the expected and observed result.
+- A decision whose method is gone is listed for review and never dropped.
+- A decision that cannot be run is not checked. It never counts as decided.
+
+### 2.5 Check the protecting test
+
+**Problem.** The JUnit runners return totals for the whole suite. They cannot run one named test or say which test failed. They accept a single root module with no outside libraries.
+
+**Build.** Run the test linked to a decision. Then change the decided behavior in a disposable copy and require that test to fail. `src/experiment.rs` already swaps operators, but across the whole project. It has to be limited to the decided method.
+
+**Done when**
+
+- A test asserting the result at 100 is reported as protecting. A test asserting only at 50 is not.
+- If no available change alters the decided result, the report says protection is unconfirmed.
+- The working copy is never edited, and no existing test is changed.
+
+### 2.6 Questions for a branch
+
+**Build.** The same command against a target branch, using the reference selection that `mnm check` uses.
+
+**Done when**
+
+- A changed threshold gives one question that shows both results and asks whether the change was intended.
+- A new method gives the same questions as in a full run.
+- A question raised through an unchanged caller in another module is included.
+- Older open questions are counted separately and do not make the branch look finished or unfinished.
+
+### 2.7 Prove the loop end to end
+
+**Do.** Take one library from the reach count to zero open questions. The user answers what no source settles.
+
+**Done when**
+
+- The run, the answers, the unchecked list and the tests are recorded.
+- A later change that breaks a decision is reported.
+- [Agent integration](agent-integration.md) and the README describe the real commands, and step 2 is marked done in the roadmap.
+
+## Step 3: normal Java code
+
+Task 1.3 decides the order. These are the known gaps in the current code.
+
+| Gap | Where it stops today |
+|---|---|
+| Lists, sets, maps, `Optional`, and arrays other than `byte[]` | `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs` |
+| `BigDecimal`, `BigInteger`, `UUID`, dates and times | The same places |
+| Objects as parameters, and constructors that need them | `supportedConstructor`, `simplestConstructor` |
+| Objects as results | `returns` in `java/Probe.java`. Receiver state and byte arguments are already digested, which may be reusable. |
+| Methods on enum constants | `simplestConstructor` returns nothing for an enum |
+| Code written by annotation processors, such as Lombok | `java/Build.java` compiles with `-proc:none` on purpose. A processor is untrusted code, so this needs a design that keeps [isolation](execution-isolation.md). |
+| Tests with outside libraries or several modules | `run` in `src/junit.rs` refuses them |
+| Resources and generated sources | Never staged |
+
+For each new type decide how it is built, compared, shown and shortened, and add it to [input generation](input-generation.md) and [comparison](comparison.md). A type is supported only when results that differ are reported as different and equal ones are not.
+
+**Step done when** the reach count is repeated on the same commits, the main blockers are gone and the before and after totals are published.
+
+## Steps 4 to 7: the real application
+
+These are not split into tasks yet. Split each one here before starting it, using what the step before it taught.
+
+| Step | Settle first | First useful result |
+|---|---|---|
+| 4. Spring, Postgres, Liquibase | Annotation processing from step 3. How the application is built and started offline. How images are pinned. How a request is described and a changed row compared. | One controller with one table. Send a request at a boundary and ask about the response and the stored row. |
+| 5. RabbitMQ | How to tell that a consumer has finished | One consumer. Deliver a message twice and ask about the second result. |
+| 6. Failures | Which failures can be injected repeatably | A database error after a message was sent |
+| 7. Final check | The projects, the planted bugs and the passing score, agreed with the user before running | A written protocol |
+
+## Decisions only the user can make
+
+| Decision | Needed by | Until then |
+|---|---|---|
+| The passing score for the final check | Step 7 | Do not run it |
+
+Ask these in plain words with an example. Record the answer in the [decision register](decisions/index.md).

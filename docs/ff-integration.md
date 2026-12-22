@@ -17,7 +17,7 @@ FF already gathers evidence at intake from tickets, epics, linked specifications
 4. If two sources disagree, pass both. MNM turns that into a question.
 5. If a source could not be opened, say so. A missing source must not look like a missing rule.
 
-MNM checks each observed behavior against these rules and the saved decisions. The user is asked about the rest. Answers taken from a source are listed with their reference so the user can overrule them. The exchange format is not designed yet. Without FF, any agent can supply the same information.
+MNM checks each observed behavior against these rules and the saved decisions. The user is asked about the rest. Answers taken from a source are listed with their reference so the user can overrule them. The [answer format](question-records.md#answer) is a proposal. Without FF, any agent can supply the same information.
 
 ## Proposed workflow after review
 

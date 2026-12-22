@@ -1,6 +1,6 @@
 # Proposed CLI and configuration
 
-See the [README](../README.md) for the actual 0A commands and their limitations. The pilot supports `mnm check [repo] [--base REF]` as a conservative scan of supported methods. The broader interface and precise incremental behavior below remain proposed.
+See the [README](../README.md) for the actual commands and their limitations. The pilot supports `mnm check [repo] [--base REF]` as a conservative scan of supported methods. The broader interface and precise incremental behavior below remain proposed.
 
 ## Checks
 
@@ -27,7 +27,7 @@ Full and light describe incompatible starting scopes. Reject contradictory reque
 | `mnm compare --base <target>` | Added, removed, preserved and unresolved behavior |
 | `mnm scenarios` | Behavioral scenarios and executable coverage |
 | `mnm findings` | Persistent backlog filterable by priority, domain and disposition |
-| `mnm unresolved` | Every open question and technical blocker, grouped by shared answer |
+| `mnm questions` | Every open question and everything not checked. Accepts answers. See the [record format](question-records.md). |
 | `mnm acknowledge <id> --reason <text>` | Record an explicit bounded user decision about residual uncertainty |
 | `mnm simplify` / `mnm simplify --cascade` | Local or cascading proposal with preservation evidence |
 
@@ -69,7 +69,7 @@ Define exit codes, schema compatibility, script behavior on partial results and 
 
 ## First experiment output
 
-The first consumer is an agent. Structured evidence starts with 0A, even before a stable command interface exists. The proposed fields below are a semantic contract. Serialization, exact names and exit values remain open.
+The first consumer is an agent. Structured evidence started with the pilot, even before a stable command interface exists. The proposed fields below are a semantic contract. Serialization, exact names and exit values remain open.
 
 | Record | Required distinctions |
 |---|---|
