@@ -929,8 +929,8 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
 pub(crate) struct Hints {
     pub ints: Vec<i64>,
     pub longs: Vec<i64>,
-    literals: Vec<i64>,
-    decimals: Vec<f64>,
+    pub literals: Vec<i64>,
+    pub decimals: Vec<f64>,
     /// Some numbers in the sources were left out.
     pub limited: bool,
 }
