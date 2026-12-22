@@ -427,6 +427,7 @@ fn check(mut record: Value, id: &str) -> Result<Value> {
     if !link.is_null() && link.as_str().and_then(number).is_none() {
         return Err("replaces is not a decision ID".into());
     }
+    linked(&record)?;
     record["expected"] = expected(&record["expected"], &types, &method)?.into();
     Ok(record)
 }
@@ -737,6 +738,37 @@ fn judge(
         return ("not_checked", json!({"reason":why,"inputs":missing}));
     }
     ("satisfied", Value::Null)
+}
+
+/// Whether the code agrees with a decision: `satisfied`, `violated` or `not_checked`.
+pub fn holds(
+    record: &Value,
+    seen: &BTreeMap<String, Seen>,
+    not_run: &BTreeMap<String, String>,
+) -> &'static str {
+    judge(record, seen, not_run).0
+}
+
+/// The test a decision names, as a path under `src/test/java/` and a method name.
+pub fn linked(record: &Value) -> Result<Option<(String, String)>> {
+    let test = &record["test"];
+    if test.is_null() {
+        return Ok(None);
+    }
+    let test = object(test, &["path", "method"], "test")?;
+    let path = test.get("path").and_then(Value::as_str).unwrap_or_default();
+    let method = test
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let class = path
+        .strip_prefix("src/test/java/")
+        .and_then(|p| p.strip_suffix(".java"))
+        .ok_or("test.path is a Java file under src/test/java/")?;
+    if !class.split('/').all(identifier) || !identifier(method) {
+        return Err("test.path and test.method must be plain names".into());
+    }
+    Ok(Some((path.to_owned(), method.to_owned())))
 }
 
 /// Sets each decision's `check`, lists the ones the code contradicts and the ones that could not

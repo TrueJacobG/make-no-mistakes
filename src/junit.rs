@@ -10,7 +10,7 @@ pub enum Engine {
 }
 
 impl Engine {
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Four => "junit4",
             Self::Five => "junit5",
@@ -18,7 +18,7 @@ impl Engine {
     }
 }
 
-fn platform() -> Result<Vec<u8>> {
+pub(crate) fn platform() -> Result<Vec<u8>> {
     let path = PathBuf::from(std::env::var_os("MNM_JUNIT5_JAR").ok_or("missing platform")?);
     if !path.is_absolute() || !path.is_file() {
         return Err("invalid platform".into());
@@ -40,6 +40,7 @@ pub(crate) fn run(
     tests: &Snapshot,
     image: &str,
     probes: usize,
+    only: Option<&str>,
 ) -> Result<(Value, Vec<(u64, u64)>)> {
     let dir = tempfile::tempdir_in(std::env::current_dir()?)?;
     let root = dir.path().join("snapshot");
@@ -73,6 +74,16 @@ pub(crate) fn run(
     }
     fs::write(root.join("Trace.java"), include_str!("../java/Trace.java"))?;
     fs::write(root.join("count"), probes.to_string())?;
+    if let Some(only) = only {
+        // Written to a file, so that nothing about the name reaches a shell.
+        if !only
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_$.#".contains(c))
+        {
+            return Err("invalid test name".into());
+        }
+        fs::write(root.join("only"), only)?;
+    }
     let output = sandbox::batch(&root, &format!("@{}", engine.key()), image)?;
     let mut lines = output.lines();
     let summary = parse(engine, lines.next().ok_or("missing summary")?)?;
@@ -177,7 +188,7 @@ pub fn attach(
             let Some(production) = production else {
                 continue;
             };
-            match run(engine, &jar, production, tests, &image, 0) {
+            match run(engine, &jar, production, tests, &image, 0, None) {
                 Ok((summary, _)) => {
                     if summary["run"] != 0 {
                         review["executed"] = json!(true);
@@ -216,7 +227,7 @@ pub fn attach(
             Err("requires a complete passing candidate run")
         } else {
             crate::experiment::measure(candidate, limit, baseline, |production, tests, probes| {
-                run(engine, &jar, production, tests, &image, probes).ok()
+                run(engine, &jar, production, tests, &image, probes, None).ok()
             })
         };
         match result {

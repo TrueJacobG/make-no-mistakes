@@ -67,7 +67,7 @@ fn scratch() -> Result<tempfile::TempDir> {
 }
 
 /// Files that commonly hold credentials are never handed to a networked build.
-fn secret(path: &str) -> bool {
+pub(crate) fn secret(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     if name.ends_with(".gradle") || name.ends_with(".gradle.kts") {
         return false;

@@ -151,6 +151,31 @@ One JSON file per decision under `.mnm/decisions/` in the checked project, meant
 
 In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. The next run reports it as violated, with 500 as the observed result.
 
+## Protecting tests
+
+The agent writes the test, then names it in the saved decision as `"test": {"path": ..., "method": ...}`. The path is under `src/test/java/`. `mnm questions --protection` checks each decision that the code satisfies:
+
+1. Run the named JUnit method alone on the code as it is. It has to run once and pass.
+2. Change one comparison or arithmetic operator in the decided method, in a disposable copy of the project. At most 8 operators, comparisons first.
+3. Explore the copy, to see whether the change alters what the decision expects.
+4. If it does, the named test has to fail on that copy.
+5. An operator can change many results at once. So for each expected input, the method is also changed to give another result at that input only, and the test has to fail on each. This is how a test that asserts only at 50 is told from one that asserts at 100.
+
+Every run of the test is done twice, and both have to agree.
+
+Each decision gets `protection`, and the report counts them by state. The working copy and the tests are never edited.
+
+| State | Means |
+|---|---|
+| `protecting` | Every change was judged, and the test failed on each that altered a decided result, including one for each expected input alone. |
+| `not_protecting` | A change altered a decided result and the test still passed. |
+| `unconfirmed` | No operator change alters the decided result, the method has no operator to change, or MNM cannot change one expected input alone. That happens with constructor arguments, `ByteBuffer` parameters and `void` returns. |
+| `failing` | The test does not pass on the code as it is. |
+| `not_checked` | MNM could not run it, with a reason. The decision may also not be satisfied by the code. |
+| `no_test` | The decision names no test. |
+
+An overruled or disputed decision is left out. MNM does not check why the test failed, so a test can be reported for failing on a part of the change it did not mean to assert. Only the decided method is changed, not constants and not other methods it calls. The copies are made in the system's temporary folder, without files that look like secrets. Each operator change explores the whole project again, so this is slow. It needs a single root module with no outside libraries, and `MNM_JUNIT5_JAR` for JUnit 5.
+
 ## Not settled
 
 - Whether the input classes give useful questions for methods with three or four parameters.

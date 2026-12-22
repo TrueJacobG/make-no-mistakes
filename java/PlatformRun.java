@@ -18,9 +18,11 @@ public final class PlatformRun {
         mnm.pilot.Trace.init(Integer.parseInt(args[1]));
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
         System.setErr(new PrintStream(OutputStream.nullOutputStream()));
-        var request = LauncherDiscoveryRequestBuilder.request()
-                .selectors(DiscoverySelectors.selectClasspathRoots(Set.of(Path.of(args[0]).toAbsolutePath())))
-                .build();
+        // One test, as Class#method, or every test under the root.
+        var selector = args.length > 2 && !args[2].isEmpty()
+                ? DiscoverySelectors.selectMethod(args[2])
+                : DiscoverySelectors.selectClasspathRoots(Set.of(Path.of(args[0]).toAbsolutePath())).get(0);
+        var request = LauncherDiscoveryRequestBuilder.request().selectors(selector).build();
         var summary = new SummaryGeneratingListener();
         Set<String> methods = ConcurrentHashMap.newKeySet();
         var started = new TestExecutionListener() {

@@ -82,6 +82,83 @@ fn instrument(parser: &mut Parser, tests: &mut Snapshot) -> Outcome<Vec<Value>> 
     Ok(sites)
 }
 
+/// What an operator is changed to, for the operators MNM changes.
+fn flip(from: &str) -> Option<&'static str> {
+    Some(match from {
+        "<" => "<=",
+        "<=" => "<",
+        ">" => ">=",
+        ">=" => ">",
+        "==" => "!=",
+        "!=" => "==",
+        "+" => "-",
+        "-" => "+",
+        "*" => "/",
+        "/" => "*",
+        _ => return None,
+    })
+}
+
+/// One operator in the source that can be changed.
+pub(crate) struct Site {
+    pub offset: usize,
+    pub line: usize,
+    pub from: String,
+    pub to: &'static str,
+}
+
+/// The operators MNM can change inside one range of one production file, comparisons first.
+pub(crate) fn within(
+    snapshot: &Snapshot,
+    path: &str,
+    range: std::ops::Range<usize>,
+    limit: usize,
+) -> Outcome<Vec<Site>> {
+    let src = snapshot.main.get(path).ok_or("missing source")?;
+    let mut parser = Parser::new();
+    parser
+        .set_language(&tree_sitter_java::LANGUAGE.into())
+        .map_err(|_| "parser unavailable")?;
+    let tree = parser
+        .parse(src, None)
+        .ok_or("cannot parse production source")?;
+    if tree.root_node().has_error() {
+        return Err("invalid production syntax");
+    }
+    let mut sites = Vec::new();
+    walk(tree.root_node(), 0, &mut |node| {
+        if node.kind() == "binary_expression"
+            && let Some(op) = node.child_by_field_name("operator")
+            && range.contains(&op.start_byte())
+            && let Some(to) = flip(&src[op.byte_range()])
+        {
+            sites.push(Site {
+                offset: op.start_byte(),
+                line: op.start_position().row + 1,
+                from: src[op.byte_range()].to_owned(),
+                to,
+            });
+        }
+        Ok(true)
+    })?;
+    let arithmetic = |site: &Site| matches!(site.from.as_str(), "+" | "-" | "*" | "/");
+    sites.sort_by_key(|site| (arithmetic(site), site.offset));
+    sites.truncate(limit);
+    Ok(sites)
+}
+
+impl Site {
+    /// The file with this operator changed, spaced as the experiments do.
+    pub(crate) fn apply(&self, source: &str) -> String {
+        let mut changed = source.to_owned();
+        changed.replace_range(
+            self.offset..self.offset + self.from.len(),
+            &format!(" {} ", self.to),
+        );
+        changed
+    }
+}
+
 struct Edit<'a> {
     path: &'a str,
     offset: usize,
@@ -114,18 +191,8 @@ fn plan<'a>(
                 && let Some(op) = node.child_by_field_name("operator")
             {
                 let from = &src[op.byte_range()];
-                let to = match from {
-                    "<" => "<=",
-                    "<=" => "<",
-                    ">" => ">=",
-                    ">=" => ">",
-                    "==" => "!=",
-                    "!=" => "==",
-                    "+" => "-",
-                    "-" => "+",
-                    "*" => "/",
-                    "/" => "*",
-                    _ => return Ok(true),
+                let Some(to) = flip(from) else {
+                    return Ok(true);
                 };
                 total += 1;
                 let edits = if matches!(from, "+" | "-" | "*" | "/") {

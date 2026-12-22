@@ -34,7 +34,7 @@ if [[ "$1" == "@junit4" || "$1" == "@junit5" ]]; then
   javac -proc:none -cp "$cp" -d /tmp/tool "/snapshot/$runner.java" /snapshot/Trace.java || exit 32
   mapfile -d '' tests < <(find /snapshot/src/test/java -type f -name '*.java' -print0)
   javac -proc:none -cp "/tmp/tool:$cp:classes/0" -d tests "${tests[@]}" || exit 36
-  java -Xmx256m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/tool:$cp:classes/0:tests" "$runner" tests "$(cat /snapshot/count)" || exit 37
+  java -Xmx256m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/tool:$cp:classes/0:tests" "$runner" tests "$(cat /snapshot/count)" "$(cat /snapshot/only 2>/dev/null || true)" || exit 37
   exit 0
 fi
 javac -proc:none /snapshot/Probe.java -d . || exit 32

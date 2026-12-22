@@ -35,6 +35,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | `src/outline.rs` | Which methods and declarations changed, and which changes stayed unverified |
 | `src/fetch.rs` | `--fetch`, the only step with network access |
 | `src/test_signals.rs`, `src/test_methods.rs` | Test scan without running anything |
+| `src/protect.rs` | `--protection`: runs the test a decision names, then requires it to fail on changed copies |
 | `src/junit.rs`, `src/experiment.rs` | Running test suites, tracing assertions, small mutations |
 | `src/review.rs` | `mnm review`: assertion and document locations, checks on an agent's answers |
 | `java/Probe.java` | Listing and calling methods, digests of object state |
@@ -76,7 +77,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-These need no Docker, and most tests are skipped. The skipped ones are the ones that run Java, so run them for any change to `java/`, `check.rs`, `cases.rs`, `sandbox.rs`, `outline.rs`, `fetch.rs`, `junit.rs` or `experiment.rs`.
+These need no Docker, and most tests are skipped. The skipped ones are the ones that run Java, so run them for any change to `java/`, `check.rs`, `cases.rs`, `sandbox.rs`, `outline.rs`, `fetch.rs`, `junit.rs`, `experiment.rs` or `protect.rs`.
 
 1. Pull the image and clone both ByteUnits copies as in the [pilot setup](../README.md#pilot-setup-and-demo). They are ignored by Git, so a new worktree needs its own.
 2. Download the JUnit jar and set `MNM_JUNIT5_JAR` as in the [platform setup](test-auditing.md#junit-platform-setup).

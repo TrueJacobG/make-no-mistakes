@@ -4,7 +4,7 @@ use crate::{
     Result,
     check::Hints,
     decisions::{self, Asked, Seen},
-    explore,
+    explore, protect,
 };
 use serde_json::{Value, json};
 use std::{
@@ -12,7 +12,7 @@ use std::{
     io::Read,
 };
 
-pub const USAGE: &str = "mnm questions [repo] [--fetch] [--answer]";
+pub const USAGE: &str = "mnm questions [repo] [--fetch] [--answer] [--protection]";
 const EXAMPLES: usize = 3;
 /// More distinct return values than this for one class of input make a single question.
 const MANY: usize = 3;
@@ -21,15 +21,17 @@ const TEXT: usize = 200;
 
 pub fn run(args: &[String]) -> Result<Value> {
     let answering = args.iter().any(|a| a == "--answer");
+    let protecting = args.iter().any(|a| a == "--protection");
     let args = args
         .iter()
-        .filter(|a| *a != "--answer")
+        .filter(|a| *a != "--answer" && *a != "--protection")
         .cloned()
         .collect::<Vec<_>>();
     // Read first, so a broken answer is refused before the long run.
     let answer = answering.then(read_answer).transpose()?;
     let asking = asking(explore::explored(&args, USAGE)?);
     let mut saved = decisions::load(&asking.root)?;
+    let root = asking.root.clone();
     let mut key = snapshot(&asking.root, &asking.report, &saved)?;
     let mut new = Vec::new();
     if let Some(answer) = answer {
@@ -44,7 +46,28 @@ pub fn run(args: &[String]) -> Result<Value> {
     if answering {
         report["saved"] = new.into();
     }
+    if protecting {
+        protect_decisions(&root, &mut report);
+    }
     Ok(report)
+}
+
+/// Checks the test of every decision that holds. The rest are not run, and say why.
+fn protect_decisions(root: &str, report: &mut Value) {
+    let mut counts = BTreeMap::<String, usize>::new();
+    for record in report["decisions"].as_array_mut().into_iter().flatten() {
+        let found = match record["check"]["state"].as_str() {
+            _ if record["overruled"] == true || record["disputed"] == true => continue,
+            Some("satisfied") => protect::check(root, record),
+            _ => {
+                json!({"state":"not_checked","reason":"the decision is not satisfied by the code"})
+            }
+        };
+        let state = found["state"].as_str().unwrap_or_default().to_owned();
+        *counts.entry(state).or_default() += 1;
+        record["protection"] = found;
+    }
+    report["protection"] = json!(counts);
 }
 
 fn read_answer() -> Result<Value> {
@@ -642,6 +665,26 @@ fn not_checked(explored: &Value) -> Vec<Value> {
     all
 }
 
+/// Why each method that could not be observed was not.
+fn not_run(not_checked: &[Value]) -> BTreeMap<String, String> {
+    let mut why = BTreeMap::new();
+    for entry in not_checked {
+        let reasons = entry["reasons"].as_array().into_iter().flatten();
+        let reasons = reasons.map(|r| r.as_str().map_or_else(|| r.to_string(), str::to_owned));
+        if let Some(method) = entry["method"].as_str() {
+            why.insert(method.to_owned(), reasons.collect::<Vec<_>>().join(", "));
+        }
+    }
+    why
+}
+
+/// What each method of the project at `repo` did, to run a decision against it.
+pub(crate) fn observed(repo: &str) -> Result<(BTreeMap<String, Seen>, BTreeMap<String, String>)> {
+    let asking = asking(explore::explored(&[repo.to_owned()], USAGE)?);
+    let why = not_run(&not_checked(&asking.report));
+    Ok((asking.seen, why))
+}
+
 /// The questions over one exploration, and what an answer to each has to match.
 struct Asking {
     root: String,
@@ -724,15 +767,7 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
     } = asking;
     let mut settled = decisions::settle(questions, &asked, saved);
     let not_checked = not_checked(&report);
-    let mut not_run = BTreeMap::<String, String>::new();
-    for entry in &not_checked {
-        let reasons = entry["reasons"].as_array().into_iter().flatten();
-        let reasons = reasons.map(|r| r.as_str().map_or_else(|| r.to_string(), str::to_owned));
-        if let Some(method) = entry["method"].as_str() {
-            not_run.insert(method.to_owned(), reasons.collect::<Vec<_>>().join(", "));
-        }
-    }
-    decisions::recheck(&mut settled, &seen, &not_run);
+    decisions::recheck(&mut settled, &seen, &not_run(&not_checked));
     let decided = settled.by_user.len() + settled.by_source.len();
     let status = if !settled.violated.is_empty() {
         "violated"
