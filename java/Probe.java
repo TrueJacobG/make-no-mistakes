@@ -29,6 +29,7 @@ import java.util.UUID;
 // Only the isolated runner loads project classes. Keep the wire format bounded.
 public final class Probe {
     private static String descriptor(Class<?> type) {
+        if (type == byte[].class) return "byte[]";
         if (!type.isEnum()) return type.getName();
         String names = Arrays.stream(type.getDeclaredFields()).filter(Field::isEnumConstant)
                 .map(Field::getName).sorted().collect(java.util.stream.Collectors.joining("|"));
@@ -38,10 +39,20 @@ public final class Probe {
     private static final Set<Class<?>> BOXES = Set.of(Boolean.class, Byte.class, Character.class,
             Short.class, Integer.class, Long.class, Float.class, Double.class);
 
-    /** A type the helper can build from the wire and write back to it. */
-    private static boolean supports(Class<?> type) {
+    /** A type whose value the helper can write back to the wire. */
+    private static boolean returns(Class<?> type) {
         return type.isPrimitive() && type != void.class || BOXES.contains(type)
                 || type == String.class || type.isEnum();
+    }
+
+    /** An argument a call may write into, so it is read again after the call. */
+    private static boolean buffer(Class<?> type) {
+        return type == byte[].class || type == ByteBuffer.class;
+    }
+
+    /** A type the helper can build from the wire. */
+    private static boolean supports(Class<?> type) {
+        return returns(type) || buffer(type);
     }
 
     /** Every enum gets these two from the compiler, so they say nothing about the project. */
@@ -95,12 +106,22 @@ public final class Probe {
             case "short" -> short.class;
             case "float" -> float.class;
             case "double" -> double.class;
+            case "byte[]" -> byte[].class;
             default -> Class.forName(name, false, Probe.class.getClassLoader());
         };
     }
 
     private static Object decode(Class<?> type, String field) throws Exception {
         if (field.equals("~")) return null;
+        if (buffer(type)) {
+            // "b" and the bytes, then "@" and the position of a buffer that does not start at 0.
+            int at = field.indexOf('@');
+            byte[] raw = HexFormat.of().parseHex(field, 1, at < 0 ? field.length() : at);
+            if (type == byte[].class) return raw;
+            ByteBuffer wrapped = ByteBuffer.wrap(raw);
+            if (at >= 0) wrapped.position(Integer.parseInt(field.substring(at + 1)));
+            return wrapped;
+        }
         // Numbers arrive as written. Text, including NaN and the infinities, arrives as hex.
         String text = field.startsWith("x")
                 ? new String(HexFormat.of().parseHex(field.substring(1)), StandardCharsets.UTF_8)
@@ -661,10 +682,31 @@ public final class Probe {
         }
     }
 
-    /** The parameter types compared before the other primitives and the boxed types. */
-    private static boolean core(Class<?>[] params) {
-        return Arrays.stream(params).allMatch(t -> t == int.class || t == long.class
+    /** Targets run in this order: 0 for the first types, 1 for other primitives and boxes, 2 for buffers. */
+    private static int tier(Class<?>[] params) {
+        if (Arrays.stream(params).anyMatch(Probe::buffer)) return 2;
+        boolean first = Arrays.stream(params).allMatch(t -> t == int.class || t == long.class
                 || t == boolean.class || t == String.class || t.isEnum());
+        return first ? 0 : 1;
+    }
+
+    /** The digest of what each buffer argument holds after the call, by its position. */
+    private static String argumentDigests(Object[] first, Object[] second) {
+        StringBuilder out = new StringBuilder();
+        int position = 0;
+        for (Object[] inputs : new Object[][] {first, second}) {
+            for (Object input : inputs) {
+                if (input instanceof byte[] || input instanceof ByteBuffer) {
+                    StateHash hasher = new StateHash(0, new int[] {0}, new IdentityHashMap<>(),
+                            new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null);
+                    if (!hasher.value(input, 0)) throw new IllegalStateException("argument");
+                    out.append(out.isEmpty() ? ":@" : ",").append(position).append('=')
+                            .append(HexFormat.of().formatHex(hasher.digest(), 0, 16));
+                }
+                position++;
+            }
+        }
+        return out.toString();
     }
 
     private static boolean supportedConstructor(Constructor<?> c) {
@@ -679,8 +721,8 @@ public final class Probe {
         }
         return Arrays.stream(owner.getConstructors())
                 .filter(Probe::supportedConstructor)
-                // Newer types only build a receiver when nothing else can.
-                .min(Comparator.<Constructor<?>, Boolean>comparing(c -> !core(c.getParameterTypes()))
+                // Types added later only build a receiver when nothing else can.
+                .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
                         .thenComparingInt(Constructor::getParameterCount)
                         .thenComparing(c -> descriptors(c.getParameterTypes())))
                 .orElse(null);
@@ -717,7 +759,7 @@ public final class Probe {
                     for (Constructor<?> ctor : ctors) {
                         if (ctor.isSynthetic()) continue;
                         if (supportedConstructor(ctor) && ctor.getParameterCount() >= 1) {
-                            String mark = core(ctor.getParameterTypes()) ? "" : "+";
+                            String mark = "+".repeat(tier(ctor.getParameterTypes()));
                             report.println("ctor" + mark + " " + name + " " + descriptors(ctor.getParameterTypes()));
                         } else if (ctor.getParameterCount() >= 1) {
                             report.println("skip " + ctor.toString().replace('\r', ' ').replace('\n', ' '));
@@ -733,18 +775,20 @@ public final class Probe {
                     boolean callable = Modifier.isPublic(method.getModifiers()) && params.length <= 4
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
-                    // A "+" marks a target that needs a newer type. It may be left out of a full run.
-                    String mark = core(params) && !BOXES.contains(result) ? "" : "+";
+                    // Each "+" marks a type added later. Such a target may be left out of a full run.
+                    int added = Math.max(tier(params), BOXES.contains(result) ? 1 : 0);
+                    String mark = "+".repeat(added);
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
-                            && publiclyAccessible(owner) && supports(result)) {
+                            && publiclyAccessible(owner)
+                            && (returns(result) || result == void.class && tier(params) == 2)) {
                         report.println("run" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && simplest != null
-                            && (supports(result) || result == void.class)) {
+                            && (returns(result) || result == void.class)) {
                         if (simplest.getParameterCount() == 0) {
                             report.println("new" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                         } else {
-                            if (!core(simplest.getParameterTypes())) mark = "+";
+                            mark = "+".repeat(Math.max(added, tier(simplest.getParameterTypes())));
                             report.println("ctor_new" + mark + " " + name + " " + descriptors(simplest.getParameterTypes())
                                     + " " + method.getName() + " " + descriptors(params));
                         }
@@ -827,7 +871,7 @@ public final class Probe {
                     if ((mode.equals("run") && !isStatic) || (!mode.equals("run") && isStatic)) {
                         throw new IllegalArgumentException();
                     }
-                    if (!supports(type) && !(withState && type == void.class)) {
+                    if (!returns(type) && !(type == void.class && (withState || tier(methodParams) == 2))) {
                         throw new IllegalArgumentException();
                     }
                 }
@@ -860,7 +904,8 @@ public final class Probe {
                             value = e.getCause().getClass().getName();
                         }
                         String state = receiver != null ? stateDigests(receiver, slots) : "";
-                        writeLine(report, written, i + ":" + channel + ":" + encodeText(value) + ":" + state);
+                        writeLine(report, written, i + ":" + channel + ":" + encodeText(value) + ":" + state
+                                + argumentDigests(input, new Object[0]));
                         continue;
                     }
                     Object[] ctorInput = new Object[ctorParams.length];
@@ -898,7 +943,8 @@ public final class Probe {
                         value = e.getCause().getClass().getName();
                     }
                     String line = i + ":" + channel + ":" + encodeText(value)
-                            + (withState ? ":" + stateDigests(receiver, slots) : "");
+                            + (withState ? ":" + stateDigests(receiver, slots) : "")
+                            + argumentDigests(ctorInput, methodInput);
                     writeLine(report, written, line);
                 }
                 report.flush();
@@ -910,7 +956,7 @@ public final class Probe {
             Class<?> owner = Class.forName(args[0]);
             Method method = owner.getMethod(args[1], params);
             Class<?> type = method.getReturnType();
-            if (!Modifier.isStatic(method.getModifiers()) || !supports(type)) {
+            if (!Modifier.isStatic(method.getModifiers()) || !returns(type)) {
                 throw new IllegalArgumentException();
             }
             String[] rows = Arrays.copyOfRange(args, 4, args.length);

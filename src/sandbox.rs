@@ -237,6 +237,8 @@ pub struct Observation {
     pub result: Value,
     /// `None` for static methods; `Some(map)` for instance methods where `None` means unreadable (`?`).
     pub state: Option<BTreeMap<String, Option<String>>>,
+    /// Digests of the buffer arguments after the call, by position among all the inputs.
+    pub arguments: BTreeMap<usize, String>,
 }
 
 fn valid_digest(raw: &str) -> bool {
@@ -300,7 +302,27 @@ pub fn parse_observations(
             } else {
                 inputs[i]
             };
-            let mut row = lines.next().ok_or("missing observation")?.split(':');
+            let mut fields: Vec<&str> = lines
+                .next()
+                .ok_or("missing observation")?
+                .split(':')
+                .collect();
+            let mut arguments = BTreeMap::new();
+            if let Some(raw) = fields.last().and_then(|field| field.strip_prefix('@')) {
+                for entry in raw.split(',') {
+                    let (position, digest) =
+                        entry.split_once('=').ok_or("invalid argument digest")?;
+                    let position: usize = position.parse()?;
+                    if position >= 8
+                        || !valid_digest(digest)
+                        || arguments.insert(position, digest.to_owned()).is_some()
+                    {
+                        return Err("invalid argument digest".into());
+                    }
+                }
+                fields.pop();
+            }
+            let mut row = fields.into_iter();
             if row.next() != Some(n.to_string().as_str()) {
                 return Err("observation mismatch".into());
             }
@@ -394,6 +416,7 @@ pub fn parse_observations(
             pass.push(Observation {
                 result: json!({"type":kind,"value":String::from_utf16(&units)?}),
                 state,
+                arguments,
             });
         }
         if reverse {
@@ -416,6 +439,34 @@ fn rejects_partial_or_unstable() {
     assert!(parse("1:int:0031\n1:int:0032\n", &[1]).is_err());
     assert!(parse("1:int:0031\n1:int:0031\n", &[1]).is_ok());
     assert!(parse("0:void:\n0:void:\n", &[0]).is_ok());
+}
+
+#[test]
+fn parses_argument_digests_and_rejects_bad_or_unstable_ones() {
+    let d1 = "0123456789abcdef0123456789abcdef";
+    let d2 = "fedcba9876543210fedcba9876543210";
+    let twice = |line: &str| format!("{line}\n{line}\n");
+    let parsed = parse_observations(
+        &twice(&format!("0:void::@1={d1}")),
+        &[0],
+        false,
+        false,
+        false,
+    );
+    assert_eq!(parsed.unwrap()[0].arguments[&1], d1);
+    for bad in [
+        format!("0:void::@{d1}"),
+        format!("0:void::@8={d1}"),
+        format!("0:void::@0={d1},0={d1}"),
+        "0:void::@0=?".to_owned(),
+    ] {
+        assert!(
+            parse_observations(&twice(&bad), &[0], false, false, false).is_err(),
+            "{bad}"
+        );
+    }
+    let unstable = format!("0:void::@0={d1}\n0:void::@0={d2}\n");
+    assert!(parse_observations(&unstable, &[0], false, false, false).is_err());
 }
 
 #[test]
