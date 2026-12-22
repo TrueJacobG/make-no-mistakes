@@ -2489,3 +2489,114 @@ public class Store {
         );
     }
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn every_changed_member_gets_one_result_and_reason() {
+    // `v = 1` marks the body of each member, and is what the change edits.
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Box.java",
+            r#"package demo;
+public class Box {
+  private static int total;
+  public Box() { int v = 1; }
+  private int hidden(int n) { int v = 1; return n; }
+  public static int many(int a, int b, int c, int d, int e) { int v = 1; return a; }
+  public static int list(java.util.List<String> a) { int v = 1; return 0; }
+  public static <T> int generic(T a) { int v = 1; return 0; }
+  public static int spread(String... a) { int v = 1; return 0; }
+  public static Object object(int n) { int v = 1; return null; }
+  public static void log(int n) { int v = 1; }
+  public static int none() { int v = 1; return 0; }
+  public static int kept(int n) { int v = 1; return n; }
+  public static void add(byte[] d) { int v = 1; total += d.length + v; }
+  public static int gone(int n) { int v = 1; return n; }
+  public class Inner {
+    public Inner(int n) { int v = 1; }
+    public int get() { int v = 1; return 0; }
+  }
+  static class Hidden {
+    public int same(int n) { int v = 1; return n; }
+  }
+}
+"#,
+        ),
+        (
+            "src/main/java/demo/Shape.java",
+            "package demo; public abstract class Shape { public int sides(int n) { int v = 1; return n; } }",
+        ),
+        (
+            "src/main/java/demo/Mode.java",
+            "package demo; public enum Mode { A; Mode() { int v = 1; } public int rank(int n) { int v = 1; return n; } }",
+        ),
+        (
+            "broken/src/main/java/demo/Broken.java",
+            "package demo; public class Broken { public static int f(int n) { int v = 1; return Missing.VALUE; } }",
+        ),
+    ]);
+    for path in [
+        "src/main/java/demo/Box.java",
+        "src/main/java/demo/Shape.java",
+        "src/main/java/demo/Mode.java",
+        "broken/src/main/java/demo/Broken.java",
+    ] {
+        replace_in(dir.path().join(path), "v = 1", "v = 2");
+    }
+    replace_in(
+        dir.path().join("src/main/java/demo/Box.java"),
+        "public static int gone(int n) { int v = 2; return n; }",
+        "public static int added(int n) { return n; }",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    let mut found = report["changed_members"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{report}"))
+        .iter()
+        .map(|entry| {
+            let reasons = entry["reasons"].as_array().map_or(String::new(), |all| {
+                let all = all.iter().map(|r| r.as_str().unwrap());
+                all.collect::<Vec<_>>().join(" ")
+            });
+            format!(
+                "{} {} {reasons}",
+                entry["member"].as_str().unwrap(),
+                entry["result"].as_str().unwrap()
+            )
+            .trim_end()
+            .to_owned()
+        })
+        .collect::<Vec<_>>();
+    found.sort();
+    let mut expected = vec![
+        "demo.Box$Hidden.same(int) skipped owner_not_public no_supported_constructor",
+        "demo.Box$Inner.<init>(int) skipped parameter_type:demo.Box",
+        "demo.Box$Inner.get() skipped no_supported_constructor",
+        "demo.Box.<init>() skipped constructor_without_parameters",
+        "demo.Box.add(byte[]) failed",
+        "demo.Box.added(int) new",
+        "demo.Box.generic(T) skipped parameter_type:java.lang.Object",
+        "demo.Box.gone(int) removed",
+        "demo.Box.hidden(int) skipped not_public",
+        "demo.Box.kept(int) compared",
+        "demo.Box.list(List) skipped parameter_type:java.util.List",
+        "demo.Box.log(int) skipped return_type:void",
+        "demo.Box.many(int,int,int,int,int) skipped too_many_parameters",
+        "demo.Box.none() skipped static_without_parameters",
+        "demo.Box.object(int) skipped return_type:java.lang.Object",
+        "demo.Box.spread(String[]) skipped parameter_type:java.lang.String[]",
+        "demo.Broken.f(int) not_compiled",
+        "demo.Mode.<init>() skipped not_public enum_receiver constructor_without_parameters",
+        "demo.Mode.rank(int) skipped enum_receiver no_supported_constructor",
+        "demo.Shape.sides(int) skipped owner_abstract",
+    ];
+    expected.sort();
+    assert_eq!(found, expected, "{report}");
+    let hidden = report["changed_members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["member"] == "demo.Box.hidden(int)")
+        .unwrap();
+    assert_eq!(hidden["access"], "private", "{report}");
+}

@@ -103,6 +103,11 @@ impl Outline {
         hashes
     }
 
+    /// How many declarations share `key` on this side: none, one, or several overloads.
+    pub fn count(&self, key: &Member) -> usize {
+        self.members.get(key).map_or(0, |entry| entry.hashes.len())
+    }
+
     /// Members that are not the same on both sides.
     pub fn differing<'a>(before: &'a Self, after: &'a Self) -> BTreeSet<&'a Member> {
         let keys = before.members.keys().chain(after.members.keys());

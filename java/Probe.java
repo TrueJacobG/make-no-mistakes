@@ -778,13 +778,114 @@ public final class Probe {
         report.println(line);
     }
 
-    private static void inventory(PrintStream report, Path root) throws Exception {
+    private static String access(int modifiers) {
+        return Modifier.isPublic(modifiers) ? "public" : Modifier.isProtected(modifiers) ? "protected"
+                : Modifier.isPrivate(modifiers) ? "private" : "package";
+    }
+
+    /** A parameter type as the source outline writes it: the last name, without type arguments. */
+    private static String outlineName(Type type) {
+        return switch (type) {
+            case Class<?> c when c.isArray() -> outlineName(c.getComponentType()) + "[]";
+            case Class<?> c -> c.getSimpleName();
+            case ParameterizedType p -> outlineName(p.getRawType());
+            case GenericArrayType a -> outlineName(a.getGenericComponentType()) + "[]";
+            case TypeVariable<?> v -> v.getName();
+            default -> "?";
+        };
+    }
+
+    /** How many leading parameters the compiler adds to a constructor, so no source declares them. */
+    private static int hidden(Executable member) {
+        Class<?> owner = member.getDeclaringClass();
+        if (!(member instanceof Constructor)) return 0;
+        if (owner.isEnum()) return 2;
+        return owner.isMemberClass() && !Modifier.isStatic(owner.getModifiers()) ? 1 : 0;
+    }
+
+    private static String outlineSignature(Executable member) {
+        Type[] params;
+        try {
+            params = member.getGenericParameterTypes();
+        } catch (RuntimeException e) {
+            params = member.getParameterTypes();
+        }
+        // A generic signature already leaves the added parameters out.
+        int added = params.length == member.getParameterCount() ? hidden(member) : 0;
+        String name = member instanceof Constructor ? "<init>" : member.getName();
+        return name + "(" + Arrays.stream(params).skip(added).map(Probe::outlineName)
+                .collect(java.util.stream.Collectors.joining(",")) + ")";
+    }
+
+    /** Why a member cannot be run, in a fixed order. Empty when it can. */
+    private static List<String> reasons(Executable member) {
+        Class<?> owner = member.getDeclaringClass();
+        boolean method = member instanceof Method;
+        boolean instance = method && !Modifier.isStatic(member.getModifiers());
+        boolean needsObject = instance || !method;
+        Class<?>[] params = member.getParameterTypes();
+        List<String> out = new ArrayList<>();
+        if (!Modifier.isPublic(member.getModifiers())) out.add("not_public");
+        if (!publiclyAccessible(owner)) out.add("owner_not_public");
+        if (needsObject && Modifier.isAbstract(owner.getModifiers()) && !owner.isEnum()) out.add("owner_abstract");
+        // A constant with a body of its own is an unnamed subclass of the enum.
+        if (needsObject && (owner.isEnum() || owner.getSuperclass() != null && owner.getSuperclass().isEnum())) {
+            out.add("enum_receiver");
+        }
+        if (instance && Arrays.stream(owner.getConstructors()).noneMatch(Probe::supportedConstructor)) {
+            out.add("no_supported_constructor");
+        }
+        if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
+        if (params.length > 4) out.add("too_many_parameters");
+        Arrays.stream(params).filter(t -> !supports(t)).map(t -> "parameter_type:" + t.getTypeName())
+                .distinct().forEach(out::add);
+        if (member instanceof Method declared) {
+            Class<?> result = declared.getReturnType();
+            if (!returns(result) && !(result == void.class && (instance || tier(params) == 2))) {
+                out.add("return_type:" + result.getTypeName());
+            }
+        }
+        if (method && !instance && params.length == 0) out.add("static_without_parameters");
+        if (!safeName(owner.getName()) || method && !safeName(member.getName())
+                || !Arrays.stream(params).allMatch(Probe::safeDescriptor)) {
+            out.add("unsafe_name");
+        }
+        return out;
+    }
+
+    /** One `why` line for each member of a class that cannot be run. */
+    private static void explain(PrintStream report, Class<?> owner) {
+        List<Executable> members = new ArrayList<>(Arrays.asList(owner.getDeclaredConstructors()));
+        members.addAll(Arrays.asList(owner.getDeclaredMethods()));
+        members.sort(Comparator.comparing(Executable::toString));
+        for (Executable member : members) {
+            if (member.isSynthetic() || member instanceof Method m && (m.isBridge() || writtenByCompiler(m))) continue;
+            List<String> reasons = reasons(member);
+            String signature = outlineSignature(member);
+            if (reasons.isEmpty() || !safeName(owner.getName()) || signature.chars().anyMatch(c -> c <= 0x20)) continue;
+            report.println("why " + owner.getName() + " " + signature + " " + access(member.getModifiers())
+                    + " " + String.join(",", reasons));
+        }
+    }
+
+    /** The classes in the files the outline lists, whose skipped members are explained. */
+    private static Set<String> outlined(Path members) throws Exception {
+        Set<String> names = new java.util.HashSet<>();
+        for (String line : Files.readAllLines(members)) {
+            String[] fields = line.split(" ");
+            if (fields.length == 5 && fields[0].equals("member")) names.add(fields[2]);
+        }
+        return names;
+    }
+
+    private static void inventory(PrintStream report, Path root, Set<String> changed) throws Exception {
         try (var files = Files.walk(root)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
                 String name = root.relativize(file).toString().replace('/', '.');
                 name = name.substring(0, name.length() - 6);
                 if (name.endsWith("package-info") || name.equals("module-info")) continue;
                 Class<?> owner = Class.forName(name, false, Probe.class.getClassLoader());
+                if (changed.contains(name)) explain(report, owner);
                 Constructor<?> simplest = simplestConstructor(owner);
                 boolean constructibleClass = !Modifier.isAbstract(owner.getModifiers())
                         && !owner.isEnum() && publiclyAccessible(owner);
@@ -862,8 +963,8 @@ public final class Probe {
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
         System.setErr(System.out);
         try {
-            if (args.length == 1) {
-                inventory(report, Path.of(args[0]));
+            if (args.length == 2) {
+                inventory(report, Path.of(args[0]), outlined(Path.of(args[1])));
                 return;
             }
             int[] written = new int[] {0};
