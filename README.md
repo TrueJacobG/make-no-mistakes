@@ -107,7 +107,8 @@ mnm lists every assertion it recognizes and the doc lines your agent can cite. y
 you get json. look at:
 
 - `status`: `difference_observed`, `no_difference_observed` or `inconclusive`
-- `smallest_observed`: the smallest input where old and new disagree
+- `smallest_observed`: the smallest input where old and new disagree, preferring one where the result differs
+- `result_difference_count`: how many of the differing inputs return or throw something else. `0` with a nonzero `difference_count` means only the object's state differs
 - `test_signals`: tests that look weaker (lost assertions, disabled, deleted)
 - `partial`: `true` means not everything got checked
 
