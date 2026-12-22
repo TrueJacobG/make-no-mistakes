@@ -89,7 +89,9 @@ fn count(report: Option<&Value>) -> Totals {
         let result = member["result"].as_str();
         let result = result.filter(|r| RESULTS.contains(r)).unwrap_or("unknown");
         *totals.results.entry(result.into()).or_default() += 1;
-        totals.private += u64::from(member["access"] == "private");
+        // Reasons from the old version say nothing about the method as it is now.
+        let private = member["access"] == "private" && member["reasons_from"].is_null();
+        totals.private += u64::from(private);
         let reasons = member["reasons"].as_array().map_or(&[][..], Vec::as_slice);
         for reason in reasons.iter().filter_map(Value::as_str) {
             *totals.reasons.entry(reason.into()).or_default() += 1;
@@ -265,6 +267,15 @@ mod tests {
         assert_eq!(totals.declarations, 1);
         assert_eq!(totals.reasons["owner_abstract"], 1);
         assert_eq!(totals.sole_reasons.len(), 1);
+        assert_eq!(totals.sole_reasons["not_public"], 1);
+    }
+
+    #[test]
+    fn a_method_that_stopped_being_private_is_not_counted_as_private() {
+        let report = json!({"changed_members":[{"member":"p.A.a()","result":"skipped",
+            "access":"private","reasons":["not_public"],"reasons_from":"before"}]});
+        let totals = count(Some(&report));
+        assert_eq!(totals.private, 0);
         assert_eq!(totals.sole_reasons["not_public"], 1);
     }
 
