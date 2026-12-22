@@ -661,6 +661,12 @@ public final class Probe {
         }
     }
 
+    /** The parameter types compared before the other primitives and the boxed types. */
+    private static boolean core(Class<?>[] params) {
+        return Arrays.stream(params).allMatch(t -> t == int.class || t == long.class
+                || t == boolean.class || t == String.class || t.isEnum());
+    }
+
     private static boolean supportedConstructor(Constructor<?> c) {
         Class<?>[] params = c.getParameterTypes();
         return Modifier.isPublic(c.getModifiers()) && params.length <= 4
@@ -673,7 +679,9 @@ public final class Probe {
         }
         return Arrays.stream(owner.getConstructors())
                 .filter(Probe::supportedConstructor)
-                .min(Comparator.<Constructor<?>>comparingInt(Constructor::getParameterCount)
+                // Newer types only build a receiver when nothing else can.
+                .min(Comparator.<Constructor<?>, Boolean>comparing(c -> !core(c.getParameterTypes()))
+                        .thenComparingInt(Constructor::getParameterCount)
                         .thenComparing(c -> descriptors(c.getParameterTypes())))
                 .orElse(null);
     }
@@ -709,7 +717,8 @@ public final class Probe {
                     for (Constructor<?> ctor : ctors) {
                         if (ctor.isSynthetic()) continue;
                         if (supportedConstructor(ctor) && ctor.getParameterCount() >= 1) {
-                            report.println("ctor " + name + " " + descriptors(ctor.getParameterTypes()));
+                            String mark = core(ctor.getParameterTypes()) ? "" : "+";
+                            report.println("ctor" + mark + " " + name + " " + descriptors(ctor.getParameterTypes()));
                         } else if (ctor.getParameterCount() >= 1) {
                             report.println("skip " + ctor.toString().replace('\r', ' ').replace('\n', ' '));
                         }
@@ -724,16 +733,19 @@ public final class Probe {
                     boolean callable = Modifier.isPublic(method.getModifiers()) && params.length <= 4
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
+                    // A "+" marks a target that needs a newer type. It may be left out of a full run.
+                    String mark = core(params) && !BOXES.contains(result) ? "" : "+";
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
                             && publiclyAccessible(owner) && supports(result)) {
-                        report.println("run " + name + " " + method.getName() + " " + descriptors(params));
+                        report.println("run" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && simplest != null
                             && (supports(result) || result == void.class)) {
                         if (simplest.getParameterCount() == 0) {
-                            report.println("new " + name + " " + method.getName() + " " + descriptors(params));
+                            report.println("new" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                         } else {
-                            report.println("ctor_new " + name + " " + descriptors(simplest.getParameterTypes())
+                            if (!core(simplest.getParameterTypes())) mark = "+";
+                            report.println("ctor_new" + mark + " " + name + " " + descriptors(simplest.getParameterTypes())
                                     + " " + method.getName() + " " + descriptors(params));
                         }
                     } else {

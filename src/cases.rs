@@ -39,7 +39,7 @@ fn narrow(ints: &[i64], min: i64, max: i64) -> Vec<Value> {
     numbers.into_iter().map(Value::from).collect()
 }
 
-// Common range ends come first. Numeric hints catch characters compared as numbers.
+// Common range ends come first, then numeric hints as code points, then the rest of ASCII.
 fn characters(hints: &[i64]) -> Vec<Value> {
     let mut chars = vec![
         'A', 'a', '0', 'z', 'Z', '9', ' ', '\n', '\0', 'é', '\u{ffff}',
@@ -54,6 +54,11 @@ fn characters(hints: &[i64]) -> Vec<Value> {
             }
         }
     }
+    for c in (0..128u8).map(char::from) {
+        if !chars.contains(&c) {
+            chars.push(c);
+        }
+    }
     chars.into_iter().map(|c| json!(c.to_string())).collect()
 }
 
@@ -65,6 +70,10 @@ fn reals(hints: &[i64], decimals: &[f64], single: bool) -> Vec<Value> {
         (f64::from_bits(1), f64::MAX)
     };
     let mut numbers = vec![0.0, -0.0, 1.0, -1.0, tiny, max, -max];
+    // Ordinary values, where rounding and truncation disagree.
+    for n in [0.5, 1.5, 2.5, 3.7, 100.0, 1000.0] {
+        numbers.extend([n, -n]);
+    }
     for n in decimals
         .iter()
         .copied()
@@ -86,7 +95,8 @@ fn reals(hints: &[i64], decimals: &[f64], single: bool) -> Vec<Value> {
     });
     numbers.dedup_by_key(|n| n.to_bits());
     let mut values: Vec<Value> = numbers.into_iter().map(Value::from).collect();
-    values.extend([json!("Infinity"), json!("-Infinity"), json!("NaN")]);
+    // Early in the list, so that the row limit cannot cut them.
+    values.splice(1..1, [json!("NaN"), json!("Infinity"), json!("-Infinity")]);
     values
 }
 
@@ -99,7 +109,7 @@ fn domain(
 ) -> Result<Vec<Value>> {
     if let Some(primitive) = unboxed(spec) {
         let mut values = domain(primitive, ints, longs, lengths, decimals)?;
-        values.push(Value::Null);
+        values.insert(1, Value::Null);
         return Ok(values);
     }
     match spec {
@@ -109,8 +119,16 @@ fn domain(
             Ok(numbers.into_iter().map(Value::from).collect())
         }
         "boolean" => Ok(vec![json!(false), json!(true)]),
-        "byte" => Ok(narrow(ints, i8::MIN.into(), i8::MAX.into())),
-        "short" => Ok(narrow(ints, i16::MIN.into(), i16::MAX.into())),
+        "byte" => {
+            let all: Vec<i64> = (i8::MIN.into()..=i8::MAX.into()).collect();
+            Ok(narrow(&all, i8::MIN.into(), i8::MAX.into()))
+        }
+        "short" => {
+            // The seeded random `int` values rarely fit, so they are also wrapped into range.
+            let wrapped = ints.iter().map(|&n| i64::from(n as i16));
+            let all: Vec<i64> = ints.iter().copied().chain(wrapped).collect();
+            Ok(narrow(&all, i16::MIN.into(), i16::MAX.into()))
+        }
         "char" => Ok(characters(lengths)),
         "float" => Ok(reals(lengths, decimals, true)),
         "double" => Ok(reals(lengths, decimals, false)),
@@ -366,6 +384,48 @@ mod tests {
         assert!(strings.wire().contains("x0a\n"));
         assert!(strings.wire().contains("~\n"));
         assert!(strings.rows.contains(&vec![json!("A".repeat(37))]));
+    }
+    #[test]
+    fn ordinary_values_are_sampled() {
+        let ints = crate::inputs::generate("combined", &[], true);
+        let values = |spec: &str| {
+            let plan = Cases::plan(spec, &ints, &[], &[], &[]).unwrap();
+            plan.rows
+                .into_iter()
+                .map(|r| r[0].clone())
+                .collect::<Vec<_>>()
+        };
+        for c in [",", ";", "_"] {
+            assert!(values("char").contains(&json!(c)), "{c}");
+        }
+        for n in [2.5, -1.5, 3.7, 100.0] {
+            assert!(values("double").contains(&json!(n)), "{n}");
+            assert!(values("float").contains(&json!(n)), "{n}");
+        }
+        assert_eq!(values("byte").len(), 256);
+        assert!(values("short").len() > 60);
+    }
+    #[test]
+    fn many_hints_keep_null_and_the_special_reals() {
+        let hints = (0..300).collect::<Vec<_>>();
+        for (spec, wanted) in [
+            ("java.lang.Integer,java.lang.Integer", vec![Value::Null]),
+            (
+                "double",
+                vec![json!("NaN"), json!("Infinity"), json!("-Infinity")],
+            ),
+        ] {
+            let plan = Cases::plan(spec, &hints, &[], &hints, &[]).unwrap();
+            assert!(plan.truncated);
+            for value in wanted {
+                for column in 0..plan.rows[0].len() {
+                    assert!(
+                        plan.rows.iter().any(|r| r[column] == value),
+                        "{spec} {column} {value}"
+                    );
+                }
+            }
+        }
     }
     #[test]
     fn large_product_is_bounded() {

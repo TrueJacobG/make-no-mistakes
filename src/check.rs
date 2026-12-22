@@ -94,6 +94,8 @@ struct Listed {
     method: String,
     spec: String,
     kind: Kind,
+    /// Needs a parameter or result type beyond `int`, `long`, `boolean`, `String` and enums.
+    newer: bool,
 }
 #[derive(Default)]
 struct Inventory {
@@ -180,7 +182,10 @@ fn list(
             continue;
         }
         // Preserve empty trailing `spec` for zero-argument instance methods.
-        let fields: Vec<_> = line.split(' ').collect();
+        let mut fields: Vec<_> = line.split(' ').collect();
+        // A trailing "+" marks a target that needs a newer parameter or result type.
+        let newer = fields[0].ends_with('+');
+        fields[0] = fields[0].trim_end_matches('+');
         let (kind, class, ctor_spec, method, spec) = match fields.as_slice() {
             ["run", class, method, spec] => (Kind::Static, *class, "", *method, *spec),
             ["new", class, method, spec] => (Kind::Instance, *class, "", *method, *spec),
@@ -201,7 +206,7 @@ fn list(
         {
             return Err("invalid inventory".into());
         }
-        statics += usize::from(kind == Kind::Static);
+        statics += usize::from(kind == Kind::Static && !newer);
         if statics > 128 {
             return Err("too many public static methods for the pilot".into());
         }
@@ -215,6 +220,7 @@ fn list(
             method: method.to_string(),
             spec: spec.to_string(),
             kind,
+            newer,
         };
         let key = format!("{class}.{method}({})", cases::signature(spec));
         if listed.insert(key, found).is_some() {
@@ -231,9 +237,14 @@ fn list(
     })
 }
 
-/// The instance methods and constructors to run, in order, and the ones left out. Each side has
-/// 128 slots shared between its static methods and the selected non-static targets: changed
-/// members first, then the rest of changed classes.
+/// A static method with only the older types always runs. Everything else competes for room.
+fn always_runs(listed: &Listed) -> bool {
+    listed.kind == Kind::Static && !listed.newer
+}
+
+/// The targets to run after the static methods that always run, in order, and the ones left out.
+/// Each side has 128 slots shared between both groups: changed members first, then the rest of
+/// changed classes, and within those the targets with older types first.
 fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTreeSet<String>) {
     let empty = Outline::default();
     let old = before.map_or(&empty, |side| &side.inventory.outline);
@@ -245,18 +256,13 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
     let max_statics = before
         .into_iter()
         .chain([after])
-        .map(|side| {
-            side.listed
-                .values()
-                .filter(|l| l.kind == Kind::Static)
-                .count()
-        })
+        .map(|side| side.listed.values().filter(|l| always_runs(l)).count())
         .max()
         .unwrap_or(0);
     let mut ranks = BTreeMap::new();
     for side in before.into_iter().chain([after]) {
         for (key, listed) in &side.listed {
-            if listed.kind == Kind::Static {
+            if always_runs(listed) {
                 continue;
             }
             let member = (
@@ -271,8 +277,9 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
             } else {
                 2
             };
-            let best = ranks.entry(key).or_insert(rank);
-            *best = rank.min(*best);
+            let ranked = (rank, listed.newer);
+            let best = ranks.entry(key).or_insert(ranked);
+            *best = ranked.min(*best);
         }
     }
     let mut order = ranks
@@ -319,16 +326,16 @@ fn execute(
     let mut plan = String::new();
     let mut remaining = 8_000_000usize;
     let mut execution_order = Vec::new();
-    let statics = listed
+    let first = listed
         .iter()
-        .filter(|(_, l)| l.kind == Kind::Static)
+        .filter(|(_, l)| always_runs(l))
         .map(|(key, _)| key);
-    let non_statics = order
+    let rest = order
         .iter()
-        .filter(|key| listed.get(*key).is_some_and(|l| l.kind != Kind::Static));
-    for key in statics.chain(non_statics) {
+        .filter(|key| listed.get(*key).is_some_and(|l| !always_runs(l)));
+    for key in first.chain(rest) {
         let found = &listed[key];
-        let is_non_static = found.kind != Kind::Static;
+        let may_defer = !always_runs(found);
         let combined_spec = if found.ctor_spec.is_empty() {
             found.spec.clone()
         } else if found.spec.is_empty() {
@@ -338,7 +345,7 @@ fn execute(
         };
         let cases = match Cases::plan(&combined_spec, ints, longs, literals, decimals) {
             Ok(cases) => cases,
-            Err(_) if is_non_static => {
+            Err(_) if may_defer => {
                 inventory.not_run.insert(key.clone());
                 continue;
             }
@@ -346,7 +353,7 @@ fn execute(
         };
         let wire = cases.wire();
         let Some(rest) = remaining.checked_sub(wire.len()) else {
-            if is_non_static {
+            if may_defer {
                 inventory.not_run.insert(key.clone());
                 continue;
             }
@@ -370,12 +377,13 @@ fn execute(
             ),
         };
         plan.push_str(&format!(
-            "{id} {} {mode} {} {} {} {}\n",
+            "{id} {} {mode} {} {} {} {} {}\n",
             found.module,
             found.class,
             dash(&ctor_sig),
             found.method,
-            dash(&method_sig)
+            dash(&method_sig),
+            u8::from(may_defer)
         ));
         let target = Target {
             class: found.class.clone(),
@@ -400,6 +408,7 @@ fn execute(
         let data = sandbox::batch(&path, "@cases", image)?;
         let mut lines = data.lines();
         for (id, key) in execution_order.into_iter().enumerate() {
+            let may_defer = !always_runs(&listed[&key]);
             let entry = inventory
                 .methods
                 .get_mut(&key)
@@ -415,7 +424,7 @@ fn execute(
                 is_ctor,
                 allow_ctor_throw,
             )? {
-                Decoded::Late if with_state => {
+                Decoded::Late if may_defer => {
                     inventory.methods.remove(&key);
                     inventory.not_run.insert(key);
                 }
@@ -1194,6 +1203,7 @@ mod tests {
             method: method.into(),
             spec: "int".into(),
             kind,
+            newer: false,
         };
         let mut old_side = ListedSide {
             modules: vec![String::new()],

@@ -2248,3 +2248,44 @@ fn boxed_constructor_arguments_build_the_receiver() {
     assert_eq!(report["status"], "difference_observed", "{report}");
     assert_eq!(report["failed"], 0, "{report}");
 }
+
+/// A constructor with a newer parameter type must not replace the one already used for receivers.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn older_parameter_types_keep_choosing_the_receiver() {
+    let report = check_box(
+        r#"private final String currency;
+public Box(long cents, String currency) { this.currency = currency; }
+public Box(double amount) { this.currency = "PLN"; }
+public String label() { return currency.isEmpty() ? "-" : currency; }"#,
+        r#"? "-""#,
+        r#"? "?""#,
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+}
+
+/// Statics with newer types must not push a run over the limit that older types set.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn statics_with_newer_types_are_left_out_instead_of_failing_the_run() {
+    let ints: String = (100..200)
+        .map(|i| format!("public static int m{i}(int n) {{ return n + {i}; }} "))
+        .collect();
+    let boxed: String = (100..140)
+        .map(|i| format!("public static Integer b{i}(int n) {{ return n; }} "))
+        .collect();
+    let report = check_box(
+        &format!("{ints}{boxed}"),
+        "return n + 100;",
+        "return n + 1;",
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let not_run = report["not_run"].as_array().unwrap();
+    assert_eq!(not_run.len(), 12, "{report}");
+    assert!(
+        not_run
+            .iter()
+            .all(|key| key.as_str().is_some_and(|k| k.starts_with("demo.Box.b"))),
+        "{report}"
+    );
+}
