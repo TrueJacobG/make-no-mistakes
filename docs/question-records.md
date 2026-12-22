@@ -117,11 +117,12 @@ The agent sends answers on standard input to `mnm questions --answer`. One answe
 }
 ```
 
-- `expected` holds inputs MNM can run again. An input lists every value, the constructor's first. Results use the shape that `mnm check` prints today. A rule without one cannot be rechecked and is refused.
+- `expected` holds inputs MNM can run again. An input lists every value, the constructor's first. Results use the shape the report shows: `returns` has the type and the text, and `throws` is the full class name. MNM refuses a type or text Java could not print, a class name without its package, and an enum constant the type does not have. A text the report cut must be given whole. A rule without an input cannot be rechecked and is refused.
 - Each question an answer settles needs at least one of its own inputs in `expected`. An example about one input says nothing about another question, and an ID ending in `:2` can move to other behavior when the code changes.
 - `origin.kind` is `user` or `source`. A source needs a `reference` and a `revision`, which can be a date. MNM cannot confirm that the user really answered, so it reports the origin as given.
-- Decisions that expect different results for the same input are compared. The user wins over a source, and the source decision is marked `overruled`. Two sources, or two user answers, leave the question open and are both shown as `disputed`, until one is replaced.
-- `replaces` names an earlier decision, which stays on disk and stops counting. Only a user answer replaces a user decision.
+- Decisions that expect different results for the same input are compared, input by input. The user wins over a source, and the source decision is marked `overruled`. Two sources that differ on an input the user did not decide, or two user answers, are both shown as `disputed`. Every question covering that input stays open until one of them is replaced.
+- A decision settles a question only while the method takes the same types. Adding an enum constant changes nothing.
+- `replaces` names an earlier decision, which stays on disk and stops counting. Only a user answer replaces a user decision. The new decision is about the same method. The user may also move a decision of a method that no longer has questions, for example after a rename.
 - A bad answer, an unknown key, or a `snapshot` from before a change to the code or the decisions saves nothing. The reply names the reason.
 - `rule` is a short statement in the agent's words. Never copy private text from a ticket or page. See [FF integration](ff-integration.md#before-work-starts).
 
@@ -146,7 +147,7 @@ One JSON file per decision under `.mnm/decisions/` in the checked project, meant
 }
 ```
 
-`decided_on` is the date in UTC. `test` is null until the agent adds one by hand. A decision without a test keeps the work unfinished. A file in the folder that MNM cannot read stops the run, so no decision goes unnoticed. A decision that matches no current question is listed as `orphaned`. `--fetch` leaves `.mnm` out of the copy of the project, so saving an answer does not start the exploration again.
+`decided_on` is the date in UTC. `test` is null until the agent adds one by hand. A decision without a test keeps the work unfinished. A file in the folder that MNM cannot read stops the run, so no decision goes unnoticed. So does an unknown key, or a `replaces` that names no earlier decision or one it may not replace. There is room for 1,024 decisions. A decision that matches no current question is listed as `orphaned`. `--fetch` leaves `.mnm` out of the copy of the project, so saving an answer does not start the exploration again.
 
 In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. Task 2.4 makes the next run report it as violated. Today it shows as decided, and nothing has run it.
 
