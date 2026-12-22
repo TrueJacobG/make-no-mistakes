@@ -145,6 +145,21 @@ impl Outline {
     }
 }
 
+#[cfg(test)]
+impl Outline {
+    /// A side of one root module, from `class signature hash` lines.
+    pub fn listing(members: &[&str]) -> Self {
+        let mut outline = Self {
+            modules: vec![String::new()],
+            ..Self::default()
+        };
+        for member in members {
+            assert!(outline.read(&format!("member 0 {member}")).unwrap());
+        }
+        outline
+    }
+}
+
 /// How the helper writes a method, from its parameter types as reflection has them.
 pub fn signature(method: &str, kind: &str) -> String {
     let params = kind

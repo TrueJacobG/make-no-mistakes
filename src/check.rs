@@ -1391,6 +1391,58 @@ mod tests {
         assert!(!ctor_both_throw.state_complete);
     }
     #[test]
+    fn overloads_and_deferred_members_get_their_own_result() {
+        let side = |hashes: [&str; 3]| Inventory {
+            outline: Outline::listing(&[
+                "p.A f() 1",
+                &format!("p.A f() {}", hashes[0]),
+                &format!("p.A g() {}", hashes[1]),
+                &format!("p.A h() {}", hashes[2]),
+                &format!("p.A declarations {}", hashes[2]),
+            ]),
+            ..Inventory::default()
+        };
+        let g = (String::new(), "p.A".into(), "g()".into());
+        let results = changed_members(
+            &side(["2", "1", "1"]),
+            &side(["3", "2", "2"]),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &BTreeSet::from([g]),
+        );
+        assert_eq!(
+            results,
+            [
+                json!({"member":"p.A.f()","result":"skipped","reasons":["ambiguous_overload"]}),
+                json!({"member":"p.A.g()","result":"not_run"}),
+                json!({"member":"p.A.h()","result":"failed"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn only_known_skip_lines_are_read() {
+        let (key, skip) = skip_line(
+            "app",
+            "p.A f(List) private not_public,parameter_type:java.util.List",
+        )
+        .unwrap();
+        assert_eq!(key, ("app".into(), "p.A".into(), "f(List)".into()));
+        let reasons: Vec<_> = skip.reasons.into_iter().map(|(_, r)| r).collect();
+        assert_eq!(reasons, ["not_public", "parameter_type:java.util.List"]);
+        for bad in [
+            "p.A f() public made_up",
+            "p.A f() public parameter_type",
+            "p.A f() public not_public:x",
+            "p.A f() friend not_public",
+            "p.A f() public",
+            "p.A f() public not_public extra",
+        ] {
+            assert!(skip_line("app", bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn overloads_and_partial_output() {
         let mut lines =
             "run 0\n0:int:0031\n0:int:0031\ndone\nrun 1\nfailed\ndone\nrun 2\nlate\ndone\nrun 3\nlate\nextra\ndone\n"

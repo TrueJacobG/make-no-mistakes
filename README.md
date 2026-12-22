@@ -111,10 +111,44 @@ you get json. look at:
 - `status`: `difference_observed`, `no_difference_observed` or `inconclusive`
 - `smallest_observed`: the smallest input where old and new disagree, preferring one where the result differs
 - `result_difference_count`: how many of the differing inputs return or throw something else. `0` with a nonzero `difference_count` means only the object's state or what was written into an argument differs
+- `changed_members`: what happened to each method and constructor you added, edited or removed. [the results and skip reasons](#changed-members)
 - `test_signals`: tests that look weaker (lost assertions, disabled, deleted)
 - `partial`: `true` means not everything got checked
 
 exit code `0` means it ran, **even if it found a difference**. `2` means it couldn't tell.
+
+### changed members
+
+each entry is `{"member": "demo.Box.add(int)", "result": ...}`, with one result per method or constructor:
+
+| `result` | meaning |
+|---|---|
+| `compared` | ran on both sides, and the result covers the change |
+| `new` | only exists after the change, and ran |
+| `removed` | only exists before it |
+| `failed` | ran, but with an error or an unstable or incomplete result |
+| `not_run` | left out by a run limit |
+| `skipped` | mnm can't run it. `reasons` says why, and `access` is `public`, `protected`, `package` or `private` |
+| `not_compiled` | its module didn't build |
+
+a skipped member lists every reason that applies:
+
+| reason | meaning |
+|---|---|
+| `not_public` | the method or constructor isn't public |
+| `owner_not_public` | its class or an enclosing class isn't public |
+| `owner_abstract` | needs an object of an abstract class or interface |
+| `enum_receiver` | needs an enum constant |
+| `no_supported_constructor` | no public constructor takes only supported types |
+| `constructor_without_parameters` | a constructor with nothing to vary |
+| `too_many_parameters` | more than four |
+| `parameter_type:T` | mnm can't build a `T` |
+| `return_type:T` | mnm can't compare a `T` |
+| `static_without_parameters` | a static method with nothing to vary |
+| `unsafe_name` | its name can't be passed to the runner |
+| `ambiguous_overload` | overloads that mnm can't tell apart by their simple type names. no `access` |
+
+only changes to methods and constructors are listed. changed fields and other declarations are in `unverified_changes`, and so is every member here that isn't `compared`. without a reference the list is empty, and when a run fails there is no list.
 
 ### license
 
