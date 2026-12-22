@@ -229,7 +229,9 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The projects, rejections, counts and the agreement between the two labelers are published.
 - The summary names the row of its decision table that applies, and the user has been asked if it is not the first.
 
-**Result.** The [summary](../benchmarks/application/summary.md) has the counts. Plain code is 17.6% of the changed units that are not trivial, and 19.7% without the largest commit. That is the middle row, so the user chooses what happens. The roadmap is unchanged until then.
+**Result.** The [summary](../benchmarks/application/summary.md) has the counts. Plain code is 17.6% of the changed units that are not trivial, and 19.7% without the largest commit. That is the middle row, so the user chooses what happens.
+
+**Chosen for now.** The user was away overnight on 2026-12-22 and asked agents to take the recommended option. So the agent kept the roadmap order: Spring stays at step 4, and the question is looked at again when task 2.9 has a result. Step 3 is paused until then anyway, so no work changes. The user can change this.
 
 ## Step 3: normal Java code
 
