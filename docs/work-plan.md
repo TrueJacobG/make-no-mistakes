@@ -29,9 +29,9 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | done | 1.1 |
 | [2.2 Turn observations into questions](#22-turn-observations-into-questions) | done | 2.1 |
 | [2.3 Save answers](#23-save-answers) | done | 2.2 |
-| [2.4 Recheck decisions](#24-recheck-decisions) | ready | 2.3 |
+| [2.4 Recheck decisions](#24-recheck-decisions) | done | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | ready | 2.3 |
-| [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
+| [2.6 Questions for a branch](#26-questions-for-a-branch) | ready | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
 | [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
@@ -140,7 +140,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A stale snapshot, an unknown question or a malformed answer changes nothing on disk.
 - A decision can replace an earlier one and keeps a link to it. Nothing is deleted.
 
-**Built.** `mnm questions --answer`, described in the [record format](question-records.md#answer). Decisions are listed and not yet run, which is task 2.4.
+**Built.** `mnm questions --answer`, described in the [record format](question-records.md#answer). Task 2.4 checks them.
 
 ### 2.4 Recheck decisions
 
@@ -151,6 +151,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - Changing `>=` to `>` in the fixture reports the decision about 100 as violated, with the expected and observed result.
 - A decision whose method is gone is listed for review and never dropped.
 - A decision that cannot be run is not checked. It never counts as decided.
+
+**Built.** Every `mnm questions` run compares each decision's examples with what the exploration observed for the same inputs. The state, the `violated` list and `decisions_not_checked` are in the [record format](question-records.md#question). It does not call a method on an input the exploration did not run, so such a decision is not checked. A fixture test changes `>=` to `>` and reports the decision about 100.00 as violated.
 
 ### 2.5 Check the protecting test
 

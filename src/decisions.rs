@@ -514,6 +514,10 @@ pub struct Settled {
     pub by_user: Vec<Value>,
     pub by_source: Vec<Value>,
     pub decisions: Vec<Value>,
+    /// Decisions the code contradicts, set by [`recheck`].
+    pub violated: Vec<Value>,
+    /// Decisions that could not be run again, set by [`recheck`].
+    pub unchecked: Vec<Value>,
 }
 
 /// The user outranks a source. Decisions of one rank that expect different things for the same
@@ -572,6 +576,8 @@ pub fn settle(
         by_user: Vec::new(),
         by_source: Vec::new(),
         decisions: Vec::new(),
+        violated: Vec::new(),
+        unchecked: Vec::new(),
     };
     let mut attached = BTreeSet::new();
     for mut question in questions {
@@ -639,6 +645,138 @@ pub fn settle(
         settled.decisions.push(record);
     }
     settled
+}
+
+/// What one method did in the current run.
+pub struct Seen {
+    /// The types of an input, the constructor's first.
+    pub types: Vec<String>,
+    /// What each observed input gave, by [`input_key`].
+    pub results: BTreeMap<String, Vec<Value>>,
+}
+
+/// A boxed type and its primitive are one type to a decision.
+fn kind(name: &str) -> &str {
+    match name {
+        "java.lang.Boolean" => "boolean",
+        "java.lang.Byte" => "byte",
+        "java.lang.Character" => "char",
+        "java.lang.Short" => "short",
+        "java.lang.Integer" => "int",
+        "java.lang.Long" => "long",
+        "java.lang.Float" => "float",
+        "java.lang.Double" => "double",
+        other => other,
+    }
+}
+
+fn agrees(example: &Value, result: &Value) -> bool {
+    let threw = matches!(result["type"].as_str(), Some("throw" | "ctor_throw"));
+    let value = result["value"].as_str().unwrap_or_default();
+    match example["throws"].as_str() {
+        Some(name) => threw && value == name,
+        None => {
+            let returns = &example["returns"];
+            let kinds = kind(returns["type"].as_str().unwrap_or_default())
+                == kind(result["type"].as_str().unwrap_or_default());
+            !threw && kinds && returns["value"].as_str() == Some(value)
+        }
+    }
+}
+
+/// A long observed text is cut. Nothing is hidden: the length is said.
+fn shown(result: &Value) -> Value {
+    let text = result["value"].as_str().unwrap_or_default();
+    let length = text.chars().count();
+    let mut shown = result.clone();
+    if length > 2048 {
+        shown["value"] = json!(text.chars().take(2048).collect::<String>());
+        shown["cut"] = json!(true);
+        shown["length"] = json!(length);
+    }
+    shown
+}
+
+/// Runs one decision's examples against what the current run observed. The first is the state,
+/// the second what the report shows about it.
+fn judge(
+    record: &Value,
+    seen: &BTreeMap<String, Seen>,
+    not_run: &BTreeMap<String, String>,
+) -> (&'static str, Value) {
+    let method = record["method"].as_str().unwrap_or_default();
+    let Some(seen) = seen.get(method) else {
+        let why = match not_run.get(method) {
+            Some(reasons) => format!("MNM could not run the method: {reasons}"),
+            None => "the method was not observed; it may be gone or renamed".to_owned(),
+        };
+        return ("not_checked", json!({"reason":why}));
+    };
+    if type_names(&strings(&record["parameters"])) != type_names(&seen.types) {
+        let why = "the method now takes other parameter types";
+        return ("not_checked", json!({"reason":why}));
+    }
+    let (mut wrong, mut missing) = (Vec::new(), Vec::new());
+    for example in record["expected"].as_array().into_iter().flatten() {
+        let input = example["input"].to_string();
+        let Some(results) = seen.results.get(&input) else {
+            missing.push(example["input"].clone());
+            continue;
+        };
+        if results.iter().any(|result| !agrees(example, result)) {
+            let expected = json!({"returns":example["returns"],"throws":example["throws"]});
+            let observed = results.iter().map(shown).collect::<Vec<_>>();
+            wrong.push(json!({"input":example["input"],"expected":expected,"observed":observed}));
+        }
+    }
+    if !wrong.is_empty() {
+        return ("violated", json!({"examples":wrong}));
+    }
+    if !missing.is_empty() {
+        let why = "the code no longer produced these inputs, so they were not run";
+        return ("not_checked", json!({"reason":why,"inputs":missing}));
+    }
+    ("satisfied", Value::Null)
+}
+
+/// Sets each decision's `check`, lists the ones the code contradicts and the ones that could not
+/// be run, and takes their questions out of the decided ones. Neither kind counts as decided.
+pub fn recheck(
+    settled: &mut Settled,
+    seen: &BTreeMap<String, Seen>,
+    not_run: &BTreeMap<String, String>,
+) {
+    let mut taken: Vec<Value> = Vec::new();
+    for record in &mut settled.decisions {
+        // An overruled decision does not speak for anything.
+        if record["overruled"] == true {
+            continue;
+        }
+        let (state, mut detail) = judge(record, seen, not_run);
+        record["check"] = json!({"state":state});
+        if state == "satisfied" {
+            continue;
+        }
+        taken.push(record["id"].clone());
+        detail["decision"] = record["id"].clone();
+        detail["method"] = record["method"].clone();
+        detail["rule"] = record["rule"].clone();
+        detail["origin"] = record["origin"].clone();
+        detail["questions"] = record["questions"].clone();
+        record["check"] = detail.clone();
+        record["check"]["state"] = json!(state);
+        if state == "violated" {
+            settled.violated.push(detail);
+        } else {
+            settled.unchecked.push(detail);
+        }
+    }
+    let kept = |question: &Value| {
+        let cited = question["decisions"].as_array().into_iter().flatten();
+        !cited.into_iter().any(|id| taken.contains(id))
+    };
+    settled.by_user.retain(kept);
+    settled.by_source.retain(kept);
 }
 
 /// The date in UTC, by Howard Hinnant's algorithm for days since 1970.
@@ -1121,5 +1259,127 @@ mod tests {
         assert_eq!(date(11_016), "2000-02-29");
         assert_eq!(date(11_017), "2000-03-01");
         assert_eq!(date(20_809), "2026-12-22");
+    }
+
+    fn seen(inputs: &[(i64, &str, &str)]) -> BTreeMap<String, Seen> {
+        let types = vec!["int".to_owned()];
+        let mut results: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for (input, kind, value) in inputs {
+            let key = input_key(&types, &[json!(input)]).unwrap();
+            results
+                .entry(key)
+                .or_default()
+                .push(json!({"type":kind,"value":value}));
+        }
+        BTreeMap::from([("A.cost(int)".to_owned(), Seen { types, results })])
+    }
+
+    fn rechecked(saved: &Decisions, seen: &BTreeMap<String, Seen>) -> Settled {
+        let mut settled = settled(saved);
+        recheck(&mut settled, seen, &BTreeMap::new());
+        settled
+    }
+
+    #[test]
+    fn a_decision_the_code_contradicts_is_violated_and_never_decided() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, user())]).unwrap();
+        let settled = rechecked(&saved, &seen(&[(10, "int", "500")]));
+        assert!(settled.by_user.is_empty() && settled.by_source.is_empty());
+        assert_eq!(settled.violated.len(), 1);
+        let violation = &settled.violated[0];
+        assert_eq!(violation["decision"], "D-0001");
+        let example = &violation["examples"][0];
+        assert_eq!(example["input"], json!([10]));
+        assert_eq!(example["expected"]["returns"]["value"], "0");
+        assert_eq!(example["observed"][0]["value"], "500");
+        assert_eq!(settled.decisions[0]["check"]["state"], "violated");
+    }
+
+    #[test]
+    fn a_decision_that_holds_stays_decided() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, user())]).unwrap();
+        // A boxed result is the same type as its primitive.
+        let settled = rechecked(&saved, &seen(&[(10, "java.lang.Integer", "0")]));
+        assert_eq!(ids(&settled.by_user), [LIMIT]);
+        assert!(settled.violated.is_empty() && settled.unchecked.is_empty());
+        assert_eq!(settled.decisions[0]["check"]["state"], "satisfied");
+    }
+
+    #[test]
+    fn an_exception_is_compared_by_its_class() {
+        let mut saved = Decisions::new();
+        let mut next = answer(LIMIT, 10, 0, user());
+        next["expected"] = json!([{"input":[10],"throws":"demo.Refused"}]);
+        let mut packaged = asked();
+        packaged.get_mut(LIMIT).unwrap().method = "demo.A.cost(int)".to_owned();
+        let input = json!({"snapshot":"s","answers":[next]});
+        saved.extend(accept(&input, "s", &packaged, &saved, "2026-12-22").unwrap());
+        let on = |value: &str| {
+            let mut seen = seen(&[(10, "throw", value)]);
+            let one = seen.remove("A.cost(int)").unwrap();
+            BTreeMap::from([("demo.A.cost(int)".to_owned(), one)])
+        };
+        let check = |seen: &BTreeMap<String, Seen>| {
+            let mut settled = settle(Vec::new(), &packaged, &saved);
+            recheck(&mut settled, seen, &BTreeMap::new());
+            settled.decisions[0]["check"]["state"].clone()
+        };
+        assert_eq!(check(&on("demo.Refused")), "satisfied");
+        assert_eq!(check(&on("demo.Other")), "violated");
+        // Returning where the decision expects a throw is a violation.
+        let returned = seen(&[(10, "int", "0")]);
+        let returned = BTreeMap::from([(
+            "demo.A.cost(int)".to_owned(),
+            returned.into_iter().next().unwrap().1,
+        )]);
+        assert_eq!(check(&returned), "violated");
+    }
+
+    #[test]
+    fn a_decision_that_cannot_be_run_is_not_checked_and_not_decided() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, source("SHOP-1"))]).unwrap();
+        // The method is gone.
+        let gone = rechecked(&saved, &BTreeMap::new());
+        assert!(gone.by_source.is_empty());
+        assert_eq!(gone.unchecked.len(), 1);
+        assert!(
+            gone.unchecked[0]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("gone")
+        );
+        // The decision is still listed.
+        assert_eq!(gone.decisions.len(), 1);
+        assert_eq!(gone.decisions[0]["check"]["state"], "not_checked");
+
+        // The method ran, but not on the input the decision is about.
+        let moved = rechecked(&saved, &seen(&[(11, "int", "0")]));
+        assert_eq!(moved.unchecked.len(), 1);
+        assert_eq!(moved.unchecked[0]["inputs"], json!([[10]]));
+
+        // MNM could not run the method at all.
+        let mut settled = settled(&saved);
+        let why = BTreeMap::from([("A.cost(int)".to_owned(), "constructor".to_owned())]);
+        recheck(&mut settled, &BTreeMap::new(), &why);
+        assert!(
+            settled.unchecked[0]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("constructor")
+        );
+    }
+
+    #[test]
+    fn an_overruled_decision_is_not_run() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, source("SHOP-1"))]).unwrap();
+        give(&mut saved, &[answer(LIMIT, 10, 500, user())]).unwrap();
+        let settled = rechecked(&saved, &seen(&[(10, "int", "500")]));
+        assert!(settled.violated.is_empty());
+        assert_eq!(ids(&settled.by_user), [LIMIT]);
+        assert!(settled.decisions[0].get("check").is_none());
     }
 }
