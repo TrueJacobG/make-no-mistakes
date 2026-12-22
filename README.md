@@ -128,7 +128,7 @@ runs the same exploration and turns it into questions: one for each method, para
  "merged":[[10000],[10001],[2147483647]],"observations":35,"state":"open"}
 ```
 
-you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about. saving answers isn't built yet, so every question is open. expect many: a small parser library gave 178.
+you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about. saving answers isn't built yet, so every question is open. expect many: a small parser library gave 182.
 
 ### reading the result
 

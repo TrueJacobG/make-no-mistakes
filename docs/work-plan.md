@@ -125,7 +125,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The same source gives the same question IDs in the same order.
 - The rule was tried on one library from the reach count. The pull request says how many questions it produced and shows ten of them unedited.
 
-**Built.** `mnm questions`, described in the [README](../README.md#ask-about-it). On `brigadier` it gave 178 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule.
+**Built.** `mnm questions`, described in the [README](../README.md#ask-about-it). On `brigadier` it gave 182 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule.
 
 ### 2.3 Save answers
 

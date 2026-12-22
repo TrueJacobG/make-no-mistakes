@@ -270,7 +270,8 @@ fn methods(records: &BTreeMap<String, Value>) -> BTreeMap<String, Method> {
 fn collapse(groups: &mut BTreeMap<Key, Group>, method: &Method) {
     let mut returned: BTreeMap<(Option<usize>, Class), Vec<Key>> = BTreeMap::new();
     for (key, group) in groups.iter() {
-        if !threw(&method.rows[group.rows[0]].result) {
+        let result = &method.rows[group.rows[0]].result;
+        if !threw(result) && result["type"] != "null" {
             returned
                 .entry((key.0, key.1))
                 .or_default()
@@ -342,7 +343,8 @@ fn groups(method: &Method) -> BTreeMap<Key, Group> {
         add(&mut groups, key, at, merged);
     }
     collapse(&mut groups, method);
-    // Several special values at once join a question only if the outcome matches.
+    // Several special values at once join a question about one of them, if the outcome matches.
+    // Only the ends of a type may also join ordinary inputs.
     for (at, special, result) in mixed {
         let matching = |key: &Key, group: &Group| {
             let gives = |&row: &usize| outcome(&method.rows[row].result) == result;
@@ -353,9 +355,15 @@ fn groups(method: &Method) -> BTreeMap<Key, Group> {
                 .iter()
                 .any(|(p, c)| key.0 == Some(*p) && key.1 == *c)
         };
+        let ends = special
+            .iter()
+            .all(|(_, c)| matches!(c, Class::Lowest | Class::Highest));
         let found = groups
             .iter()
-            .filter(|(key, group)| matching(key, group))
+            .filter(|(key, group)| {
+                let joins = theirs(key) || ends && key.1 == Class::Ordinary;
+                joins && matching(key, group)
+            })
             .map(|(key, _)| key.clone())
             .min_by_key(|key| (!theirs(key), key.clone()));
         let key = found.unwrap_or((None, Class::Combined, result));
@@ -395,7 +403,8 @@ fn boundaries(
         }
         // Which groups hold a value, for the same other inputs.
         let mut held: BTreeMap<(Class, String, i64), BTreeSet<&Key>> = BTreeMap::new();
-        for (key, group) in groups.iter().filter(|(k, g)| compared(k, g)) {
+        let mine = |key: &Key| key.0.is_none_or(|p| p == param);
+        for (key, group) in groups.iter().filter(|(k, g)| mine(k) && compared(k, g)) {
             for &at in &group.rows {
                 let row = &method.rows[at];
                 if let Some(value) = measure(spec, &row.input[param]) {
@@ -726,6 +735,7 @@ mod tests {
             [
                 "A.add(int,int)#*:combined",
                 "A.add(int,int)#*:combined:2",
+                "A.add(int,int)#*:combined:3",
                 "A.add(int,int)#*:ordinary",
                 "A.add(int,int)#0:negative",
                 "A.add(int,int)#0:zero",
@@ -751,6 +761,71 @@ mod tests {
             &[1],
         );
         assert!(ids(&asked)[0].contains(":length:1"), "{:?}", ids(&asked));
+    }
+
+    #[test]
+    fn saved_numbers_read_back_exactly() {
+        for n in [
+            99.99999999999999f64,
+            100.00000000000001,
+            f64::from(f32::MAX),
+        ] {
+            let saved = json!(n).to_string();
+            let read: Value = serde_json::from_str(&saved).unwrap();
+            assert_eq!(read.as_f64(), Some(n), "{saved}");
+        }
+    }
+
+    #[test]
+    fn a_limit_stays_with_the_parameter_of_its_question() {
+        let rows = [
+            (json!([-5, 9]), "int", "2"),
+            (json!([-5, 10]), "int", "1"),
+            (json!([5, 9]), "int", "3"),
+        ];
+        let asked = ask(&[("A.f(int,int)", record("int,int", &rows))], &[10]);
+        let negative = ids(&asked)
+            .into_iter()
+            .filter(|id| id.contains("negative"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            negative,
+            ["A.f(int,int)#0:negative", "A.f(int,int)#0:negative:2"]
+        );
+    }
+
+    #[test]
+    fn no_result_stays_apart_from_many_values() {
+        let mut rows = (1..=5)
+            .map(|n| {
+                (
+                    json!(n),
+                    "java.lang.String",
+                    ["a", "b", "c", "d", "e"][n - 1],
+                )
+            })
+            .collect::<Vec<_>>();
+        rows.push((json!(50), "null", ""));
+        let asked = ask(&[("A.f(int)", record("int", &rows))], &[]);
+        assert!(
+            asked.iter().any(|q| q["observed"]["type"] == "null"),
+            "{:?}",
+            ids(&asked)
+        );
+    }
+
+    #[test]
+    fn several_missing_values_do_not_join_ordinary_inputs() {
+        let rows = [
+            (json!(["a", "a"]), "boolean", "true"),
+            (json!([null, null]), "boolean", "true"),
+        ];
+        let spec = "java.lang.String,java.lang.String";
+        let asked = ask(&[("A.same(S,S)", record(spec, &rows))], &[]);
+        assert_eq!(
+            ids(&asked),
+            ["A.same(S,S)#*:combined", "A.same(S,S)#*:ordinary"]
+        );
     }
 
     #[test]

@@ -2907,7 +2907,8 @@ fn questions_ask_about_the_shipping_fixture() {
             "src/main/java/demo/Money.java",
             "package demo; public class Money { \
              public static String show(boolean cents) { return cents ? \"5.00 EUR\" : \"5 EUR\"; } \
-             public static int hidden(java.util.List<String> items) { return 1; } }",
+             public static int hidden(java.util.List<String> items) { return 1; } \
+             public static int over(double x) { return x > 100.0 ? 1 : 0; } }",
         ),
     ]);
     let ask = || run_in("questions", dir.path());
@@ -2959,6 +2960,11 @@ fn questions_ask_about_the_shipping_fixture() {
         }),
         "{report}"
     );
+    // The numbers next to a limit survive being saved, so a later run asks the same.
+    let over = "demo.Money.over(double)";
+    for id in [format!("{over}#0:limit:100"), format!("{over}#0:above:100")] {
+        assert!(ids(over).contains(&id), "{report}");
+    }
     assert_eq!(report["counts"]["open"], questions.len(), "{report}");
     let covered = questions
         .iter()

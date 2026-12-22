@@ -46,7 +46,8 @@ How the first version applies the rule:
 
 - A limit is a number in the code where the outcome changes between two sampled inputs that differ by one. The group holding the number is `limit:N`, its neighbors are `below:N` or `above:N`.
 - A text or byte array has a length limit, `length:N`, only between inputs that differ in length alone.
-- More than three different return values for one parameter and class become one question with `varies`.
+- More than three different return values for one parameter and class become one question with `varies`. Exceptions and `null` stay apart.
+- An input with several special values joins a question only about one of them, and otherwise is `combined`.
 - A second question with the same method, parameter and class gets `:2` after its ID.
 - A constructor that throws while a method's object is built counts towards that constructor's questions.
 - The differences from a previous version are task 2.6.
