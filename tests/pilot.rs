@@ -3009,8 +3009,8 @@ fn answers_become_decisions_and_settle_questions() {
     let folder = dir.path().join(".mnm/decisions");
     let answers = |snapshot: &serde_json::Value, origin: serde_json::Value| {
         serde_json::json!({"snapshot":snapshot,"answers":[
-            {"questions":[negative],"rule":"Reject negative totals.",
-             "expected":[{"input":[-1],"throws":"java.lang.IllegalArgumentException"}],
+            {"questions":[negative],"rule":"A negative total pays the normal price.",
+             "expected":[{"input":[-1],"returns":{"type":"int","value":"500"}}],
              "origin":{"kind":"user"}},
             {"questions":[limit],"rule":"Orders of 100.00 or more ship free.",
              "expected":[{"input":[10000],"returns":{"type":"int","value":"0"}}],
@@ -3055,4 +3055,46 @@ fn answers_become_decisions_and_settle_questions() {
         "{stale}"
     );
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+
+    // The decisions hold, and the report says they were run.
+    assert_eq!(again["status"], "needs_answers", "{again}");
+    assert_eq!(again["counts"]["violated"], 0, "{again}");
+    assert!(
+        again["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["check"]["state"] == "satisfied"),
+        "{again}"
+    );
+
+    // Changing `>=` to `>` breaks the decision about the limit, and only that one.
+    let java = dir.path().join("src/main/java/demo/Shipping.java");
+    let text = std::fs::read_to_string(&java).unwrap();
+    std::fs::write(&java, text.replace(">= 10000", "> 10000")).unwrap();
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+    assert_eq!(broken["counts"]["violated"], 1, "{broken}");
+    let violation = &broken["violated"][0];
+    assert_eq!(violation["decision"], "D-0002", "{broken}");
+    assert_eq!(
+        violation["examples"][0]["input"],
+        serde_json::json!([10000])
+    );
+    assert_eq!(
+        violation["examples"][0]["expected"]["returns"]["value"],
+        "0"
+    );
+    assert_eq!(violation["examples"][0]["observed"][0]["value"], "500");
+    // It is not counted as decided, and the decision on disk is untouched.
+    assert!(
+        broken["decided_by_source"].as_array().unwrap().is_empty(),
+        "{broken}"
+    );
+    assert_eq!(
+        broken["decided_by_user"][0]["id"],
+        negative.as_str(),
+        "{broken}"
+    );
+    assert!(folder.join("D-0002.json").is_file());
 }

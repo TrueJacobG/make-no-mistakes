@@ -76,7 +76,7 @@ fn run() -> Result<Value> {
         [cmd, flag] if cmd == "questions" && matches!(flag.as_str(), "-h" | "--help") => {
             return Ok(json!({
                 "status":"help","usage":questions::USAGE,
-                "summary":"Run the current version alone and ask about the behavior it showed: one question for each method, parameter, class of input and outcome. Returned text is shown. Saved decisions are listed, not run against the code.",
+                "summary":"Run the current version alone and ask about the behavior it showed: one question for each method, parameter, class of input and outcome. Returned text is shown. Saved decisions are checked against what the code did: contradicted ones are reported as violated, ones that could not be run as not checked.",
                 "options":{"--fetch":"Run Gradle build scripts with network access to resolve dependencies. Only use on trusted builds.","--answer":"Read answers as JSON on standard input and save them under .mnm/decisions/. Pass the report's snapshot."},
                 "exit_codes":{"0":"Completed.","2":"Nothing ran, a method failed or invalid arguments."}
             }));

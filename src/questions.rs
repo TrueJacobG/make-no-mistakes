@@ -3,7 +3,7 @@
 use crate::{
     Result,
     check::Hints,
-    decisions::{self, Asked},
+    decisions::{self, Asked, Seen},
     explore,
 };
 use serde_json::{Value, json};
@@ -648,6 +648,8 @@ struct Asking {
     report: Value,
     questions: Vec<Value>,
     asked: BTreeMap<String, Asked>,
+    /// What each method did, for running the saved decisions again.
+    seen: BTreeMap<String, Seen>,
     observations: usize,
 }
 
@@ -680,11 +682,27 @@ fn asking(explored: explore::Explored) -> Asking {
     }
     // Exceptions first, then values next to a number in the code, then the rest.
     questions.sort_by_key(|q| q.rank);
+    let seen = methods.iter().map(|(key, method)| {
+        let mut results: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for row in &method.rows {
+            if let Some(input) = decisions::input_key(&method.types, &row.input) {
+                results.entry(input).or_default().push(row.result.clone());
+            }
+        }
+        (
+            key.clone(),
+            Seen {
+                types: method.types.clone(),
+                results,
+            },
+        )
+    });
     Asking {
         root,
         report,
         questions: questions.into_iter().map(|q| q.value).collect(),
         asked,
+        seen: seen.collect(),
         observations: methods.values().map(|m| m.rows.len()).sum(),
     }
 }
@@ -700,33 +718,51 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
         report,
         questions,
         asked,
+        seen,
         observations,
         ..
     } = asking;
-    let settled = decisions::settle(questions, &asked, saved);
-    let decided = settled.by_user.len() + settled.by_source.len();
+    let mut settled = decisions::settle(questions, &asked, saved);
     let not_checked = not_checked(&report);
-    let status = if !settled.open.is_empty() {
+    let mut not_run = BTreeMap::<String, String>::new();
+    for entry in &not_checked {
+        let reasons = entry["reasons"].as_array().into_iter().flatten();
+        let reasons = reasons.map(|r| r.as_str().map_or_else(|| r.to_string(), str::to_owned));
+        if let Some(method) = entry["method"].as_str() {
+            not_run.insert(method.to_owned(), reasons.collect::<Vec<_>>().join(", "));
+        }
+    }
+    decisions::recheck(&mut settled, &seen, &not_run);
+    let decided = settled.by_user.len() + settled.by_source.len();
+    let status = if !settled.violated.is_empty() {
+        "violated"
+    } else if !settled.open.is_empty() {
         "needs_answers"
+    } else if !settled.unchecked.is_empty() {
+        "decisions_not_checked"
     } else if decided > 0 {
-        "decisions_not_rechecked"
+        "decisions_hold"
     } else {
         "inconclusive"
     };
     json!({
         "status": status,
-        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; saved decisions are not run against the code",
+        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; a saved decision is checked only on inputs this run observed",
         "snapshot":snapshot,
         "progress":report["progress"],
         "partial":report["partial"],
         "numeric_hints_limited":report["numeric_hints_limited"],
         "failed":report["failed"],
         "counts":{"open":settled.open.len(),"decided_by_user":settled.by_user.len(),
-            "decided_by_source":settled.by_source.len(),"observations":observations,
+            "decided_by_source":settled.by_source.len(),
+            "violated":settled.violated.len(),
+            "decisions_not_checked":settled.unchecked.len(),"observations":observations,
             "not_checked":not_checked.len()},
         "questions":settled.open,
         "decided_by_user":settled.by_user,
         "decided_by_source":settled.by_source,
+        "violated":settled.violated,
+        "decisions_not_checked":settled.unchecked,
         "decisions":settled.decisions,
         "not_checked":not_checked,
     })

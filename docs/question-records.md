@@ -1,6 +1,6 @@
 # Question and decision records
 
-**Status.** `mnm questions` implements the fixture, the rule, the question report, answers and saved decisions. Running a decision against the code is task 2.4 in the [work plan](work-plan.md), and linking its test is task 2.5. The behavior it serves is in [the question loop](question-loop.md).
+**Status.** `mnm questions` implements the fixture, the rule, the question report, answers and saved decisions. Each run also checks the decisions against the code. Linking and checking a test is task 2.5 in the [work plan](work-plan.md). The behavior it serves is in [the question loop](question-loop.md).
 
 ## The fixture
 
@@ -54,15 +54,15 @@ How the first version applies the rule:
 
 ## Question
 
-`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. `violated`, `previous` and `sources_checked` come with tasks 2.4 and 2.6 and are not printed yet. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
+`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. `previous` and `sources_checked` come with task 2.6 and are not printed yet. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
 
-`questions` holds the open ones. Settled ones move to `decided_by_user` or `decided_by_source`, each with the IDs in `decisions`, and `decisions` lists every decision in force. `status` is `needs_answers` while a question is open. When none is, it is `decisions_not_rechecked`, because no decision was run against the code.
+`questions` holds the open ones. Settled ones move to `decided_by_user` or `decided_by_source`, each with the IDs in `decisions`, and `decisions` lists every decision in force. Each decision in `decisions` has a `check` with a state, which is `satisfied`, `violated` or `not_checked`. A decision that is overruled is not checked. `violated` lists the decisions the code contradicts, each with its examples: the input, what was expected and what was observed. `decisions_not_checked` lists the ones MNM could not run again, each with a reason: the method was not observed (gone, renamed or not run), it takes other parameter types, or the input was not produced in this run. A question whose decision is in either list is not in `decided_by_user` or `decided_by_source`, because it is not decided. `status` is `violated` if any decision is, otherwise `needs_answers` while a question is open, otherwise `decisions_not_checked` if any could not be run, otherwise `decisions_hold`. A decision is only run on inputs the exploration observed. It does not call the method on other inputs.
 
 ```json
 {
   "status": "needs_answers",
   "snapshot": "key over the sources and saved decisions",
-  "counts": {"open": 3, "decided_by_user": 0, "decided_by_source": 1, "violated": 0, "not_checked": 0},
+  "counts": {"open": 3, "decided_by_user": 0, "decided_by_source": 1, "violated": 0, "decisions_not_checked": 0, "not_checked": 0},
   "questions": [
     {
       "id": "demo.Shipping.cost(int)#0:negative",
@@ -149,7 +149,7 @@ One JSON file per decision under `.mnm/decisions/` in the checked project, meant
 
 `decided_on` is the date in UTC. `test` is null until the agent adds one by hand. A decision without a test keeps the work unfinished. A file in the folder that MNM cannot read stops the run, so no decision goes unnoticed. So does an unknown key, or a `replaces` that names no earlier decision or one it may not replace. There is room for 1,024 decisions. A decision that matches no current question is listed as `orphaned`. `--fetch` leaves `.mnm` out of the copy of the project, so saving an answer does not start the exploration again.
 
-In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. Task 2.4 makes the next run report it as violated. Today it shows as decided, and nothing has run it.
+In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. The next run reports it as violated, with 500 as the observed result.
 
 ## Not settled
 
