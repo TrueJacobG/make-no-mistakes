@@ -13,6 +13,7 @@ The [roadmap](roadmap.md) says what to build and in which order. This page split
 |---|---|
 | ready | Can start now |
 | waiting | Needs another task first |
+| paused | Do not start. The task it depends on may change or cancel it. |
 | in progress | Somebody has a branch |
 | needs the user | Blocked on a [decision](#decisions-only-the-user-can-make) |
 | done | Merged |
@@ -32,8 +33,11 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.4 Recheck decisions](#24-recheck-decisions) | done | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | done | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
-| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 33 answers from the user |
-| [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
+| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
+| [2.8 Write the study cases](#28-write-the-study-cases) | ready, then the user approves the key | Nothing |
+| [2.9 Run the question study](#29-run-the-question-study) | waiting | 2.8 |
+| [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | ready | Nothing |
+| [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
 
@@ -183,7 +187,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.7 Prove the loop end to end
 
-**Do.** Take one library from the reach count to zero open questions. The user answers what no source settles.
+**Do.** Take one project from the [question study](../benchmarks/questions/README.md) to zero open questions, after the study is scored. The user approved its tickets, so they can say what was intended. A library from the reach count cannot show this (Q73).
 
 **Done when**
 
@@ -191,9 +195,46 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A later change that breaks a decision is reported.
 - [Agent integration](agent-integration.md) and the README describe the real commands, and step 2 is marked done in the roadmap.
 
-**So far.** The [run on brigadier](../benchmarks/loop/brigadier/README.md) is recorded: 167 of 200 questions decided, and a breaking change reported. 33 are open, so step 2 stays unfinished. No test could be checked for protection, because of the libraries they use.
+**So far.** The [run on brigadier](../benchmarks/loop/brigadier/README.md) is recorded: 167 of 200 questions decided, and a breaking change reported. 33 are open, so step 2 stays unfinished. No test could be checked for protection, because of the libraries they use. The 33 questions can stay open: the user does not own that library's intent. Projects in the study use only JUnit, so protection can be checked there.
+
+### 2.8 Write the study cases
+
+**Do.** Write the tickets, documents and key for the ten cases and two rehearsals in the [question study protocol](../benchmarks/questions/README.md#cases). Change no MNM code.
+
+**Done when**
+
+- The tickets are in `benchmarks/questions/cases/` and `cases.json` lists them.
+- The user has approved the tickets and the key.
+- The key is stored outside the repository, and its SHA-256 is committed.
+- `prompts.md` holds the prompts for each role, tried on the two rehearsals.
+
+### 2.9 Run the question study
+
+**Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
+
+**Done when**
+
+- Results, the key and the summary are published, including misses and cases MNM could not run.
+- The summary names the row of the [decision table](../benchmarks/questions/README.md#what-the-result-decides) that applies.
+- The roadmap and the status of step 3 here follow that row.
+
+### 2.10 Count methods in real applications
+
+**Do.** Follow the [application count protocol](../benchmarks/application/README.md). It reads source and runs nothing, so it can go on beside 2.8 and 2.9.
+
+**Done when**
+
+- The projects, rejections, counts and the agreement between the two labelers are published.
+- The summary names the row of its decision table that applies, and the user has been asked if it is not the first.
 
 ## Step 3: normal Java code
+
+**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes, and anything the study needs in order to run, are fine.
+
+Two things the reach results show beyond their summary:
+
+- The first fetch fixes gave 13 more commits a member list, but reached only 2 members that neither earlier run had reached. Both are in the large `java-jwt` commit.
+- After the object work, 53 skipped members have exactly one reason left, up from 22. For 31 of them it is `no_supported_constructor`, and 26 of those are in the large `java-jwt` commit. Building objects from other objects would look better in the total than it is.
 
 The [reach count](../benchmarks/reach/summary.md) sets this order. Take the gaps from the top. "Members" counts the skipped members each one blocked, out of 86 in two projects, and they overlap.
 
@@ -242,6 +283,7 @@ These are not split into tasks yet. Split each one here before starting it, usin
 
 | Decision | Needed by | Until then |
 |---|---|---|
+| Whether the tickets and the key of the question study say what they would want | 2.8 | Do not run a scored case |
 | Whether MNM calls methods that are not public | Step 3 | It calls public ones and reaches the others only through them |
 | The passing score for the final check | Step 7 | Do not run it |
 

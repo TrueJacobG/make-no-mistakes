@@ -35,7 +35,7 @@ The user says negative amounts must be rejected. The code now contradicts a deci
 | Violated | The code contradicts a decision |
 | Not checked | MNM could not run or observe it. The reason is listed. |
 
-An existing test is evidence of what somebody once expected. It does not decide a behavior by itself. The same applies to current and previous output.
+An existing test is evidence of what somebody once expected. It does not decide a behavior by itself. The same applies to current and previous output. In somebody else's project a question may stay open, because the user cannot say what its authors intended (Q73).
 
 ## Two scopes
 
@@ -54,6 +54,8 @@ A finished loop means every behavior MNM found has an answer and a test. It does
 ## What exists today
 
 `mnm check` samples behavior and compares versions. `mnm audit` inspects tests and can run small mutations. `mnm review` lets an agent tie assertions to documented lines and list questions. `mnm explore` runs the current version alone and saves what each call did. `mnm questions` turns that into questions, saves the answers it is given and reuses them on the next run. Every run checks each saved decision against what the code did on its inputs and reports a contradiction as violated. When a decision names a test, `mnm questions --protection` checks that it fails when the decided behavior changes. With `--changes` it asks only about what a branch changed.
+
+What is not known is whether the questions find anything a user cares about. The [question study](../benchmarks/questions/README.md) measures that next.
 
 ## Still to design
 

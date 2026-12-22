@@ -6,7 +6,7 @@ These requirements describe intended product behavior across milestones. [Roadma
 
 The [question loop](question-loop.md) is the core (R17). The [first version](mvp-architecture.md) delivers it for plain Java methods, with selected slices of the requirements below. For R02, R05–R08, R14–R16 start with changed production and tests, missed boundaries, expectation protection, controlled execution and structured results. For R03, R04, R09 and R10 start with observations, stored examples, uncertainty and reviewable findings. R01 covers plain methods first and grows with each [roadmap](roadmap.md) step. R12 application execution follows ordinary Java code. R11 cascading simplification and R13 performance analysis come after Java is finished. Keep the same standard for affected evidence in every supported scope. Never report an unsupported requirement as satisfied.
 
-Q38–Q70 refine delivery and benchmark responsibilities. See [acceptance](acceptance.md) for executable examples to implement later. The first release is scoped to methods in Gradle Java applications, including constructible domain objects. Starting a Spring application comes in roadmap step 4.
+Q38–Q73 refine delivery and benchmark responsibilities. See [acceptance](acceptance.md) for executable examples to implement later. The first release is scoped to methods in Gradle Java applications, including constructible domain objects. Starting a Spring application comes in roadmap step 4.
 
 ## Required capabilities
 

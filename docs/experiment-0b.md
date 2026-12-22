@@ -1,6 +1,6 @@
 # Experiment 0B — overlooked behavior in new code
 
-**Not scheduled.** The [question study](experiments.md#question-study) comes first and may reuse this case selection.
+**Not scheduled.** The [question study](experiments.md#question-study) comes first. Its [protocol](../benchmarks/questions/README.md) uses new changes written by an AI instead of this case selection.
 
 **Decision.** Can an agent with single-version exploration identify consequential cases missed during initial implementation? This decision is independent of 0A. Use the [shared protocol](benchmark-methodology.md).
 

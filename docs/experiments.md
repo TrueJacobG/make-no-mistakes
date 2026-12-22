@@ -1,6 +1,6 @@
 # Measuring and validating MNM
 
-The reach count comes first and needs no AI model. The question study follows once the [question loop](question-loop.md) works on plain methods. Experiments 1–5 qualify technology for [later capabilities](roadmap.md#later-capabilities) and run only when a roadmap step needs them. Only the reach count has run, and its [summary](../benchmarks/reach/summary.md) has the results.
+The reach count comes first and needs no AI model. The question study is next, because the [question loop](question-loop.md) now works on plain methods (Q71). An [application count](../benchmarks/application/README.md) of changed methods in Spring projects can run beside it. Experiments 1–5 qualify technology for [later capabilities](roadmap.md#later-capabilities) and run only when a roadmap step needs them. Only the reach count has run, and its [summary](../benchmarks/reach/summary.md) has the results.
 
 Use authorized, disposable execution environments. Never use live customer data or production endpoints. Gradle only. For each run record the project and revision, tool and dependency versions, platform, settings, results, misses, false reports, blocked cases, duration and peak memory. Compare like-for-like snapshots. Record unsupported cases instead of silently excluding them.
 
@@ -26,9 +26,9 @@ Use small projects and changes with known outcomes, including changes with nothi
 | Repeated or meaningless questions | Noise. Q40 proposed at most 20%. |
 | Known bugs with no question | Misses |
 
-Choose the sample, the scoring rules and the threshold before selecting cases. Every open question is still shown to the user. Reduce noise by improving questions and lookup, never by hiding questions.
+The [protocol](../benchmarks/questions/README.md) sets the sample, the scoring rules and the threshold. It was written before any case. Every open question is still shown to the user. Reduce noise by improving questions and lookup, never by hiding questions.
 
-This replaces [0A](experiment-0a.md) (Q67). [0B](experiment-0b.md) asks a similar question about new code, and its case selection may be reused. [0C](experiment-0c.md) stays a separate proposal about test quality. The [benchmark methodology](benchmark-methodology.md) still applies to blinding, records and noise.
+This replaces [0A](experiment-0a.md) (Q67). [0B](experiment-0b.md) asks a similar question about new code from public history and is not scheduled. [0C](experiment-0c.md) stays a separate proposal about test quality. The [benchmark methodology](benchmark-methodology.md) still applies to blinding, records and noise.
 
 ## 1. Link source to compiler evidence
 
