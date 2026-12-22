@@ -143,9 +143,12 @@ def build(options):
     project = fresh(case / "builder", HERE / "cases" / options.name / "project")
     for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "Starting project"]):
         subprocess.run([*GIT, "-C", str(project), *step], check=True)
+    start = subprocess.run([*GIT, "-C", str(project), "rev-parse", "HEAD"], capture_output=True, text=True,
+                           check=True).stdout.strip()
     script = box(project.parent, options.junit)
     agent(project.parent, prompt("builder", {**sources(options.name), "box": str(script)}), commands=[str(script)])
-    for step in (["add", "-A"], ["commit", "-qm", "Implement the ticket"]):
+    # One commit for the whole change, also when the builder committed by itself.
+    for step in (["reset", "-q", "--soft", start], ["add", "-A"], ["commit", "-qm", "Implement the ticket"]):
         subprocess.run([*GIT, "-C", str(project), *step], check=True)
     print(project)
 
