@@ -23,8 +23,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 
 | Task | Status | Depends on |
 |---|---|---|
-| [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | ready | Nothing |
-| [1.2 Reach counter](#12-reach-counter) | waiting | 1.1 sets the report fields |
+| [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | done | Nothing |
+| [1.2 Reach counter](#12-reach-counter) | ready | 1.1 set the report fields |
 | [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | waiting | 1.2 |
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | waiting | 1.1 |
 | [2.2 Turn observations into questions](#22-turn-observations-into-questions) | waiting | 2.1 |
@@ -57,6 +57,10 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
 | `static_without_parameters` | Static method with no parameters |
 | `unsafe_name` | A name that would break the wire format |
+| `constructor_without_parameters` | A constructor with no parameters. Added while building the task. |
+| `ambiguous_overload` | Overloads whose simple type names match, so they cannot be told apart. Added while building the task. |
+
+**Built.** The report has `changed_members`, described in the [README](../README.md#changed-members).
 
 **Done when**
 

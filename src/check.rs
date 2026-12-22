@@ -102,10 +102,32 @@ struct Listed {
 struct Inventory {
     methods: BTreeMap<String, Observed>,
     skipped: Vec<String>,
+    /// Why members of changed files cannot be run.
+    reasons: BTreeMap<Member, Skip>,
     uncompiled: BTreeSet<String>,
     outline: Outline,
     /// Instance methods and constructors that did not fit the run.
     not_run: BTreeSet<String>,
+}
+/// The reasons a helper may give for skipping a member, in the order they are reported.
+const REASONS: [&str; 11] = [
+    "not_public",
+    "owner_not_public",
+    "owner_abstract",
+    "enum_receiver",
+    "no_supported_constructor",
+    "constructor_without_parameters",
+    "too_many_parameters",
+    "parameter_type",
+    "return_type",
+    "static_without_parameters",
+    "unsafe_name",
+];
+#[derive(Clone, Default)]
+struct Skip {
+    access: String,
+    /// By position in `REASONS`, so overloads that share a key merge in the same order.
+    reasons: BTreeSet<(usize, String)>,
 }
 /// Listed metadata for one side, independent of its staged directory.
 struct ListedSide {
@@ -182,6 +204,14 @@ fn list(
             inventory.skipped.push(method.to_owned());
             continue;
         }
+        if let Some(why) = line.strip_prefix("why ") {
+            let module = current.and_then(|i| modules.get(i));
+            let (key, skip) = skip_line(module.ok_or("invalid inventory")?, why)?;
+            let entry = inventory.reasons.entry(key).or_default();
+            entry.access = skip.access;
+            entry.reasons.extend(skip.reasons);
+            continue;
+        }
         // Preserve empty trailing `spec` for zero-argument instance methods.
         let mut fields: Vec<_> = line.split(' ').collect();
         // Trailing "+"s mark a target that needs types added later, and how late.
@@ -239,6 +269,105 @@ fn list(
     })
 }
 
+/// Reads `class name(types) access reason,reason`, as the helper writes it.
+fn skip_line(module: &str, line: &str) -> Result<(Member, Skip)> {
+    let invalid = "invalid inventory";
+    let [class, signature, access, listed] = line.split(' ').collect::<Vec<_>>()[..] else {
+        return Err(invalid.into());
+    };
+    let mut reasons = BTreeSet::new();
+    for reason in listed.split(',') {
+        let (keyword, named) = match reason.split_once(':') {
+            Some((keyword, name)) => (keyword, !name.is_empty()),
+            None => (reason, false),
+        };
+        let at = REASONS.iter().position(|known| *known == keyword);
+        if named != matches!(keyword, "parameter_type" | "return_type") {
+            return Err(invalid.into());
+        }
+        reasons.insert((at.ok_or(invalid)?, reason.to_owned()));
+    }
+    if !["public", "protected", "package", "private"].contains(&access)
+        || ![class, signature, listed].iter().all(|f| clean_field(f))
+    {
+        return Err(invalid.into());
+    }
+    Ok((
+        (module.to_owned(), class.to_owned(), signature.to_owned()),
+        Skip {
+            access: access.to_owned(),
+            reasons,
+        },
+    ))
+}
+
+fn member(side: &ListedSide, listed: &Listed) -> Member {
+    (
+        side.modules[listed.module].clone(),
+        listed.class.clone(),
+        outline::signature(&listed.method, &cases::signature(&listed.spec)),
+    )
+}
+
+/// One result for every method and constructor that was added, edited or removed. `compared` holds
+/// what the run covered and `explored` what ran on the current side only.
+fn changed_members(
+    before: &Inventory,
+    after: &Inventory,
+    compared: &BTreeSet<Member>,
+    explored: &BTreeSet<Member>,
+    not_run: &BTreeSet<Member>,
+) -> Vec<Value> {
+    Outline::differing(&before.outline, &after.outline)
+        .into_iter()
+        .filter(|key| key.2 != "declarations")
+        .map(|key| {
+            let (module, class, signature) = key;
+            let (old, new) = (before.outline.count(key), after.outline.count(key));
+            let now = after.reasons.get(key);
+            let skip = now.or_else(|| before.reasons.get(key));
+            let result = if new == 0 && after.outline.unread(module)
+                || old == 0 && before.outline.unread(module)
+            {
+                "not_compiled"
+            } else if new == 0 {
+                "removed"
+            } else if after.uncompiled.contains(module)
+                || old > 0 && before.uncompiled.contains(module)
+            {
+                "not_compiled"
+            } else if old > 1 || new > 1 {
+                "skipped"
+            } else if compared.contains(key) {
+                "compared"
+            } else if skip.is_some() {
+                "skipped"
+            } else if not_run.contains(key) {
+                "not_run"
+            } else if old == 0 && explored.contains(key) {
+                "new"
+            } else {
+                "failed"
+            };
+            let mut entry = json!({"module":snapshot::display(module),
+                "member":format!("{class}.{signature}"),"result":result});
+            if result == "skipped" {
+                if old > 1 || new > 1 {
+                    entry["reasons"] = json!(["ambiguous_overload"]);
+                } else if let Some(skip) = skip {
+                    entry["reasons"] =
+                        json!(skip.reasons.iter().map(|(_, r)| r).collect::<Vec<_>>());
+                    entry["access"] = json!(skip.access);
+                    if now.is_none() {
+                        entry["reasons_from"] = json!("before");
+                    }
+                }
+            }
+            entry
+        })
+        .collect()
+}
+
 /// A static method with only the older types always runs. Everything else competes for room.
 fn always_runs(listed: &Listed) -> bool {
     listed.kind == Kind::Static && listed.tier == 0
@@ -267,11 +396,7 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
             if always_runs(listed) {
                 continue;
             }
-            let member = (
-                side.modules[listed.module].clone(),
-                listed.class.clone(),
-                outline::signature(&listed.method, &cases::signature(&listed.spec)),
-            );
+            let member = member(side, listed);
             let rank = if changed.contains(&member) {
                 0
             } else if changed_classes.contains(&(member.0.as_str(), member.1.as_str())) {
@@ -801,6 +926,14 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         .map(|old| list(old, Some(b), &image, old_libraries))
         .transpose()?;
     let (order, mut not_run) = choose(before.as_ref().map(|s| &s.data), &after.data);
+    let members: BTreeMap<String, Member> = before
+        .iter()
+        .chain([&after])
+        .flat_map(|side| {
+            let listed = side.data.listed.iter();
+            listed.map(|(key, l)| (key.clone(), member(&side.data, l)))
+        })
+        .collect();
     let run = |side| execute(side, &order, &ints, &longs, &literals, &decimals, &image);
     let after = run(after)?;
     let before = before.map(run).transpose()?.unwrap_or_default();
@@ -813,6 +946,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         .collect::<BTreeSet<_>>();
     let mut results = Vec::new();
     let mut compared_members = BTreeSet::new();
+    let mut explored = BTreeSet::new();
     let mut changes = 0;
     let mut compared = 0;
     let mut failed = 0;
@@ -916,7 +1050,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 if count > 0
                     || (!unobserved
                         && !no_constructed
-                        && (!with_state || (unmatched == 0 && cmp.state_complete)))
+                        && unmatched == 0
+                        && (!with_state || cmp.state_complete))
                 {
                     compared_members.insert((
                         operation.module.clone(),
@@ -955,6 +1090,11 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                         samples.push(sample);
                     }
                 }
+                explored.insert((
+                    operation.module.clone(),
+                    target.class.clone(),
+                    outline::signature(&target.method, &target.kind),
+                ));
                 record["samples"] = json!(samples);
                 record["distinct_visible_outcomes"] = json!(seen.len());
                 "candidate_only"
@@ -967,6 +1107,14 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         record["status"] = json!(status);
         results.push(record);
     }
+    let deferred = not_run.iter().filter_map(|key| members.get(key).cloned());
+    let changed_results = changed_members(
+        &before,
+        &after,
+        &compared_members,
+        &explored,
+        &deferred.collect(),
+    );
     // Without a reference nothing was edited, only new.
     let changed_members = Outline::unverified(&before.outline, &after.outline, &compared_members);
     let unverified = match a {
@@ -1006,6 +1154,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
         })),
         "uncompiled_before":names(&before.uncompiled),"uncompiled_after":names(&after.uncompiled),
         "unverified_modules":unverified.iter().map(|m|snapshot::display(m)).collect::<Vec<_>>(),
+        "changed_members":changed_results,
         "unverified_changes":changed_members.changes,
         "unverified_files":changed_members.files,
         "image":image,"input_counts":{"int":ints.len(),"long":longs.len()},"strategy":"combined","seed":42,
@@ -1251,6 +1400,85 @@ mod tests {
         assert_eq!(ctor_both_throw.state_compared, 0);
         assert!(!ctor_both_throw.state_complete);
     }
+    #[test]
+    fn overloads_and_deferred_members_get_their_own_result() {
+        let side = |hashes: [&str; 3]| Inventory {
+            outline: Outline::listing(&[
+                "p.A f() 1",
+                &format!("p.A f() {}", hashes[0]),
+                &format!("p.A g() {}", hashes[1]),
+                &format!("p.A h() {}", hashes[2]),
+                &format!("p.A declarations {}", hashes[2]),
+            ]),
+            ..Inventory::default()
+        };
+        let g = (String::new(), "p.A".into(), "g()".into());
+        let results = changed_members(
+            &side(["2", "1", "1"]),
+            &side(["3", "2", "2"]),
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            &BTreeSet::from([g]),
+        );
+        assert_eq!(
+            results,
+            [
+                json!({"module":".","member":"p.A.f()","result":"skipped","reasons":["ambiguous_overload"]}),
+                json!({"module":".","member":"p.A.g()","result":"not_run"}),
+                json!({"module":".","member":"p.A.h()","result":"failed"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unread_file_and_old_reasons_are_not_passed_off() {
+        let empty = BTreeSet::new();
+        let results = |before: &Inventory, after: &Inventory| {
+            changed_members(before, after, &empty, &empty, &empty)
+        };
+        let listing = |members: &[&str]| Inventory {
+            outline: Outline::listing(members),
+            ..Inventory::default()
+        };
+        let mut unread = listing(&[]);
+        unread.outline.leave_unread("p/A.java");
+        // A file the helper could not parse lists nothing, on either side.
+        for (before, after) in [
+            (&listing(&["p.A f() 1"]), &unread),
+            (&unread, &listing(&["p.A f() 1"])),
+        ] {
+            assert_eq!(results(before, after)[0]["result"], "not_compiled");
+        }
+        let (key, skip) = skip_line("", "p.A f() private not_public").unwrap();
+        let mut before = listing(&["p.A f() 1"]);
+        before.reasons.insert(key, skip);
+        let entry = &results(&before, &listing(&["p.A f() 2"]))[0];
+        assert_eq!(entry["result"], "skipped");
+        assert_eq!(entry["reasons_from"], "before", "{entry}");
+    }
+
+    #[test]
+    fn only_known_skip_lines_are_read() {
+        let (key, skip) = skip_line(
+            "app",
+            "p.A f(List) private not_public,parameter_type:java.util.List",
+        )
+        .unwrap();
+        assert_eq!(key, ("app".into(), "p.A".into(), "f(List)".into()));
+        let reasons: Vec<_> = skip.reasons.into_iter().map(|(_, r)| r).collect();
+        assert_eq!(reasons, ["not_public", "parameter_type:java.util.List"]);
+        for bad in [
+            "p.A f() public made_up",
+            "p.A f() public parameter_type",
+            "p.A f() public not_public:x",
+            "p.A f() friend not_public",
+            "p.A f() public",
+            "p.A f() public not_public extra",
+        ] {
+            assert!(skip_line("app", bad).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn overloads_and_partial_output() {
         let mut lines =

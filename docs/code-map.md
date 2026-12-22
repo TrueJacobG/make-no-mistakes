@@ -44,6 +44,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 ## Things that surprise people
 
 - Rust and Java talk through plain lines of text. `list` in `check.rs` reads what `inventory` in `Probe.java` prints. Change both together, and keep rejecting anything unexpected.
+- `why` lines explain skipped members, only for classes in changed files. A new reason goes in `reasons` in `Probe.java`, `REASONS` in `check.rs` and the README table. The signature must match what `Outline.java` writes for the same member.
 - A project's code can print or write anything. Treat every line from the container as untrusted.
 - A failure must never look like “no difference”. When adding a case that cannot be compared, make sure `behavior` in `check.rs` reports it as `inconclusive` or lists it.
 - Temporary folders are created in the current directory, because Docker has to mount them. They are ignored by Git.

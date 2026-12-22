@@ -103,6 +103,16 @@ impl Outline {
         hashes
     }
 
+    /// How many declarations share `key` on this side: none, one, or several overloads.
+    pub fn count(&self, key: &Member) -> usize {
+        self.members.get(key).map_or(0, |entry| entry.hashes.len())
+    }
+
+    /// Whether a changed file of `module` could not be read, so its members are unknown.
+    pub fn unread(&self, module: &str) -> bool {
+        self.unread.keys().any(|(of, _)| of == module)
+    }
+
     /// Members that are not the same on both sides.
     pub fn differing<'a>(before: &'a Self, after: &'a Self) -> BTreeSet<&'a Member> {
         let keys = before.members.keys().chain(after.members.keys());
@@ -137,6 +147,26 @@ impl Outline {
         out.changes.sort();
         out.changes.dedup();
         out
+    }
+}
+
+#[cfg(test)]
+impl Outline {
+    /// A side of one root module, from `class signature hash` lines.
+    pub fn listing(members: &[&str]) -> Self {
+        let mut outline = Self {
+            modules: vec![String::new()],
+            ..Self::default()
+        };
+        for member in members {
+            assert!(outline.read(&format!("member 0 {member}")).unwrap());
+        }
+        outline
+    }
+
+    pub fn leave_unread(&mut self, file: &str) {
+        let path = format!("src/main/java/{file}");
+        self.unread.insert((String::new(), file.into()), path);
     }
 }
 
