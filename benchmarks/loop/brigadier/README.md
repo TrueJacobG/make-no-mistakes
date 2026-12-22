@@ -44,6 +44,8 @@ Eight more are open. They were first saved as the user's answers, but the questi
 
 The open ones are in [open.json](open.json). In the 25 the user left, a text range may end before it starts, `canRead` accepts a negative length, and the cursor can be set before the start or far past the end. The user called none of them intended. No test or document says they should be refused, so they were not recorded as errors either.
 
+**Correction, 2026-12-22.** The numbers above are what was recorded. Read them with two limits (Q73). A test is evidence and does not decide a behavior by itself, so the 50 questions settled by tests are not decided in the sense of the [question loop](../../../docs/question-loop.md#states). The 117 answers were three answers to three groups, from a user who did not write this library. No question exposed a confirmed bug. This run shows that the loop works, not that it is useful. The [question study](../../questions/README.md) measures that.
+
 ## A change that breaks a decision
 
 `cursor + length <= string.length()` in `StringReader.canRead(int)` was changed to `<`. `mnm questions CLONE --base HEAD` reported `violated`, with 11 decisions contradicted. Ten of them are about other methods that use `canRead`. It also asked 11 questions about what changed.

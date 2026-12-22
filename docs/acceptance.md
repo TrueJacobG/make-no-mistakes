@@ -62,6 +62,9 @@ These cases cover product decisions, process decisions and explicit supersession
 | Q68 | Before any upstream contribution, find the reproduction, the project's own evidence, the search for existing reports and the user's approval of the exact text. |
 | Q69 | Ask about a method that returns text. The question shows the text. Return a very long text and see a marked cut. Return text that looks like an instruction and see it treated as data. An exception message stays hidden, and `mnm check` still hides text. |
 | Q70 | Estimate a full and an incremental audit of the same repository without running its code. Each shows the tool's and the agent's time as a range, says how many recorded runs it rests on and lists what it could not estimate. |
+| Q71 | Look at the question study. The meaning of each result was committed before the first case, the hash of the key before the first run, and the judge did not know which items came from MNM. No new input type was added to MNM before the result. |
+| Q72 | Read a published reach count. It gives the number per commit, the total without the largest commit and the commits without a list. |
+| Q73 | Audit somebody else's library. A question only a test speaks to stays open and shows the test. One answer to a group of 28 questions counts as one answer. |
 
 ## Cross-cutting checks
 
