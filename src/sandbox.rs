@@ -247,6 +247,27 @@ pub struct Observation {
     pub arguments: BTreeMap<usize, String>,
 }
 
+/// Reads `class layout digest`. A layout of "-" and a digest of "?" are left out.
+fn returned(text: &str) -> Result<Value> {
+    let invalid = "invalid observation";
+    let mut parts = text.rsplitn(3, ' ');
+    let (digest, layout, class) = (parts.next(), parts.next(), parts.next());
+    let (Some(digest), Some(layout), Some(class)) = (digest, layout, class) else {
+        return Err(invalid.into());
+    };
+    let mut result = json!({"type":"object","value":class});
+    if digest != "?" {
+        if !valid_digest(digest) {
+            return Err(invalid.into());
+        }
+        result["digest"] = json!(digest);
+    }
+    if layout != "-" {
+        result["layout"] = json!(layout);
+    }
+    Ok(result)
+}
+
 fn valid_digest(raw: &str) -> bool {
     raw.len() == 32
         && raw
@@ -341,6 +362,7 @@ pub fn parse_observations(
                     | "throw"
                     | "ctor_throw"
                     | "enum"
+                    | "object"
                     | "java.lang.String"
                     | "java.lang.Boolean"
                     | "java.lang.Byte"
@@ -420,6 +442,7 @@ pub fn parse_observations(
                 .map(|i| u16::from_str_radix(&raw[i..i + 4], 16))
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let result = match String::from_utf16(&units) {
+                _ if kind == "object" => returned(&String::from_utf16_lossy(&units))?,
                 Ok(text) => json!({"type":kind,"value":text}),
                 // Half of a character pair is not text. The units keep two such results apart.
                 Err(_) => {
@@ -545,6 +568,26 @@ fn parses_state_digests_and_rejects_bad_or_unstable_state() {
         );
     }
     assert!(parse(&format!("0:void::{d1}\n0:void::{d1}\n"), &[0]).is_err());
+}
+
+#[test]
+fn parses_returned_objects() {
+    let line = |text: &str| {
+        let units = text.encode_utf16();
+        let raw = units.map(|u| format!("{u:04x}")).collect::<String>();
+        format!("0:object:{raw}\n0:object:{raw}\n")
+    };
+    let digest = "0123456789abcdef0123456789abcdef";
+    let parsed = |text: &str| parse_observations(&line(text), &[0], false, false, false);
+    let read = parsed(&format!("demo.Money 1a.2b,3c.4d {digest}")).unwrap();
+    let expected = json!({"type":"object","value":"demo.Money","layout":"1a.2b,3c.4d",
+        "digest":digest});
+    assert_eq!(read[0].result, expected);
+    let unread = parsed("demo.Money - ?").unwrap();
+    let expected = json!({"type":"object","value":"demo.Money"});
+    assert_eq!(unread[0].result, expected);
+    assert!(parsed("demo.Money").is_err());
+    assert!(parsed("demo.Money - zz").is_err());
 }
 
 #[test]

@@ -209,7 +209,12 @@ fn safe(v: &Value, demo: bool) -> Value {
     if !demo && v["type"] == "java.lang.String" {
         json!({"type":"java.lang.String","redacted":true})
     } else {
-        v.clone()
+        let mut shown = v.clone();
+        // The layout only says which objects can be compared.
+        if let Some(fields) = shown.as_object_mut() {
+            fields.remove("layout");
+        }
+        shown
     }
 }
 

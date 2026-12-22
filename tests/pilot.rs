@@ -3525,3 +3525,123 @@ fn a_function_held_in_a_field_does_not_make_a_method_unstable() {
         "{report}"
     );
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn returned_objects_are_compared_by_their_contents() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Money.java",
+            "package demo; public final class Money { private final int cents; \
+             Money(int cents) { this.cents = cents; } }",
+        ),
+        (
+            "src/main/java/demo/Prices.java",
+            "package demo; public class Prices { \
+             public static Money net(int n) { return new Money(n > 100 ? n - 10 : n); } \
+             public static Money same(int n) { return new Money(n); } }",
+        ),
+    ]);
+    let prices = dir.path().join("src/main/java/demo/Prices.java");
+    replace_in(prices.clone(), "n > 100", "n >= 100");
+    replace_in(
+        prices,
+        "return new Money(n); }",
+        "Money kept = new Money(n); return kept; }",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    let method = |name: &str| {
+        let all = report["methods"].as_array().unwrap();
+        let found = all.iter().find(|r| r["method"] == name);
+        found.unwrap_or_else(|| panic!("{report}")).clone()
+    };
+    let net = method("demo.Prices.net(int)");
+    assert_eq!(net["status"], "difference_observed", "{report}");
+    let seen = &net["smallest_observed"];
+    assert_eq!(seen["input"], 100, "{report}");
+    assert_eq!(seen["before"]["value"], "demo.Money", "{report}");
+    assert_ne!(
+        seen["before"]["digest"], seen["after"]["digest"],
+        "{report}"
+    );
+    let same = method("demo.Prices.same(int)");
+    assert_eq!(same["status"], "no_difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_returned_object_that_cannot_be_compared_is_never_green() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Holder.java",
+            "package demo; public final class Holder { private final java.io.File file; \
+             Holder(java.io.File file) { this.file = file; } }",
+        ),
+        (
+            "src/main/java/demo/Tagged.java",
+            "package demo; public final class Tagged { private final int n; \
+             Tagged(int n) { this.n = n; } }",
+        ),
+        (
+            "src/main/java/demo/Step.java",
+            "package demo; public interface Step { int run(); }",
+        ),
+        (
+            "src/main/java/demo/Made.java",
+            "package demo; public class Made { \
+             public static Holder held(int n) { int v = 1; return new Holder(new java.io.File(\"a\")); } \
+             public static Tagged tagged(int n) { int v = 1; return new Tagged(n); } \
+             public static Step step(int n) { int v = 1; return () -> n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Made.java"),
+        "v = 1",
+        "v = 2",
+    );
+    replace_in(
+        dir.path().join("src/main/java/demo/Tagged.java"),
+        "private final int n;",
+        "private final int n; private int cached;",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    let results = report["methods"].as_array().unwrap();
+    for (name, reason) in [
+        ("held", "a returned object could not be read"),
+        ("tagged", "the fields of a returned object changed"),
+        ("step", "a returned object could not be read"),
+    ] {
+        let name = format!("demo.Made.{name}(int)");
+        let found = results.iter().find(|r| r["method"] == name.as_str());
+        let found = found.unwrap_or_else(|| panic!("{report}"));
+        assert_eq!(found["status"], "inconclusive", "{report}");
+        assert_eq!(found["reason"], reason, "{report}");
+    }
+    let changed = report["changed_members"].as_array().unwrap();
+    assert!(
+        changed.iter().all(|m| m["result"] != "compared"),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_leaves_out_what_returns_an_object() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Money.java",
+        "package demo; public final class Money { private Money() {} \
+         public static Money of(int n) { return new Money(); } \
+         public static int twice(int n) { return n * 2; } }",
+    )]);
+    let report = explore_in(dir.path()).1;
+    assert_eq!(report["ran"], 1, "{report}");
+    let left = report["not_run"].as_array().unwrap();
+    assert_eq!(left.len(), 1, "{report}");
+    assert_eq!(left[0]["method"], "demo.Money.of(int)", "{report}");
+    assert_eq!(
+        left[0]["reason"], "returns an object, which an answer cannot state yet",
+        "{report}"
+    );
+    assert_eq!(report["partial"], true, "{report}");
+}

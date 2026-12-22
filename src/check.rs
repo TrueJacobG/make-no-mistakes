@@ -682,6 +682,8 @@ struct Comparison {
     state_complete: bool,
     schema_changed: bool,
     unreadable_fields: BTreeSet<String>,
+    /// Why some returned object could not be compared.
+    gap: Option<&'static str>,
 }
 
 fn compare_rows(
@@ -707,6 +709,7 @@ fn compare_rows(
     let mut witness = Value::Null;
     let mut schema_changed = false;
     let mut unreadable_fields = BTreeSet::new();
+    let mut gap = None;
     for (i, (row, obs)) in new.rows.iter().zip(y).enumerate() {
         let Some(reference) = prior.remove(&json!(row).to_string()) else {
             missing += 1;
@@ -724,7 +727,10 @@ fn compare_rows(
             }
         }
         matched += 1;
-        let result_differs = reference.result != obs.result;
+        let result_differs = differs(&reference.result, &obs.result).unwrap_or_else(|why| {
+            gap = Some(why);
+            false
+        });
         let mut row_state_diffs = Vec::new();
         match (&reference.state, &obs.state) {
             (Some(old_map), Some(new_map)) => {
@@ -822,7 +828,37 @@ fn compare_rows(
         state_complete,
         schema_changed,
         unreadable_fields,
+        gap,
     }
+}
+
+/// Whether two results differ, or why that cannot be said.
+fn differs(old: &Value, new: &Value) -> std::result::Result<bool, &'static str> {
+    let same_class =
+        old["type"] == "object" && new["type"] == "object" && old["value"] == new["value"];
+    if !same_class {
+        return Ok(old != new);
+    }
+    let (Some(a), Some(b)) = (old["digest"].as_str(), new["digest"].as_str()) else {
+        return Err("a returned object could not be read");
+    };
+    if a == b {
+        return Ok(false);
+    }
+    // Each entry is a class inside the object and the fields it declares.
+    let layout = |result: &Value| {
+        let classes = result["layout"].as_str().unwrap_or_default().split(',');
+        classes
+            .filter_map(|class| class.split_once('.'))
+            .map(|(class, fields)| (class.to_owned(), fields.to_owned()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = layout(old);
+    let mut after = layout(new).into_iter();
+    if after.any(|(class, now)| before.get(&class).is_some_and(|was| *was != now)) {
+        return Err("the fields of a returned object changed");
+    }
+    Ok(true)
 }
 
 /// A call with no result, field or argument write to compare. A throw alone does not count,
@@ -1127,6 +1163,10 @@ fn compare(
                     record["reason"] = json!("sampled input sets differ");
                 } else if no_constructed && count == 0 {
                     record["reason"] = json!("constructor threw on all sampled inputs");
+                } else if let Some(why) = cmp.gap
+                    && count == 0
+                {
+                    record["reason"] = json!(why);
                 }
                 if old.truncated {
                     record["truncated"] = json!(true);
@@ -1151,6 +1191,7 @@ fn compare(
                     || (!unobserved
                         && !no_constructed
                         && unmatched == 0
+                        && cmp.gap.is_none()
                         && (!with_state || cmp.state_complete))
                 {
                     compared_members.insert((
@@ -1165,7 +1206,7 @@ fn compare(
                 } else if unmatched > 0 || no_constructed {
                     failed += 1;
                     "inconclusive"
-                } else if with_state && !cmp.state_complete {
+                } else if cmp.gap.is_some() || with_state && !cmp.state_complete {
                     unreadable_state = true;
                     "inconclusive"
                 } else if unobserved {
@@ -1518,6 +1559,45 @@ mod tests {
         assert_eq!(ctor_both_throw.state_compared, 0);
         assert!(!ctor_both_throw.state_complete);
     }
+    #[test]
+    fn a_returned_object_is_compared_only_when_it_can_be() {
+        let single = Cases::plan("int", &[0], &[], &[], &[]).unwrap();
+        let rows = |result: Value| {
+            let observation = Observation {
+                result,
+                state: None,
+                arguments: BTreeMap::new(),
+            };
+            vec![observation; single.rows.len()]
+        };
+        let object = |class: &str, layout: &str, digest: &str| {
+            rows(json!({"type":"object","value":class,"layout":layout,"digest":digest}))
+        };
+        let unread = rows(json!({"type":"object","value":"p.A"}));
+        let compared = |old: &[Observation], new: &[Observation]| {
+            let cmp = compare_rows(&single, old, &single, new, 0);
+            (cmp.changes > 0, cmp.gap)
+        };
+        let base = object("p.A", "1.aa", "d1");
+        assert_eq!(compared(&base, &base), (false, None));
+        assert_eq!(compared(&base, &object("p.A", "1.aa", "d2")), (true, None));
+        assert_eq!(compared(&base, &object("p.B", "2.bb", "d2")), (true, None));
+        // Another class inside is behavior. Other fields on the same class are not comparable.
+        assert_eq!(
+            compared(&base, &object("p.A", "1.aa,3.cc", "d2")),
+            (true, None)
+        );
+        assert_eq!(
+            compared(&base, &object("p.A", "1.ab", "d2")),
+            (false, Some("the fields of a returned object changed"))
+        );
+        let unreadable = (false, Some("a returned object could not be read"));
+        assert_eq!(compared(&base, &unread), unreadable);
+        assert_eq!(compared(&unread, &unread), unreadable);
+        let thrown = rows(json!({"type":"throw","value":"java.lang.Exception"}));
+        assert_eq!(compared(&unread, &thrown), (true, None));
+    }
+
     #[test]
     fn overloads_and_deferred_members_get_their_own_result() {
         let side = |hashes: [&str; 3]| Inventory {
