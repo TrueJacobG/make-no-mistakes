@@ -1,6 +1,6 @@
 # Reach count protocol
 
-**Status.** Written before any run. The commits are recorded from Git history. Both runs have since happened and were repeated once after the first fetch fixes, and [summary.md](summary.md) reports them. Tasks 1.1 to 1.3 in the [work plan](../../docs/work-plan.md) carry it out.
+**Status.** Written before any run. The commits are recorded from Git history. Both runs have since happened and were repeated after the first fetch fixes and again after objects and enum methods, and [summary.md](summary.md) reports them. Tasks 1.1 to 1.3 in the [work plan](../../docs/work-plan.md) carry it out.
 
 **Question.** On ordinary code, how many changed methods can MNM compare, and what stops it on the rest?
 
@@ -43,6 +43,16 @@ cargo run --locked --release --example reach -- target/release/mnm CLONES benchm
 ```
 
 `--project owner/name` limits a run to one project and `--fetch` passes the flag on. Use another output file for a second run. The counter checks out each commit, keeps every full report under the clone's `.git` folder and writes only counts and reasons to the output. It stops on a missing clone, and records a commit it cannot check out or run. Git runs a clone's own hooks on checkout, so use fresh clones, which have none. The counter refuses a clone that sets `core.hooksPath`, because a commit could then bring a hook.
+
+## Repeat after objects and enum methods
+
+Written on 2026-12-22 before the run. It measures what [step 3](../../docs/work-plan.md#step-3-normal-java-code) item 2 changed: returned objects, built object arguments and enum methods.
+
+- MNM `d38f107`, on the same 80 commits of the four projects with a Gradle build.
+- The same images as the last repeat: Gradle 8.14.3, `4.10.2-jdk8`, `4.10.2-jdk11`, `6.7.1-jdk11` and `7.5-jdk17`. The missing ones stay missing, so the commits that need them should give no member list again.
+- The disposable clones of the last repeat are used again. Nothing is downloaded by hand.
+- Two runs, without and with `--fetch`, written to `results-objects.json` and `results-objects-fetch.json`.
+- Expectation: the skip reasons of the last repeat say that building objects and comparing object results together unblock 20 of the 91 members skipped outside the large `java-jwt` commit. That is an upper bound, because a member that runs can still fail or be inconclusive. Enum methods were not estimated.
 
 ## Counting
 

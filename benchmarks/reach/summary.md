@@ -100,3 +100,21 @@ What blocks the 246 skipped members, and the 91 left without the large commit. R
 - **27 of 246 members have a single kind of blocker.** One type at a time will still move the headline little.
 - **Three build fixes remain cheap:** two missing images, and retrying a pinned 8.x.
 - **A limit of the counter:** it hides the image name in a `docker pull` hint, because the name looks like a path.
+
+## Repeat after objects and enum methods
+
+Run on 2026-12-22 with MNM `d38f107` on the same 80 commits and the same images, following the [protocol](README.md#repeat-after-objects-and-enum-methods). Two runs: [results-objects.json](results-objects.json) without fetching and [results-objects-fetch.json](results-objects-fetch.json) with `--fetch`.
+
+| Run | Changed members reached | Commits that gave no member list |
+|---|---|---|
+| Without fetching | **7 of 32 (22%)**, unchanged | **72 of 80**, unchanged |
+| With `--fetch` | **12 of 260 (5%)**, unchanged | **47 of 80**, unchanged |
+
+**Returned objects, built object arguments and enum methods reached no more members here.** The protocol expected up to 20 of the 91 skipped members outside the large `java-jwt` commit.
+
+- **Two members moved, both in `brigadier`,** from skipped to run. Both are inconclusive, because that commit changes the fields of the object they return. That is the intended answer.
+- **73 more members lost a reason to be skipped and are still skipped for another.** Most also need an object to be called on.
+- **The expectation was wrong.** It counted every object type as one MNM could then make. MNM makes one only with a public constructor that takes plain values. 20 could not be reproduced from the reports. A count by the same idea gives 15: 7 are methods of a class without such a constructor, 4 take an object of the project that MNM cannot make, 2 take a JDK object and 2 are the two that now run.
+- **Enum methods had nothing to do here.** No member of these commits was skipped for needing a constant.
+
+Commits without a member list did not change, so building the projects is still the largest gap.
