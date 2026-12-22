@@ -68,13 +68,15 @@ An item is “repeated” only when the same run reports it twice. The same find
 
 ## What the result decides
 
-Set before any case was written. “B only” means useful items that B found and A did not, over all ten cases. Noise is the share of B's items that are noise. Read the table from the top and use the first row that fits.
+Set before any case was written. One change since: on 2026-12-22, before any scored review run, the user moved the row about what MNM observed from third to first. Where it was, three B only items would have counted for MNM even if it had observed almost none of the changes, because B also reads the code itself.
+
+“B only” means useful items that B found and A did not, over all ten cases. Noise is the share of B's items that are noise. Read the table from the top and use the first row that fits.
 
 | Result | What happens |
 |---|---|
+| MNM observed the changed code in fewer than 6 of 10 cases | Not an answer about usefulness. Support what blocked these cases, nothing else, and repeat with new cases. |
 | At least 3 B only, more than A only, and noise at most 20% | The loop is useful. [Step 3](../../docs/work-plan.md#step-3-normal-java-code) continues, ordered by what blocked MNM in these cases. |
 | At least 3 B only, but one of the other two conditions fails | The loop finds things but costs too much. Improve the questions and repeat with ten new cases. |
-| MNM observed the changed code in fewer than 6 of 10 cases | Not an answer about usefulness. Support what blocked these cases, nothing else, and repeat with new cases. |
 | 2 B only | Too close. Add ten new cases once and require at least 5 B only over the twenty, with the same other conditions. Otherwise treat it as the last row. |
 | 0 or 1 B only | Stop building on the loop as it is. Bring the user the evidence and the choices, such as MNM only checking saved decisions and tests. |
 
