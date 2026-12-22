@@ -25,6 +25,8 @@ Move reliable repeatable reasoning into MNM when feasible. Agents should cite su
 7. Within the authorized delivery boundary, add missing meaningful protection, reproduce the issue, apply the correction and verify the result. Preserve evidence of the original distinguishing case. Do not weaken tests to make the run pass.
 8. Compare against the original baseline. Summarize new findings, unresolved assumptions, older debt, acknowledged risks and remaining opportunities separately. Update approved knowledge stores without publishing private content.
 
+For steps 4 and 5, [`mnm review`](test-auditing.md#review-against-documentation) is implemented today. It lists assertion locations and citable documentation lines, then checks the structure of the agent's verdicts and questions.
+
 ## Example decision request
 
 > The current test rejects an applicant aged exactly 18. The registration policy includes 18, and two related flows accept it. Changing the test would reverse its assertion at 18 and require correcting the eligibility method. Should this flow also accept 18, and do you approve that expectation change?

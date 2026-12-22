@@ -86,6 +86,57 @@ These experiments are opt-in. Use `mnm audit --junit4 --assertions [repo] [--bas
 
 This is a bounded source mutation experiment. It does not run PIT, measure branch coverage or determine whether the expected value matches an independent requirement. Do not infer correctness or a mutation score for all operators from a sample. `expectations_verified` remains false. See the [public control reports](../benchmarks/audit/README.md).
 
+## Review against documentation
+
+`mnm review [repo]` lets an agent check expected outcomes against written requirements. It runs offline, needs no Docker and calls no model. Like the audit, it needs a Git checkout with a commit and a Gradle build or settings file at the root. MNM lists where the assertions and the documentation are. The agent reads both and sends its verdicts back.
+
+```sh
+mnm review path/to/repo
+mnm review path/to/repo --assess < assessment.json
+```
+
+The first call returns a packet with these fields. It holds no source text, assertion arguments or documentation text.
+
+| Field | Content |
+|---|---|
+| `snapshot` | Key over HEAD, the working Java sources and the indexed documents |
+| `assertions` | `id`, path, line, byte column, call name and `traceable`. Traceable IDs are the ones `experiment.assertions` uses with `--assertions`. |
+| `documents` | Citable line ranges: `README.md` and `CHANGELOG.md` at the root, Markdown under the root `docs/`, and Javadoc comments in production sources. A production file that cannot be parsed, or nests too deeply, is left out. |
+
+`--assess` reads at most 1 MB of JSON from stdin:
+
+```json
+{
+  "snapshot": "copied from the packet",
+  "groups": [
+    {"sites": [0], "verdict": "supported", "reason": "The policy includes the minimum.",
+     "citations": [{"path": "docs/age.md", "line": 2}]},
+    {"sites": [1, 2], "verdict": "unclear", "citations": [], "reason": "The policy omits these outcomes.",
+     "question": "Should both outcomes be required?"}
+  ]
+}
+```
+
+- `verdict` is `supported`, `conflict` or `unclear`. `supported` and `conflict` need at least one citation.
+- `conflict` and `unclear` need a `question`. `ask` is `user` (default) or `maintainer`.
+- An `unclear` group can instead carry `"compatibility": {"scope": "...", "reference": "..."}` with its `question`, without `ask`, to record that the behavior is kept for compatibility. MNM does not check that decision and reports it with `authenticated: false`.
+- `reason`, `question`, `scope` and `reference` are single lines of at most 800 bytes. They are echoed in the report, so keep private data out of them.
+
+MNM rejects the whole assessment as `inconclusive` if the snapshot is stale, a citation is outside the listed ranges, or an assertion is unknown or assessed twice. It checks that a cited line exists, not what it says.
+
+| `status`, first match wins | Meaning |
+|---|---|
+| `inconclusive` | Nothing to review, or an invalid request. Exit 2. |
+| `needs_user` | At least one question for the user |
+| `review_required` | Some assertions have no verdict. Also the status of the first call. |
+| `deferred` | Only questions for a maintainer remain open |
+| `scoped_compatibility` | Nothing open, some outcomes rest on a reported compatibility decision |
+| `documented_inference` | The agent marked every listed assertion as supported by a citation |
+
+Only calls under `src/test/java` with the [recognized names](../src/test_signals.rs), Java `assert` statements and `@Test(expected)` are listed. Assertions in other source sets, or through other methods such as helpers, are missing, so a `documented_inference` says nothing about them. The review fails as a whole on a symlinked or non-UTF-8 document, more than 4 MB or 1024 documents, or more than 4096 assertions.
+
+No status verifies an expectation or authorizes a test change. `expectations_verified` and `test_changes_authorized` are always false. Documents are read from the working copy, so one edited along with the code can appear to support it. Compare it with its committed version.
+
 ## Find the tests
 
 Index production and test source sets, integration suites, generated tests and shared fixtures separately. Use naming and package conventions to discover candidates, then combine references, constructors, injection, mocks, calls, assertion data flow, entry points, previous records and observed execution. Record why a link exists.
