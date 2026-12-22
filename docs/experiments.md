@@ -1,6 +1,6 @@
 # Measuring and validating MNM
 
-The reach count comes first and needs no AI model. The question study follows once the [question loop](question-loop.md) works on plain methods. Experiments 1–5 qualify technology for [later capabilities](roadmap.md#later-capabilities) and run only when a roadmap step needs them. Nothing here has run yet.
+The reach count comes first and needs no AI model. The question study follows once the [question loop](question-loop.md) works on plain methods. Experiments 1–5 qualify technology for [later capabilities](roadmap.md#later-capabilities) and run only when a roadmap step needs them. Only the reach count has run, and its [summary](../benchmarks/reach/summary.md) has the results.
 
 Use authorized, disposable execution environments. Never use live customer data or production endpoints. Gradle only. For each run record the project and revision, tool and dependency versions, platform, settings, results, misses, false reports, blocked cases, duration and peak memory. Compare like-for-like snapshots. Record unsupported cases instead of silently excluding them.
 
