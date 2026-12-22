@@ -27,7 +27,8 @@ struct Totals {
     /// Commits whose run gave no list, so their members are unknown.
     without_list: u64,
     results: BTreeMap<String, u64>,
-    private: u64,
+    /// Skipped members known to be private now.
+    private_skipped: u64,
     /// Members each reason applies to.
     reasons: BTreeMap<String, u64>,
     /// Members for which the reason is the only one.
@@ -39,7 +40,7 @@ impl Totals {
     fn add(&mut self, other: &Totals) {
         self.commits += other.commits;
         self.without_list += other.without_list;
-        self.private += other.private;
+        self.private_skipped += other.private_skipped;
         self.declarations += other.declarations;
         for (into, from) in [
             (&mut self.results, &other.results),
@@ -65,10 +66,24 @@ impl Totals {
         )
     }
 
+    /// The headline, with what it leaves out. A run without a list has an unknown size.
+    fn sentence(&self) -> String {
+        let (reached, units) = self.headline();
+        let mut text = format!("{reached} of {units} changed members reached");
+        if self.without_list > 0 {
+            text += &format!(
+                "\n{} of {} commits gave no list, so their members are not counted",
+                self.without_list, self.commits
+            );
+        }
+        text
+    }
+
     fn json(&self) -> Value {
         let (reached, units) = self.headline();
         json!({"commits":self.commits,"commits_without_list":self.without_list,
-            "reached":reached,"units":units,"results":self.results,"private":self.private,
+            "reached":reached,"units":units,"results":self.results,
+            "private_skipped":self.private_skipped,
             "reasons":self.reasons,"sole_reasons":self.sole_reasons,
             "declarations":self.declarations})
     }
@@ -91,7 +106,7 @@ fn count(report: Option<&Value>) -> Totals {
         *totals.results.entry(result.into()).or_default() += 1;
         // Reasons from the old version say nothing about the method as it is now.
         let private = member["access"] == "private" && member["reasons_from"].is_null();
-        totals.private += u64::from(private);
+        totals.private_skipped += u64::from(private);
         let reasons = member["reasons"].as_array().map_or(&[][..], Vec::as_slice);
         for reason in reasons.iter().filter_map(Value::as_str) {
             *totals.reasons.entry(reason.into()).or_default() += 1;
@@ -105,6 +120,16 @@ fn count(report: Option<&Value>) -> Totals {
         all.filter(|c| c.ends_with(" (declarations)")).count() as u64
     });
     totals
+}
+
+/// A reason as it may be published, without local paths.
+fn published(reason: &str) -> String {
+    let reason = reason.split(" at path ").next().unwrap_or_default();
+    let words = reason.split(' ').map(|word| {
+        let path = word.contains(['/', '\\']);
+        if path { "<path>" } else { word }
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 fn hex(id: &Value) -> Result<&str, String> {
@@ -146,13 +171,7 @@ fn run(mnm: &Path, clone: &Path, commit: &str, parent: &str, fetch: bool) -> (Va
     let totals = count(report.as_ref());
     if totals.without_list == 1 && error.is_none() {
         let reason = report.as_ref().and_then(|r| r["reason"].as_str());
-        // Keep local paths out of the published file.
-        let folder = clone.to_string_lossy();
-        error = Some(
-            reason
-                .unwrap_or("no list")
-                .replace(folder.as_ref(), "<clone>"),
-        );
+        error = Some(published(reason.unwrap_or("no list")));
     }
     let mut entry = totals.json();
     entry["commit"] = json!(commit);
@@ -186,9 +205,16 @@ fn reach() -> Result<(), String> {
     let mnm = std::fs::canonicalize(mnm).map_err(|_| "MNM binary not found")?;
     let list: Value = serde_json::from_str(include_str!("../benchmarks/reach/commits.json"))
         .map_err(|_| "invalid commit list")?;
+    let listed = list["projects"].as_array().ok_or("invalid commit list")?;
+    if let Some(unknown) = wanted
+        .iter()
+        .find(|w| !listed.iter().any(|p| p["project"] == w.as_str()))
+    {
+        return Err(format!("{unknown} is not in the commit list"));
+    }
     let mut all = Totals::default();
     let mut projects = Vec::new();
-    for project in list["projects"].as_array().ok_or("invalid commit list")? {
+    for project in listed {
         let name = project["project"].as_str().ok_or("invalid commit list")?;
         if !wanted.is_empty() && !wanted.iter().any(|w| w == name) {
             continue;
@@ -227,8 +253,7 @@ fn reach() -> Result<(), String> {
         "totals":all.json(),"projects":projects});
     let text = serde_json::to_string_pretty(&results).map_err(|_| "invalid results")?;
     std::fs::write(out, text + "\n").map_err(|_| "cannot write the results")?;
-    let (reached, units) = all.headline();
-    println!("{reached} of {units} changed members reached");
+    println!("{}", all.sentence());
     Ok(())
 }
 
@@ -263,7 +288,7 @@ mod tests {
         let totals = count(Some(&sample()));
         assert_eq!(totals.headline(), (2, 5));
         assert_eq!(totals.results.values().sum::<u64>(), 6);
-        assert_eq!(totals.private, 1);
+        assert_eq!(totals.private_skipped, 1);
         assert_eq!(totals.declarations, 1);
         assert_eq!(totals.reasons["owner_abstract"], 1);
         assert_eq!(totals.sole_reasons.len(), 1);
@@ -275,8 +300,41 @@ mod tests {
         let report = json!({"changed_members":[{"member":"p.A.a()","result":"skipped",
             "access":"private","reasons":["not_public"],"reasons_from":"before"}]});
         let totals = count(Some(&report));
-        assert_eq!(totals.private, 0);
+        assert_eq!(totals.private_skipped, 0);
         assert_eq!(totals.sole_reasons["not_public"], 1);
+    }
+
+    #[test]
+    fn the_headline_says_which_commits_it_leaves_out() {
+        let mut all = count(Some(&sample()));
+        assert_eq!(all.sentence(), "2 of 5 changed members reached");
+        all.add(&count(None));
+        assert_eq!(
+            all.sentence(),
+            "2 of 5 changed members reached\n\
+             1 of 2 commits gave no list, so their members are not counted"
+        );
+    }
+
+    #[test]
+    fn a_published_reason_holds_no_path() {
+        for (reason, expected) in [
+            (
+                "missing merge base; select --base REF",
+                "missing merge base; select --base REF",
+            ),
+            (
+                "No space left at path \"/Users/a b/.mnm-1\"",
+                "No space left",
+            ),
+            (
+                "cannot read /Users/a/x.java today",
+                "cannot read <path> today",
+            ),
+            ("bad C:\\Users\\a", "bad <path>"),
+        ] {
+            assert_eq!(published(reason), expected);
+        }
     }
 
     #[test]

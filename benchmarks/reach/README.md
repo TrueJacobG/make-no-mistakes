@@ -58,7 +58,9 @@ One unit is a method or constructor that a commit added, changed or removed. Lea
 | Skipped | Unsupported. Count each reason from task 1.1. |
 | Not compiled | Its module did not build |
 
-Every unit has exactly one result, so the totals must add up. The headline number is compared plus new and explored, divided by all units except removed ones. Report private methods inside that total and also on their own. MNM can only reach them through a public method.
+Every unit has exactly one result, so the totals must add up. The headline number is compared plus new and explored, divided by all units except removed ones. Report private methods inside that total and also on their own, as `private_skipped`. It leaves out private methods MNM cannot tell are private: in a module that did not compile, or among overloads it cannot tell apart. MNM can only reach private methods through a public method.
+
+A commit whose run gives no member list has an unknown number of units. It adds nothing to the headline, so state the number of such commits wherever the headline is stated, including `summary.md`.
 
 ## Files to produce
 
