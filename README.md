@@ -110,7 +110,7 @@ mnm lists every assertion it recognizes and the doc lines your agent can cite. y
 mnm explore path/to/repo
 ```
 
-no reference, no comparison: every method mnm can call gets sampled inputs, and what each call returned or threw is saved under `.mnm/.local/explore/`. it has no 128 method limit, it works in batches, and if it stops you just run it again. change the sources and it starts over. it's the raw material for the [questions](docs/question-loop.md), which aren't built yet. it takes `--fetch` like `check` does.
+no reference, no comparison: every method mnm can call gets sampled inputs, and what each call returned or threw is saved under `.mnm/.local/explore/`. it has no 128 method limit, it works in batches, and if it stops you just run it again. methods that failed are tried again too. change the sources and it starts over. it's the raw material for the [questions](docs/question-loop.md), which aren't built yet. it takes `--fetch` like `check` does.
 
 the report counts what ran and lists what didn't: `failures`, `not_run`, `skipped` (same [reasons](#changed-members)) and `uncompiled` modules. the saved files hold the values your code returned, strings included, so treat them like your code. they're ignored by git.
 

@@ -2808,3 +2808,58 @@ fn explore_gets_past_a_method_that_stops_the_container() {
         "{report}"
     );
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_does_not_count_what_never_ran_and_tries_failures_again() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Closed.java",
+            "package demo; public class Closed { \
+             public Closed(int n) { throw new IllegalStateException(); } \
+             public int f(int x) { return x; } }",
+        ),
+        (
+            "src/main/java/demo/Clock.java",
+            "package demo; public class Clock { \
+             public static long now(int n) { return System.nanoTime(); } \
+             public static int same(int n) { return n; } }",
+        ),
+    ]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(2), "{report}");
+    assert_eq!(report["failed"], 1, "{report}");
+    assert!(
+        report["not_run"].as_array().unwrap().iter().any(|entry| {
+            entry["method"] == "demo.Closed.f(int)"
+                && entry["reason"] == "constructor threw on all sampled inputs"
+        }),
+        "{report}"
+    );
+    // The constructor itself ran and threw, and `same` ran.
+    assert_eq!(report["ran"], 2, "{report}");
+    let again = explore_in(dir.path()).1;
+    assert_eq!(again["reused"], 3, "{again}");
+    assert_eq!(again["runs"], 1, "{again}");
+    assert_eq!(again["failed"], 1, "{again}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_runs_large_results_one_after_another() {
+    let fields = (0..71)
+        .map(|n| format!("private int f{n}; "))
+        .collect::<String>();
+    let source = format!(
+        "package demo; public class Wide {{ {fields} \
+         public int a(int x, int y) {{ return x; }} \
+         public int b(int x, int y) {{ return y; }} \
+         public int c(int x, int y) {{ return 0; }} }}"
+    );
+    let dir = committed_project(&[("src/main/java/demo/Wide.java", &source)]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["ran"], 3, "{report}");
+    // Each result is too large to share a run.
+    assert_eq!(report["runs"], 3, "{report}");
+}

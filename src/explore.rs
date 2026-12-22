@@ -62,55 +62,52 @@ pub fn run(args: &[String]) -> Result<Value> {
         .chunks(BATCH)
         .map(<[String]>::to_vec)
         .collect::<VecDeque<_>>();
-    // Targets this run could not finish. They are not saved, so the next run tries them again.
+    // Targets that take a container down. They are not saved, so a later run tries them again.
     let mut broken = BTreeMap::new();
-    let mut too_big = Vec::new();
-    let (mut runs, mut failures_in_a_row, mut empty_in_a_row) = (0, 0, 0);
+    let mut runs = 0;
+    // Each run finishes its first target at least, or is halved, so the queue runs out.
     while let Some(keys) = queue.pop_front() {
         runs += 1;
         let targets = keys.iter().collect::<Vec<_>>();
-        let ran = check::run_targets(&path, &modules, &listed, &targets, &hints, &image, |_| true);
-        let mut batch = match ran {
+        let first = targets[0];
+        // The first target is never put off, however long it takes and however much it prints.
+        let ran = check::run_targets(
+            &path,
+            &modules,
+            &listed,
+            &targets,
+            &hints,
+            &image,
+            |k, _| k != first,
+        );
+        let batch = match ran {
             Ok(batch) => batch,
-            // One target can take a whole container down. Halving finds it.
-            Err(error) if failures_in_a_row < 10 => {
-                failures_in_a_row += 1;
+            Err(error) => {
+                // Without Docker the failure is not the method's.
+                sandbox::image()?;
                 if let [only] = keys.as_slice() {
                     broken.insert(only.clone(), error.to_string());
                 } else {
-                    let (first, second) = keys.split_at(keys.len() / 2);
-                    queue.push_front(second.to_vec());
-                    queue.push_front(first.to_vec());
+                    let (front, back) = keys.split_at(keys.len() / 2);
+                    queue.push_front(back.to_vec());
+                    queue.push_front(front.to_vec());
                 }
                 continue;
             }
-            Err(error) => return Err(error),
         };
-        failures_in_a_row = 0;
+        let unplanned = batch.unplanned.iter();
         let records = batch
             .methods
             .iter()
             .map(|(key, observed)| record(key, observed))
-            .chain(
-                batch
-                    .unplanned
-                    .iter()
-                    .map(|(key, why)| json!({"key":key,"not_run":why})),
-            )
+            .chain(unplanned.map(|(key, why)| json!({"key":key,"not_run":why})))
             .collect::<Vec<_>>();
-        if records.is_empty() && !batch.late.is_empty() {
-            empty_in_a_row += 1;
-            if empty_in_a_row == 3 {
-                return Err("no method fits in one run".into());
-            }
-            too_big.push(batch.late.remove(0));
-        } else {
-            empty_in_a_row = 0;
-            save(&progress, &records)?;
-            for record in records {
-                let key = record["key"].as_str().unwrap_or_default().to_owned();
-                done.insert(key, record);
-            }
+        // A failure may come from a busy machine, so it is reported but tried again next time.
+        let lasting = records.iter().filter(|r| r["error"].is_null());
+        save(&progress, &lasting.cloned().collect::<Vec<_>>())?;
+        for record in records {
+            let key = record["key"].as_str().unwrap_or_default().to_owned();
+            done.insert(key, record);
         }
         if !batch.late.is_empty() {
             queue.push_front(batch.late);
@@ -130,7 +127,6 @@ pub fn run(args: &[String]) -> Result<Value> {
     let not_run = done
         .iter()
         .filter_map(|(key, r)| Some((key, r["not_run"].as_str()?)))
-        .chain(too_big.iter().map(|key| (key, "does not fit one run")))
         .map(|(key, why)| json!({"method":key,"reason":why}))
         .collect::<Vec<_>>();
     let skipped = inventory
@@ -182,6 +178,13 @@ fn record(key: &str, observed: &Observed) -> Value {
     }
     match &observed.outcomes {
         Err(error) => out["error"] = json!(error.to_string()),
+        // The method is only called on an object the constructor returned.
+        Ok(seen)
+            if observed.kind == Kind::Instance
+                && seen.iter().all(|o| o.result["type"] == "ctor_throw") =>
+        {
+            out["not_run"] = json!("constructor threw on all sampled inputs");
+        }
         Ok(seen) => {
             let rows = seen.iter().enumerate().map(|(i, observation)| {
                 let mut row = if observed.ctor_arity > 0 {

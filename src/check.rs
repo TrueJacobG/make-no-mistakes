@@ -453,7 +453,7 @@ fn execute(side: Side, order: &[String], hints: &Hints, image: &str) -> Result<I
         .filter(|key| listed.get(*key).is_some_and(|l| !always_runs(l)));
     let path = dir.path().join("snapshot");
     let keys = first.chain(rest).collect::<Vec<_>>();
-    let may_defer = |l: &Listed| !always_runs(l);
+    let may_defer = |_: &String, l: &Listed| !always_runs(l);
     let batch = run_targets(&path, &modules, &listed, &keys, hints, image, may_defer)?;
     inventory.methods = batch.methods;
     inventory.not_run.extend(batch.late);
@@ -482,7 +482,7 @@ pub(crate) fn run_targets(
     keys: &[&String],
     hints: &Hints,
     image: &str,
-    may_defer: impl Fn(&Listed) -> bool,
+    may_defer: impl Fn(&String, &Listed) -> bool,
 ) -> Result<Batch> {
     let mut batch = Batch::default();
     let mut plan = String::new();
@@ -492,7 +492,7 @@ pub(crate) fn run_targets(
     let mut crowded = BTreeSet::new();
     for (place, &key) in keys.iter().enumerate() {
         let found = listed.get(key).ok_or("missing execution target")?;
-        let may_defer = may_defer(found);
+        let may_defer = may_defer(key, found);
         let combined_spec = if found.ctor_spec.is_empty() {
             found.spec.clone()
         } else if found.spec.is_empty() {
