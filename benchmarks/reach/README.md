@@ -54,6 +54,13 @@ Written on 2026-12-22 before the run. It measures what [step 3](../../docs/work-
 - Two runs, without and with `--fetch`, written to `results-objects.json` and `results-objects-fetch.json`.
 - Expectation: the skip reasons of the last repeat say that building objects and comparing object results together unblock 20 of the 91 members skipped outside the large `java-jwt` commit. That is an upper bound, because a member that runs can still fail or be inconclusive. Enum methods were not estimated.
 
+## Repeat with three more images
+
+Written on 2026-12-22 before the run. The user pulled `6.9.2-jdk11`, `8.6-jdk21` and `7.6-jdk17`.
+
+- The same MNM code as the repeat above, the same 80 commits and the same clones. Only `--fetch` uses these images, so only that run is repeated, into `results-images-fetch.json`.
+- Expectation: up to 30 of the 47 commits without a member list wait for one of these images (15 of `java-jwt` for 6.9.2, 13 of `concurrency-limits` for 8.6 and 2 for 7.6). That is an upper bound. A commit can have the image and still not build.
+
 ## Counting
 
 One unit is a method or constructor that a commit added, changed or removed. Leave out members the compiler writes. Count changes to fields and other declarations separately, because MNM never compares those directly.

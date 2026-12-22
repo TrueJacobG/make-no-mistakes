@@ -34,8 +34,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | done | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
-| [2.8 Write the study cases](#28-write-the-study-cases) | ready, then the user approves the key | Nothing |
-| [2.9 Run the question study](#29-run-the-question-study) | waiting | 2.8 |
+| [2.8 Write the study cases](#28-write-the-study-cases) | done | Nothing |
+| [2.9 Run the question study](#29-run-the-question-study) | ready | 2.8 |
 | [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | ready | Nothing |
 | [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
@@ -208,6 +208,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The key is stored outside the repository, and its SHA-256 is committed.
 - `prompts.md` holds the prompts for each role, tried on the two rehearsals.
 
+**Built.** The [cases](../benchmarks/questions/cases.json), the [prompts](../benchmarks/questions/prompts.md) and a runner, `benchmarks/questions/run.py`. The user approved the tickets and the key. No scored case has run.
+
 ### 2.9 Run the question study
 
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
@@ -283,7 +285,6 @@ These are not split into tasks yet. Split each one here before starting it, usin
 
 | Decision | Needed by | Until then |
 |---|---|---|
-| Whether the tickets and the key of the question study say what they would want | 2.8 | Do not run a scored case |
 | Whether MNM calls methods that are not public | Step 3 | It calls public ones and reaches the others only through them |
 | The passing score for the final check | Step 7 | Do not run it |
 
