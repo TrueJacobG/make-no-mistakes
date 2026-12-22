@@ -3394,3 +3394,24 @@ fn a_change_nothing_observed_is_not_passed_off_as_no_change() {
         serde_json::json!(["demo.A.g()"])
     );
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_function_held_in_a_field_does_not_make_a_method_unstable() {
+    // The JVM names a lambda's class after the order it was first made in.
+    let dir = committed_project(&[(
+        "src/main/java/demo/Rules.java",
+        "package demo; public class Rules { private final java.util.function.Predicate<Object> rule; public Rules(boolean strict) { if (strict) { rule = o -> false; } else { rule = o -> true; } } public int one() { return 1; } }",
+    )]);
+    let report = questions_in(dir.path(), &[], None);
+    assert_eq!(
+        report["counts"]["failed"].as_u64().unwrap_or(0),
+        0,
+        "{report}"
+    );
+    assert_eq!(report["failed"].as_u64().unwrap_or(0), 0, "{report}");
+    assert!(
+        !ids_of(&report, "questions", "demo.Rules.one()").is_empty(),
+        "{report}"
+    );
+}

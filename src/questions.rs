@@ -559,6 +559,9 @@ fn shown(result: &Value) -> Value {
         shown["value"] = json!(text.chars().take(TEXT).collect::<String>());
         shown["cut"] = json!(true);
         shown["length"] = json!(length);
+        if let Some(units) = result["utf16"].as_str() {
+            shown["utf16"] = json!(&units[..units.len().min(TEXT * 4)]);
+        }
     }
     shown
 }
@@ -863,6 +866,18 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cut_text_does_not_carry_all_its_units() {
+        let length = super::TEXT + 5;
+        let result = serde_json::json!({
+            "type": "java.lang.String",
+            "value": "a".repeat(length),
+            "utf16": "0061".repeat(length),
+        });
+        let shown = super::shown(&result);
+        assert_eq!(shown["utf16"].as_str().unwrap().len(), super::TEXT * 4);
+    }
+
     use super::*;
 
     fn hints(literals: &[i64]) -> Hints {

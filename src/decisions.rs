@@ -232,7 +232,7 @@ fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>>
         }
         checked.push(match (item.get("returns"), item.get("throws")) {
             (Some(result), None) => {
-                object(result, &["type", "value"], "returns")?;
+                object(result, &["type", "value", "utf16"], "returns")?;
                 let kind = short(&result["type"], "returns.type")?;
                 if matches!(kind, "throw" | "ctor_throw") {
                     return Err("write an exception as throws".into());
@@ -244,7 +244,16 @@ fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>>
                 if !shows(kind, value) {
                     return Err(format!("{value:?} is not a result of type {kind}").into());
                 }
-                json!({"input":input,"returns":{"type":kind,"value":value}})
+                let mut returns = json!({"type":kind,"value":value});
+                if let Some(units) = result.get("utf16") {
+                    let units = units
+                        .as_str()
+                        .filter(|u| u.len() <= 8192 && u.len() % 4 == 0)
+                        .filter(|u| u.bytes().all(|b| b.is_ascii_hexdigit()))
+                        .ok_or("returns.utf16 is copied from the question")?;
+                    returns["utf16"] = json!(units);
+                }
+                json!({"input":input,"returns":returns})
             }
             (None, Some(thrown)) => {
                 let name = short(thrown, "throws")?;
@@ -680,7 +689,10 @@ fn agrees(example: &Value, result: &Value) -> bool {
             let returns = &example["returns"];
             let kinds = kind(returns["type"].as_str().unwrap_or_default())
                 == kind(result["type"].as_str().unwrap_or_default());
-            !threw && kinds && returns["value"].as_str() == Some(value)
+            // Half a character shows as a stand-in sign, so its units are compared too.
+            let same =
+                returns["value"].as_str() == Some(value) && returns["utf16"] == result["utf16"];
+            !threw && kinds && same
         }
     }
 }
@@ -1134,6 +1146,32 @@ mod tests {
         let settled = settle(vec![json!({"id":LIMIT,"state":"open"})], &now, &saved);
         assert_eq!(ids(&settled.open), [LIMIT]);
         assert_eq!(settled.decisions[0]["orphaned"], true);
+    }
+
+    #[test]
+    fn half_a_character_is_answered_only_by_its_own_units() {
+        let observed = json!({"type":"char","value":"\u{fffd}","utf16":"d800"});
+        let example = |returns: Value| json!({"input":["x"],"returns":returns});
+        assert!(agrees(&example(observed.clone()), &observed));
+        for other in [
+            json!({"type":"char","value":"\u{fffd}"}),
+            json!({"type":"char","value":"\u{fffd}","utf16":"d801"}),
+        ] {
+            assert!(!agrees(&example(other), &observed));
+        }
+        // The answer copied from a question keeps the units, and nothing else may stand there.
+        let types = ["int".to_owned()];
+        let checked = |utf16: Value| {
+            let returns = json!({"type":"char","value":"\u{fffd}","utf16":utf16});
+            let items = json!([{"input":[1],"returns":returns}]);
+            expected(&items, &types, "A.f(int)")
+        };
+        assert_eq!(
+            checked(json!("d800")).unwrap()[0]["returns"]["utf16"],
+            "d800"
+        );
+        assert!(checked(json!("zz")).is_err());
+        assert!(checked(json!(1)).is_err());
     }
 
     #[test]
