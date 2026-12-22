@@ -2102,3 +2102,59 @@ fn semantic_review_skips_production_files_it_cannot_walk() {
     assert_eq!(packet["status"], "review_required", "{packet}");
     assert_eq!(packet["documents"], serde_json::json!({}));
 }
+
+#[test]
+fn semantic_review_flags_citations_from_uncommitted_documents() {
+    use serde_json::json;
+    let repo = committed_project(&[
+        (
+            "src/main/java/L.java",
+            "class L {\n/** Inclusive. */\nstatic int age(){return 18;} }",
+        ),
+        (
+            "src/test/java/T.java",
+            "class T { @Test void t(){ assertTrue(x); } }",
+        ),
+        ("README.md", "Minimum age is 18.\n"),
+        ("docs/same.md", "Unchanged.\n"),
+    ]);
+    let flags = || {
+        let packet = semantic_review(repo.path(), None);
+        let citations: Vec<_> = [
+            ("README.md", 1),
+            ("docs/same.md", 1),
+            ("src/main/java/L.java", 2),
+            ("docs/new.md", 1),
+        ]
+        .iter()
+        .filter(|(path, _)| packet["documents"].get(path).is_some())
+        .map(|(path, line)| json!({"path":path,"line":line}))
+        .collect();
+        let report = semantic_review(
+            repo.path(),
+            Some(&json!({"snapshot":packet["snapshot"],"groups":[
+                {"sites":[0],"verdict":"supported","reason":"Stated.","citations":citations}
+            ]})),
+        );
+        assert_eq!(report["status"], "documented_inference", "{report}");
+        report["groups"][0]["citations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["uncommitted"].as_bool())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(flags(), [Some(false), Some(false), Some(false)]);
+
+    std::fs::write(repo.path().join("README.md"), "Minimum age is 21.\n").unwrap();
+    std::fs::write(repo.path().join("docs/new.md"), "A new rule.\n").unwrap();
+    // Only the code changes, but the Javadoc citation shares its file.
+    replace_in(
+        repo.path().join("src/main/java/L.java"),
+        "return 18",
+        "return 21",
+    );
+    // A checkout with Windows line endings is not an edit.
+    std::fs::write(repo.path().join("docs/same.md"), "Unchanged.\r\n").unwrap();
+    assert_eq!(flags(), [Some(true), Some(false), Some(true), Some(true)]);
+}

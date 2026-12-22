@@ -135,7 +135,7 @@ MNM rejects the whole assessment as `inconclusive` if the snapshot is stale, a c
 
 Only calls under `src/test/java` with the [recognized names](../src/test_signals.rs), Java `assert` statements and `@Test(expected)` are listed. Assertions in other source sets, or through other methods such as helpers, are missing, so a `documented_inference` says nothing about them. The review fails as a whole on a symlinked or non-UTF-8 document, more than 4 MB or 1024 documents, or more than 4096 assertions.
 
-No status verifies an expectation or authorizes a test change. `expectations_verified` and `test_changes_authorized` are always false. Documents are read from the working copy, so one edited along with the code can appear to support it. Compare it with its committed version.
+No status verifies an expectation or authorizes a test change. `expectations_verified` and `test_changes_authorized` are always false. Documents are read from the working copy, so one edited along with the code can appear to support it. Every citation in the report therefore carries `uncommitted`, true when the cited file is new or differs from HEAD. Read such a citation against the committed version. The flag does not change `status`. It covers the whole file, so editing any line of a source file flags its Javadoc citations. An edit already committed on your branch is not flagged.
 
 ## Find the tests
 
