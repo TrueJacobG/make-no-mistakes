@@ -46,7 +46,7 @@ VERDICTS = {
         "properties": {
             "id": {"type": "integer"},
             "verdict": {"enum": ["in_key", "contradiction", "already_answered", "repeat", "meaningless", "for_user"]},
-            "entry": {"type": "integer"},
+            "entry": {"type": "string"},
             "group": {"type": "string"},
         },
     }}},
@@ -210,7 +210,7 @@ def review(options):
 
 def key_section(key, name):
     """The part of the key under the heading of one case, heading included."""
-    found = re.search(rf"^## [^\n]*: {re.escape(name)}\b.*?(?=^## |\Z)", key, re.MULTILINE | re.DOTALL)
+    found = re.search(rf"^## [^\n]*: {re.escape(name)}\b.*?(?=^##? |^---|\Z)", key, re.MULTILINE | re.DOTALL)
     if not found:
         sys.exit(f"the key has no section for {name}")
     return found.group(0)
