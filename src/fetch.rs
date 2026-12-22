@@ -1,7 +1,7 @@
 //! Lets a project's own Gradle build download its libraries. The build runs with network access,
 //! so it gets a disposable container, a copy of the source and no writable host folder.
 use crate::{
-    Result,
+    Result, sandbox,
     snapshot::{self, git_bytes, git_command},
 };
 use std::{
@@ -238,7 +238,7 @@ export HOME=/tmp GRADLE_USER_HOME=/home/gradle/.gradle/home MNM_OUT=/home/gradle
 cp -r /snapshot/source /home/gradle/.gradle/work
 mkdir "$MNM_OUT"
 cd /home/gradle/.gradle/work
-gradle --no-daemon --no-parallel --no-configuration-cache --no-watch-fs --quiet \
+gradle --no-daemon --no-parallel "$@" --quiet \
   --init-script /snapshot/Fetch.gradle -Dorg.gradle.jvmargs=-Xmx1g \
   -Dorg.gradle.java.installations.auto-download=false mnmFetch >/dev/null 2>../log \
   || { tail -c 65536 ../log >&2; exit 41; }
@@ -442,19 +442,107 @@ fn kill(container: &str) {
     let _ = Command::new("docker").args(["kill", container]).output();
 }
 
-/// Runs the Gradle build of one side and keeps the jars it resolves.
+/// The Gradle that the project's wrapper pins, when it is older than 8, and the official image
+/// that has it. Only digits and dots of the version reach the image name.
+fn older(wrapper: &str) -> Option<(String, String)> {
+    let url = wrapper.lines().find_map(|line| {
+        let value = line.trim_start().strip_prefix("distributionUrl")?;
+        value.trim_start().strip_prefix(['=', ':'])
+    })?;
+    let file = url.trim().rsplit_once("/gradle-")?.1;
+    let version = file
+        .strip_suffix("-bin.zip")
+        .or_else(|| file.strip_suffix("-all.zip"))?;
+    let parts = version
+        .split('.')
+        .map(|part| {
+            part.bytes()
+                .all(|b| b.is_ascii_digit())
+                .then(|| part.parse::<u32>().ok())?
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let (&[major, minor] | &[major, minor, _]) = parts.as_slice() else {
+        return None;
+    };
+    let jdk = match (major, minor) {
+        (4, 9..) => 8,
+        (5 | 6, _) | (7, 0..=2) => 11,
+        (7, _) => 17,
+        _ => return None,
+    };
+    // Written from the numbers, so the project cannot pad it with zeros to any length.
+    let version = parts
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(".");
+    let image = format!("mirror.gcr.io/library/gradle:{version}-jdk{jdk}");
+    Some((version, image))
+}
+
+/// The jars a build resolved, or the log of a build that failed.
+type Built = std::result::Result<(BTreeMap<String, Vec<String>>, tempfile::TempDir), String>;
+
+/// Runs the Gradle build of one side and keeps the jars it resolves. A project that pins an
+/// older Gradle, and fails with the one in `image`, is built again with its own.
 pub fn fetch(repo: &str, rev: &str, image: &str) -> Result<Libraries> {
     let staged = scratch()?;
-    let inputs = export(repo, rev, &staged.path().join("source"))?;
+    let source = staged.path().join("source");
+    let inputs = export(repo, rev, &source)?;
     fs::write(
         staged.path().join("Fetch.gradle"),
         include_str!("../java/Fetch.gradle"),
     )?;
-    let path = staged.path().to_str().ok_or("unsupported path")?;
+    let done = |(modules, dir)| Libraries {
+        modules,
+        dir,
+        inputs,
+    };
+    let said = |log: &str| {
+        let said = why(log, &staged_credentials(&source));
+        said.map_or(String::new(), |said| format!(". Gradle said: {said}"))
+    };
+    let flags = ["--no-configuration-cache", "--no-watch-fs"];
+    let log = match build(staged.path(), image, &flags)? {
+        Ok(built) => return Ok(done(built)),
+        Err(log) => log,
+    };
+    let failed = "dependency fetch failed: the Gradle build did not succeed";
+    let wrapper = fs::read_to_string(source.join("gradle/wrapper/gradle-wrapper.properties"));
+    let Some((version, tag)) = older(&wrapper.unwrap_or_default()) else {
+        return Err(format!("{failed}{}", said(&log)).into());
+    };
+    // MNM's own words come before Gradle's, which the project can write.
+    let Some(image) = sandbox::local(&tag) else {
+        let advice = format!("This project pins Gradle {version}: run `docker pull {tag}`");
+        return Err(format!(
+            "{failed}. {advice} and MNM will retry with it{}",
+            said(&log)
+        )
+        .into());
+    };
+    // Gradle before 7 does not know the two flags.
+    let flags: &[&str] = if version.starts_with('7') {
+        &flags
+    } else {
+        &[]
+    };
+    match build(staged.path(), &image, flags)? {
+        Ok(built) => Ok(done(built)),
+        Err(log) => Err(format!(
+            "dependency fetch failed: the Gradle {version} build did not succeed{}",
+            said(&log)
+        )
+        .into()),
+    }
+}
+
+fn build(staged: &Path, image: &str, flags: &[&str]) -> Result<Built> {
+    let path = staged.to_str().ok_or("unsupported path")?;
     if path.contains([',', '"']) {
         return Err("unsupported mount path".into());
     }
-    let folder = staged.path().file_name().and_then(|name| name.to_str());
+    let folder = staged.file_name().and_then(|name| name.to_str());
     let container = format!(
         "{}-fetch",
         folder.ok_or("unsupported path")?.trim_start_matches('.')
@@ -499,7 +587,9 @@ pub fn fetch(repo: &str, rev: &str, image: &str) -> Result<Libraries> {
             "bash",
             "-c",
             SCRIPT,
+            "bash",
         ])
+        .args(flags)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -533,16 +623,8 @@ pub fn fetch(repo: &str, rev: &str, image: &str) -> Result<Libraries> {
     let log = log.join().unwrap_or_default();
     let modules = modules?;
     match status.code() {
-        Some(0) => Ok(Libraries {
-            modules,
-            dir,
-            inputs,
-        }),
-        Some(41) => {
-            let said = why(&log, &staged_credentials(&staged.path().join("source")));
-            let said = said.map_or(String::new(), |said| format!(". Gradle said: {said}"));
-            Err(format!("dependency fetch failed: the Gradle build did not succeed{said}").into())
-        }
+        Some(0) => Ok(Ok((modules, dir))),
+        Some(41) => Ok(Err(log)),
         Some(124 | 137) => Err("dependency fetch failed: time or memory limit reached".into()),
         _ => Err("dependency fetch failed: the container did not run".into()),
     }
@@ -612,6 +694,43 @@ mod tests {
             names.sort();
             assert_eq!(names, expected, "{rev}");
         }
+    }
+
+    #[test]
+    fn an_older_pinned_gradle_names_its_own_image() {
+        let wrapper = |version: &str| {
+            format!(
+                "distributionBase=GRADLE_USER_HOME\n\
+                 distributionUrl=https\\://services.gradle.org/distributions/gradle-{version}.zip\n"
+            )
+        };
+        for (pin, tag) in [
+            ("4.10.2-bin", "4.10.2-jdk8"),
+            ("5.0-bin", "5.0-jdk11"),
+            ("6.7.1-all", "6.7.1-jdk11"),
+            ("7.2-bin", "7.2-jdk11"),
+            ("7.5-bin", "7.5-jdk17"),
+        ] {
+            let (version, image) = older(&wrapper(pin)).unwrap();
+            assert_eq!(image, format!("mirror.gcr.io/library/gradle:{tag}"));
+            assert!(pin.starts_with(&version), "{version}");
+        }
+        let padded = older(&wrapper("0000007.005-bin")).unwrap();
+        assert_eq!(padded.1, "mirror.gcr.io/library/gradle:7.5-jdk17");
+        for pin in [
+            "4.8-bin",
+            "3.5-bin",
+            "8.14.3-bin",
+            "9.6.1-all",
+            "7.5-rc-1-bin",
+            "7-bin",
+            "7.5.1.2-bin",
+            "7.5 --privileged-bin",
+            "7..5-bin",
+        ] {
+            assert_eq!(older(&wrapper(pin)), None, "{pin}");
+        }
+        assert_eq!(older(""), None);
     }
 
     #[test]

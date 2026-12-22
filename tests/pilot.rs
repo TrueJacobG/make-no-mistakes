@@ -1283,6 +1283,53 @@ fn an_uncommitted_change_to_a_file_library_is_compared() {
     assert_eq!(report["selection"], "local edits vs HEAD");
 }
 
+/// A project whose build runs only on the Gradle its wrapper pins.
+fn pinned_project(version: &str) -> tempfile::TempDir {
+    let wrapper = format!(
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-{version}-bin.zip\n"
+    );
+    let build = format!(
+        "plugins {{ id 'java-library' }}\nif (gradle.gradleVersion != '{version}') throw new GradleException('wrong Gradle')\n"
+    );
+    let dir = committed_project(&[
+        ("gradle/wrapper/gradle-wrapper.properties", &wrapper),
+        ("build.gradle", &build),
+        (
+            "src/main/java/demo/Twice.java",
+            "package demo; public class Twice { public static int of(int n) { return 2 * n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Twice.java"),
+        "2 * n",
+        "3 * n",
+    );
+    dir
+}
+
+#[test]
+#[ignore = "requires the local Docker image and gradle:7.5-jdk17"]
+fn a_project_that_pins_an_older_gradle_is_fetched_with_it() {
+    let dir = pinned_project("7.5");
+    let (_, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "difference_observed", "{report}");
+}
+
+/// No test machine is expected to hold this image, so MNM has to say which one is missing.
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_missing_older_gradle_is_named() {
+    let dir = pinned_project("4.9");
+    let (_, report) = check_in(dir.path(), &["--fetch"]);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert!(
+        report["reason"]
+            .as_str()
+            .is_some_and(|r| r.contains("docker pull mirror.gcr.io/library/gradle:4.9-jdk8")),
+        "{report}"
+    );
+}
+
 #[test]
 #[ignore = "requires the local Docker image"]
 fn a_library_that_does_not_resolve_fails_the_fetch() {
