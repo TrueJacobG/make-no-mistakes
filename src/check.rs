@@ -455,6 +455,11 @@ fn execute(side: Side, order: &[String], hints: &Hints, image: &str) -> Result<I
     let keys = first.chain(rest).collect::<Vec<_>>();
     let may_defer = |_: &String, l: &Listed| !always_runs(l);
     let batch = run_targets(&path, &modules, &listed, &keys, hints, image, may_defer)?;
+    for (key, why) in &batch.unplanned {
+        if listed.get(key).is_some_and(always_runs) {
+            return Err(why.clone().into());
+        }
+    }
     inventory.methods = batch.methods;
     inventory.not_run.extend(batch.late);
     inventory
@@ -469,12 +474,12 @@ pub(crate) struct Batch {
     pub methods: BTreeMap<String, Observed>,
     /// Deferrable targets that did not fit this run, in the order given.
     pub late: Vec<String>,
-    /// Deferrable targets no inputs can be planned for, and why.
+    /// Targets no inputs can be planned for, and why.
     pub unplanned: Vec<(String, String)>,
 }
 
 /// Plans inputs for `keys`, runs them in that order in one container and reads what came back.
-/// A target that `may_defer` rejects has to run, or the whole call fails.
+/// A target that `may_defer` rejects is never put off for time or room.
 pub(crate) fn run_targets(
     path: &std::path::Path,
     modules: &[String],
@@ -509,11 +514,10 @@ pub(crate) fn run_targets(
         );
         let cases = match planned {
             Ok(cases) => cases,
-            Err(err) if may_defer => {
+            Err(err) => {
                 batch.unplanned.push((key.clone(), err.to_string()));
                 continue;
             }
-            Err(err) => return Err(err),
         };
         let wire = cases.wire();
         let Some(rest) = remaining.checked_sub(wire.len()) else {

@@ -2863,3 +2863,29 @@ fn explore_runs_large_results_one_after_another() {
     // Each result is too large to share a run.
     assert_eq!(report["runs"], 3, "{report}");
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_leaves_out_a_method_it_cannot_plan_wherever_it_sits() {
+    let long = "A".repeat(300);
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Name.java",
+            &format!("package demo; public enum Name {{ {long} }}"),
+        ),
+        (
+            "src/main/java/demo/Pick.java",
+            "package demo; public class Pick { \
+             public static int a(Name name) { return 1; } \
+             public static int z(int n) { return n; } }",
+        ),
+    ]);
+    let (code, report) = explore_in(dir.path());
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+    assert_eq!(report["ran"], 1, "{report}");
+    assert_eq!(
+        report["not_run"][0]["method"], "demo.Pick.a(demo.Name)",
+        "{report}"
+    );
+}

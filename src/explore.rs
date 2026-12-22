@@ -70,7 +70,7 @@ pub fn run(args: &[String]) -> Result<Value> {
         runs += 1;
         let targets = keys.iter().collect::<Vec<_>>();
         let first = targets[0];
-        // The first target is never put off, however long it takes and however much it prints.
+        // The first target is never put off for time or room.
         let ran = check::run_targets(
             &path,
             &modules,
@@ -83,8 +83,9 @@ pub fn run(args: &[String]) -> Result<Value> {
         let batch = match ran {
             Ok(batch) => batch,
             Err(error) => {
-                // Without Docker the failure is not the method's.
-                sandbox::image()?;
+                // If an empty run fails too, the failure is not a method's.
+                std::fs::write(path.join("plan"), "")?;
+                sandbox::batch(&path, "@cases", &image)?;
                 if let [only] = keys.as_slice() {
                     broken.insert(only.clone(), error.to_string());
                 } else {
