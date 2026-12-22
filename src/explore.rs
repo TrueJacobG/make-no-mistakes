@@ -5,12 +5,13 @@ use crate::{
     Result, Snapshot,
     check::{self, Hints, Kind, Observed},
     fetch::{self, Libraries},
+    outline::{Member, Outline},
     sandbox,
     snapshot::{self, Scope, git},
 };
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     io::Write,
     path::{Path, PathBuf},
     process::Stdio,
@@ -30,9 +31,28 @@ pub(crate) struct Explored {
     pub report: Value,
     pub records: BTreeMap<String, Value>,
     pub hints: Hints,
+    /// Every method the run could call, by key, whether or not it ran.
+    pub members: BTreeMap<String, Member>,
+    /// The declarations that differ from `other`, when there is one.
+    pub outline: Outline,
+    pub uncompiled: BTreeSet<String>,
+    pub libraries: Option<Libraries>,
 }
 
-pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
+/// What to run: one version, with inputs built around `hints`.
+pub(crate) struct Run<'a> {
+    pub root: &'a str,
+    pub source: &'a Snapshot,
+    /// Only for listing what differs. It does not change what runs.
+    pub other: Option<&'a Snapshot>,
+    pub hints: Hints,
+    pub fetching: bool,
+    /// Where progress is kept under `.mnm/.local/`. Each use has its own.
+    pub folder: &'a str,
+}
+
+/// The repository and whether to fetch, from the arguments `[repo] [--fetch]`.
+pub(crate) fn repository(args: &[String], usage: &str) -> Result<(String, bool)> {
     let fetching = args.iter().any(|a| a == "--fetch");
     let args = args.iter().filter(|a| *a != "--fetch").collect::<Vec<_>>();
     let repo = match args.as_slice() {
@@ -41,22 +61,50 @@ pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
         _ => return Err(format!("usage: {usage}").into()),
     };
     let root = git(repo, &["rev-parse", "--show-toplevel"])?;
-    let root = root.trim_end_matches('\n');
-    let head = git(root, &["rev-parse", "--verify", "HEAD"])?;
-    let source = Snapshot::working(root, head.trim(), Scope::Check)?;
-    let folder = progress_folder(root)?;
-    let hints = check::hints(None, &source);
+    Ok((root.trim_end_matches('\n').to_owned(), fetching))
+}
+
+pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
+    let (root, fetching) = repository(args, usage)?;
+    let head = git(&root, &["rev-parse", "--verify", "HEAD"])?;
+    let source = Snapshot::working(&root, head.trim(), Scope::Check)?;
+    one(Run {
+        root: &root,
+        source: &source,
+        other: None,
+        hints: check::hints(None, &source),
+        fetching,
+        folder: "explore",
+    })
+}
+
+pub(crate) fn one(run: Run<'_>) -> Result<Explored> {
+    let Run {
+        root,
+        source,
+        other,
+        hints,
+        fetching,
+        folder: name,
+    } = run;
+    let folder = progress_folder(root, name)?;
     let image = sandbox::image()?;
     let libraries = fetching
         .then(|| fetch::fetch(root, &source.rev, &image))
         .transpose()?;
-    let key = identity(root, &source, &image, libraries.as_ref())?;
+    let key = identity(root, source, &hints, &image, libraries.as_ref())?;
     let discarded = discard_others(&folder, &key)?;
     let progress = folder.join(&key);
     create_folder(&progress)?;
 
-    let side = check::list(&source, None, &image, libraries.as_ref(), true)?;
+    let side = check::list(source, other, &image, libraries.as_ref(), true)?;
     let path = side.dir.path().join("snapshot");
+    let members = side
+        .data
+        .listed
+        .iter()
+        .map(|(key, listed)| (key.clone(), check::member(&side.data, listed)))
+        .collect();
     let check::ListedSide {
         modules,
         listed,
@@ -167,7 +215,7 @@ pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
         "partial":partial,
         "scope":"the current version alone, every supported method, sampled inputs",
         "snapshot":key,
-        "progress":format!(".mnm/.local/explore/{key}"),
+        "progress":format!(".mnm/.local/{name}/{key}"),
         "ran":ran,"failed":failures.len(),"failures":failures,"not_run":not_run,
         "skipped":skipped,"uncompiled":uncompiled,
         "runs":runs,"reused":reused,"discarded_previous":discarded,
@@ -178,6 +226,10 @@ pub(crate) fn explored(args: &[String], usage: &str) -> Result<Explored> {
         report,
         records: done,
         hints,
+        members,
+        outline: inventory.outline,
+        uncompiled: inventory.uncompiled,
+        libraries,
     })
 }
 
@@ -224,11 +276,13 @@ fn record(key: &str, observed: &Observed) -> Value {
     out
 }
 
-/// Names everything the outcomes depend on: this build of MNM, the image, the sources and the
-/// libraries. Git's object ID is used only as a local key, and no object is stored.
+/// Names everything the outcomes depend on: this build of MNM, the image, the sources, the
+/// numbers inputs are built around and the libraries. Git's object ID is used only as a local key,
+/// and no object is stored.
 fn identity(
     root: &str,
     source: &Snapshot,
+    hints: &Hints,
     image: &str,
     libraries: Option<&Libraries>,
 ) -> Result<String> {
@@ -240,7 +294,13 @@ fn identity(
         let jars = modules.map(|m| (m.to_owned(), libraries.of(m).to_vec()));
         (libraries.inputs, jars.collect::<Vec<_>>())
     });
-    let data = serde_json::to_vec(&("mnm.explore.1", binary, image, &source.main, jars))?;
+    let decimals = hints
+        .decimals
+        .iter()
+        .map(|n| n.to_bits())
+        .collect::<Vec<_>>();
+    let numbers = (&hints.literals, decimals);
+    let data = serde_json::to_vec(&("mnm.explore.2", binary, image, &source.main, numbers, jars))?;
     hash(root, &data)
 }
 
@@ -279,8 +339,8 @@ pub(crate) fn create_folder(path: &Path) -> Result<()> {
     }
 }
 
-/// `.mnm/.local/explore` in the checked repository, kept out of version control.
-fn progress_folder(root: &str) -> Result<PathBuf> {
+/// `.mnm/.local/<name>` in the checked repository, kept out of version control.
+fn progress_folder(root: &str, name: &str) -> Result<PathBuf> {
     // A committed file there could pass for something MNM observed.
     let tracked = git(root, &["ls-files", "-z", "--", ":(icase).mnm/.local"])?;
     if !tracked.is_empty() {
@@ -294,7 +354,7 @@ fn progress_folder(root: &str) -> Result<PathBuf> {
     if ignore.symlink_metadata().is_err() {
         std::fs::write(ignore, "*\n")?;
     }
-    let explore = local.join("explore");
+    let explore = local.join(name);
     create_folder(&explore)?;
     Ok(explore)
 }

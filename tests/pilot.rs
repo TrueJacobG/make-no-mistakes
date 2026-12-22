@@ -3220,3 +3220,177 @@ fn a_test_that_never_uses_the_decided_input_does_not_protect_it() {
     let strong = check("atMinusOne");
     assert_eq!(strong["state"], "protecting", "{strong}");
 }
+
+/// Runs `mnm questions` with the flags and, if given, answers on standard input.
+fn questions_in(
+    dir: &std::path::Path,
+    flags: &[&str],
+    answers: Option<&serde_json::Value>,
+) -> serde_json::Value {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(dir)
+        .arg("questions")
+        .args(flags)
+        .args(answers.map(|_| "--answer"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = answers
+        .map(serde_json::Value::to_string)
+        .unwrap_or_default();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// The ids in one list of a report that start with the text.
+fn ids_of(report: &serde_json::Value, list: &str, start: &str) -> Vec<String> {
+    report[list]
+        .as_array()
+        .unwrap_or_else(|| panic!("missing {list}: {report}"))
+        .iter()
+        .filter_map(|q| q["id"].as_str())
+        .filter(|id| id.starts_with(start))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_branch_asks_about_what_it_changed_and_counts_older_questions_apart() {
+    let price = "core/src/main/java/demo/Price.java";
+    let magic = "core/src/main/java/demo/Magic.java";
+    let dir = committed_project(&[
+        (
+            price,
+            "package demo; public class Price { public static boolean discounted(int total) { return total >= 100; } }",
+        ),
+        (
+            magic,
+            "package demo; public class Magic { public static int code(int n) { if (n == 4217) return 7; return 0; } }",
+        ),
+        (
+            "core/src/main/java/demo/Older.java",
+            "package demo; public class Older { public static int half(int n) { return n / 2; } }",
+        ),
+        (
+            "app/src/main/java/demo/Checkout.java",
+            "package demo; public class Checkout { public static int pay(int total) { return Price.discounted(total) ? total - 10 : total; } }",
+        ),
+    ]);
+    replace_in(dir.path().join(price), ">= 100", ">= 150");
+    replace_in(dir.path().join(magic), "if (n == 4217) return 7; ", "");
+    std::fs::write(
+        dir.path().join("core/src/main/java/demo/Fee.java"),
+        "package demo; public class Fee { public static int of(int n) { return n < 0 ? 0 : 3; } }",
+    )
+    .unwrap();
+
+    let full = questions_in(dir.path(), &[], None);
+    let report = questions_in(dir.path(), &["--base", "HEAD"], None);
+    assert_eq!(report["status"], "needs_answers", "{report}");
+    assert_eq!(report["selection"], "merge-base with HEAD", "{report}");
+    let changed = |method: &str| {
+        let ids = ids_of(&report, "questions", method);
+        assert_eq!(ids.len(), 1, "{report}");
+        assert!(
+            ids[0].starts_with(&format!("{method}#*:changed:")),
+            "{report}"
+        );
+        let mut all = report["questions"].as_array().unwrap().iter();
+        all.find(|q| q["id"] == ids[0].as_str()).unwrap().clone()
+    };
+    let threshold = changed("demo.Price.discounted(int)");
+    let example = &threshold["examples"][0];
+    assert_eq!(example["before"]["value"], "true", "{threshold}");
+    assert_eq!(example["observed"]["value"], "false", "{threshold}");
+    // Its caller in another module was not edited.
+    changed("demo.Checkout.pay(int)");
+    // The number this depended on is only in the old code.
+    let removed = changed("demo.Magic.code(int)");
+    assert_eq!(removed["examples"][0]["input"], serde_json::json!([4217]));
+    let new = ids_of(&report, "questions", "demo.Fee.of(int)");
+    assert_eq!(new, ids_of(&full, "questions", "demo.Fee.of(int)"));
+    assert!(!new.is_empty(), "{report}");
+    assert!(
+        ids_of(&report, "questions", "demo.Older").is_empty(),
+        "{report}"
+    );
+    let older = ids_of(&report, "older_questions", "demo.Older");
+    assert_eq!(older, ids_of(&full, "questions", "demo.Older"));
+    assert_eq!(
+        report["counts"]["older_open"],
+        report["older_questions"].as_array().unwrap().len(),
+        "{report}"
+    );
+
+    // Every raised question is answered with what the code does now.
+    let answers = report["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| {
+            let example = &q["examples"][0];
+            serde_json::json!({"questions":[q["id"]],"rule":"Intended.",
+                "expected":[{"input":example["input"],"returns":example["observed"]}],
+                "origin":{"kind":"user"}})
+        })
+        .collect::<Vec<_>>();
+    let answers = serde_json::json!({"snapshot":report["snapshot"],"answers":answers});
+    let done = questions_in(dir.path(), &["--base", "HEAD"], Some(&answers));
+    assert_eq!(done["status"], "decisions_hold", "{done}");
+    assert_eq!(done["counts"]["open"], 0, "{done}");
+    assert_eq!(done["counts"]["older_open"], report["counts"]["older_open"]);
+
+    // A second change to an answered method is asked about again.
+    replace_in(
+        dir.path().join(price),
+        "total >= 150",
+        "total >= 150 || total < 0",
+    );
+    let again = questions_in(dir.path(), &["--base", "HEAD"], None);
+    assert_eq!(again["status"], "needs_answers", "{again}");
+    assert!(
+        !ids_of(&again, "questions", "demo.Price.discounted(int)#*:changed").is_empty(),
+        "{again}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_change_nothing_observed_is_not_passed_off_as_no_change() {
+    let path = "src/main/java/demo/A.java";
+    let dir = committed_project(&[(
+        path,
+        "package demo; public class A { public static int f(int n) { return n; } private static int g() { return 1; } }",
+    )]);
+    replace_in(
+        dir.path().join(path),
+        "static int f",
+        "/* same */ static int f",
+    );
+    // Without a target branch, earlier commits of the branch could be missed.
+    let report = questions_in(dir.path(), &["--changes"], None);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    let report = questions_in(dir.path(), &["--base", "HEAD"], None);
+    assert_eq!(report["status"], "no_change_observed", "{report}");
+    assert!(
+        report["counts"]["older_open"].as_u64().unwrap() > 0,
+        "{report}"
+    );
+
+    replace_in(dir.path().join(path), "return 1", "return 2");
+    let report = questions_in(dir.path(), &["--base", "HEAD"], None);
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(
+        report["unverified_changes"],
+        serde_json::json!(["demo.A.g()"])
+    );
+}

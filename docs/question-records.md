@@ -176,6 +176,26 @@ Each decision gets `protection`, and the report counts them by state. The workin
 
 An overruled or disputed decision is left out. MNM does not check why the test failed, so a test can be reported for failing on a part of the change it did not mean to assert. Only the decided method is changed, not constants and not other methods it calls. The copies are made in the system's temporary folder, without files that look like secrets. Each operator change explores the whole project again, so this is slow. It needs a single root module with no outside libraries, and `MNM_JUNIT5_JAR` for JUnit 5.
 
+## Questions for a branch
+
+`mnm questions --changes` asks about what the branch changed. It picks the reference the way [`mnm check`](../README.md) does, and `--base REF` names one. Both versions run on the same inputs, built around every number in either, so behavior that hung on a removed number is still seen.
+
+- A method that answers differently gets a question with `"class": "changed"`. Its id ends with a digest of what moved, so an answer never covers a later change. It shows what each example gave `before` and gives now, and asks whether that was intended. Values that changed make one question for the method. Starting or stopping to throw, or to return nothing, makes a question of its own for each way.
+- A caller nobody edited is asked about like any other method, in any module.
+- A new method gets the same questions as in a full run.
+- Questions the branch did not raise are listed in `older_questions` and counted in `counts.older_open`. They do not change the status.
+
+The status is `no_change_observed` or `decisions_hold` only when nothing went unseen. Otherwise it is `inconclusive`, and `unseen` says why:
+
+- no target branch is known, because there is no `--base` and no `origin/HEAD`
+- there is no reference, or no method could be compared
+- changed code was not observed (`unverified_changes`, `unverified_files`, `unverified_modules`)
+- a method could not be compared (`not_compared`), or was removed (`removed`)
+- a changed instance method or constructor has object state, which is not looked at here (`state_not_compared`); use `mnm check` for that
+- some code did not compile or run, or numbers were left out (`uncompiled_on_reference`, `not_checked`)
+
+A branch runs the code up to three times, and keeps each run's progress apart. A change question has its own id, so after the merge a full run lists that decision as `orphaned`, and still checks it. An example whose input a full run does not make is reported there as not checked.
+
 ## Not settled
 
 - Whether the input classes give useful questions for methods with three or four parameters.

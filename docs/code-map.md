@@ -27,6 +27,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | `src/check.rs` | Revision choice, listing, the 128 slots per side, running a batch of targets, comparison, report |
 | `src/explore.rs` | `mnm explore`: every method of one version, batch by batch, saved under `.mnm/.local/` |
 | `src/questions.rs` | `mnm questions`: groups the saved observations into questions |
+| `src/questions/branch.rs` | `--changes`: runs both versions on the same inputs and asks about what differs |
 | `src/decisions.rs` | Checks answers, saves them under `.mnm/decisions/`, says which questions they settle and checks them against what the code did |
 | `src/snapshot.rs` | Reading sources and running Git safely |
 | `src/inputs.rs` | Numbers taken from changed lines |

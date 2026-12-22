@@ -12,7 +12,10 @@ use std::{
     io::Read,
 };
 
-pub const USAGE: &str = "mnm questions [repo] [--fetch] [--answer] [--protection]";
+mod branch;
+
+pub const USAGE: &str =
+    "mnm questions [repo] [--changes | --base REF] [--fetch] [--answer] [--protection]";
 const EXAMPLES: usize = 3;
 /// More distinct return values than this for one class of input make a single question.
 const MANY: usize = 3;
@@ -20,16 +23,28 @@ const MANY: usize = 3;
 const TEXT: usize = 200;
 
 pub fn run(args: &[String]) -> Result<Value> {
-    let answering = args.iter().any(|a| a == "--answer");
-    let protecting = args.iter().any(|a| a == "--protection");
-    let args = args
-        .iter()
-        .filter(|a| *a != "--answer" && *a != "--protection")
-        .cloned()
-        .collect::<Vec<_>>();
+    let (mut answering, mut protecting, mut changes) = (false, false, false);
+    let mut base = None;
+    let mut rest = Vec::new();
+    let mut given = args.iter();
+    while let Some(arg) = given.next() {
+        match arg.as_str() {
+            "--answer" => answering = true,
+            "--protection" => protecting = true,
+            "--changes" => changes = true,
+            "--base" => {
+                base = Some(given.next().ok_or_else(|| format!("usage: {USAGE}"))?);
+            }
+            _ => rest.push(arg.clone()),
+        }
+    }
     // Read first, so a broken answer is refused before the long run.
     let answer = answering.then(read_answer).transpose()?;
-    let asking = asking(explore::explored(&args, USAGE)?);
+    let asking = if changes || base.is_some() {
+        branch::asking(&rest, base.map(String::as_str))?
+    } else {
+        asking(explore::explored(&rest, USAGE)?)
+    };
     let mut saved = decisions::load(&asking.root)?;
     let root = asking.root.clone();
     let mut key = snapshot(&asking.root, &asking.report, &saved)?;
@@ -111,6 +126,8 @@ impl Class {
 struct Row {
     input: Vec<Value>,
     result: Value,
+    /// What the call wrote into its arguments. Asked about only as a difference not covered.
+    wrote: Value,
 }
 
 struct Method {
@@ -307,11 +324,24 @@ fn methods(records: &BTreeMap<String, Value>) -> BTreeMap<String, Method> {
             let result = observation["result"].clone();
             if result["type"] == "ctor_throw" && known {
                 let result = json!({"type":"throw","value":result["value"]});
-                rejected.push((constructor.clone(), Row { input, result }));
+                let wrote = Value::Null;
+                rejected.push((
+                    constructor.clone(),
+                    Row {
+                        input,
+                        result,
+                        wrote,
+                    },
+                ));
                 continue;
             }
             input.extend(values(&observation["input"], given.len()));
-            rows.push(Row { input, result });
+            let wrote = observation["wrote"].clone();
+            rows.push(Row {
+                input,
+                result,
+                wrote,
+            });
         }
         let method = Method {
             module: record["module"].clone(),
@@ -694,6 +724,39 @@ struct Asking {
     /// What each method did, for running the saved decisions again.
     seen: BTreeMap<String, Seen>,
     observations: usize,
+    /// Set when only a branch is asked about.
+    change: Option<branch::Change>,
+}
+
+/// What each method did, for running decisions again. Results seen twice are kept once.
+fn seen(methods: &BTreeMap<String, Method>, seen: &mut BTreeMap<String, Seen>) {
+    for (key, method) in methods {
+        let found = seen.entry(key.clone()).or_insert_with(|| Seen {
+            types: method.types.clone(),
+            results: BTreeMap::new(),
+        });
+        for row in &method.rows {
+            if let Some(input) = decisions::input_key(&method.types, &row.input) {
+                let results = found.results.entry(input).or_default();
+                if !results.contains(&row.result) {
+                    results.push(row.result.clone());
+                }
+            }
+        }
+    }
+}
+
+/// What an answer to a question about these rows of a method has to match.
+fn matching(key: &str, method: &Method, rows: &[usize]) -> Asked {
+    Asked {
+        method: key.to_owned(),
+        types: method.types.clone(),
+        constructor_parameters: method.constructor_parameters,
+        inputs: rows
+            .iter()
+            .filter_map(|&at| decisions::input_key(&method.types, &method.rows[at].input))
+            .collect(),
+    }
 }
 
 fn asking(explored: explore::Explored) -> Asking {
@@ -702,6 +765,7 @@ fn asking(explored: explore::Explored) -> Asking {
         report,
         records,
         hints,
+        ..
     } = explored;
     let methods = methods(&records);
     let mut asked = BTreeMap::new();
@@ -709,44 +773,22 @@ fn asking(explored: explore::Explored) -> Asking {
     for (key, method) in &methods {
         for question in self::questions(key, method, &hints) {
             let id = question.value["id"].as_str().unwrap_or_default().to_owned();
-            let matching = Asked {
-                method: key.clone(),
-                types: method.types.clone(),
-                constructor_parameters: method.constructor_parameters,
-                inputs: question
-                    .rows
-                    .iter()
-                    .filter_map(|&at| decisions::input_key(&method.types, &method.rows[at].input))
-                    .collect(),
-            };
-            asked.insert(id, matching);
+            asked.insert(id, matching(key, method, &question.rows));
             questions.push(question);
         }
     }
     // Exceptions first, then values next to a number in the code, then the rest.
     questions.sort_by_key(|q| q.rank);
-    let seen = methods.iter().map(|(key, method)| {
-        let mut results: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-        for row in &method.rows {
-            if let Some(input) = decisions::input_key(&method.types, &row.input) {
-                results.entry(input).or_default().push(row.result.clone());
-            }
-        }
-        (
-            key.clone(),
-            Seen {
-                types: method.types.clone(),
-                results,
-            },
-        )
-    });
+    let mut results = BTreeMap::new();
+    seen(&methods, &mut results);
     Asking {
         root,
         report,
         questions: questions.into_iter().map(|q| q.value).collect(),
         asked,
-        seen: seen.collect(),
+        seen: results,
         observations: methods.values().map(|m| m.rows.len()).sum(),
+        change: None,
     }
 }
 
@@ -763,11 +805,21 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
         asked,
         seen,
         observations,
+        change,
         ..
     } = asking;
     let mut settled = decisions::settle(questions, &asked, saved);
     let not_checked = not_checked(&report);
     decisions::recheck(&mut settled, &seen, &not_run(&not_checked));
+    // Questions the branch did not raise are counted apart and decide nothing about it.
+    let mut older = Vec::new();
+    if let Some(change) = &change {
+        let (old, raised) = std::mem::take(&mut settled.open)
+            .into_iter()
+            .partition(|q| q["id"].as_str().is_some_and(|id| change.older.contains(id)));
+        older = old;
+        settled.open = raised;
+    }
     let decided = settled.by_user.len() + settled.by_source.len();
     let status = if !settled.violated.is_empty() {
         "violated"
@@ -775,12 +827,14 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
         "needs_answers"
     } else if !settled.unchecked.is_empty() {
         "decisions_not_checked"
+    } else if let Some(change) = &change {
+        change.status()
     } else if decided > 0 {
         "decisions_hold"
     } else {
         "inconclusive"
     };
-    json!({
+    let mut out = json!({
         "status": status,
         "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; a saved decision is checked only on inputs this run observed",
         "snapshot":snapshot,
@@ -800,7 +854,11 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
         "decisions_not_checked":settled.unchecked,
         "decisions":settled.decisions,
         "not_checked":not_checked,
-    })
+    });
+    if let Some(change) = change {
+        change.describe(&mut out, older);
+    }
+    out
 }
 
 #[cfg(test)]
