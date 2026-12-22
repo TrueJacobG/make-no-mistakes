@@ -1,6 +1,6 @@
 # First usable version
 
-The product serves an agent editing a Java 21+ Gradle project. It should produce a concrete example the agent can investigate, a reason a test may have lost protection, or an honest explanation of why evidence is unavailable. The [broader architecture](architecture.md) describes later verification capabilities.
+This covers [roadmap](roadmap.md) steps 2 and 3, the [question loop](question-loop.md) on plain Java code. The product serves an agent editing a Java 21+ Gradle project and the person who answers its questions. It should produce a concrete example the agent can investigate, a reason a test may have lost protection, or an honest explanation of why evidence is unavailable. The [broader architecture](architecture.md) describes later verification capabilities.
 
 ## Three independent routes
 
@@ -29,7 +29,7 @@ Keep domain judgment, input strategy, comparison policy and verification status 
 
 **B · constructible objects.** Include records, ordinary classes, nested values, instance methods and simple services whose required dependencies can be safely constructed. Preserve constructor validation, identity relationships, required receiver state and fixture provenance. Cycles, arbitrary object graphs, uncontrolled initialization and missing dependencies can block an individual case.
 
-**C · future application execution.** Spring application startup, real persistence contexts, external network interactions, brokers and distributed transaction scenarios wait. Reading a validation annotation or testing an ordinary method inside a Spring project does not establish that the real application enforces validation.
+**C · application execution.** This follows in roadmap steps 4–6 with a real Spring application, Postgres, Liquibase and RabbitMQ in disposable containers. Transactions across several services wait. Reading a validation annotation or testing an ordinary method inside a Spring project does not establish that the real application enforces validation.
 
 ## Run lifecycle
 
@@ -39,10 +39,10 @@ Keep domain judgment, input strategy, comparison policy and verification status 
 4. Plan [inputs](input-generation.md), replay historical cases, execute deterministic candidates and then explore adaptively. Record why each case was selected.
 5. Collect independent typed observations. [Compare and group](comparison.md) differences, [minimize](shrinking.md) representative cases and retain links to all supporting examples.
 6. In parallel with the reasoning about production, audit affected expectations, including unchanged tests and disappeared protection. Separate a proposed assertion from established business intent.
-7. Save sanitized [knowledge](knowledge-and-persistence.md), emit [structured results](configuration.md) and make uncertainties and interrupted work visible. Recheck after authorized fixes.
+7. Look up an answer for each undecided behavior and ask the user about the rest. Save sanitized [knowledge](knowledge-and-persistence.md), emit [structured results](configuration.md) and make uncertainties and interrupted work visible. Recheck after authorized fixes.
 
 ## What completion means
 
-A successful run can say what happened for identified inputs. It cannot certify all unobserved values. Keep run completion, observed difference, intended behavior, execution support and policy outcome separate. A missing reference prevents comparison but may still allow candidate exploration. A missing candidate build prevents executable claims about the new code.
+The work is complete when no question or violation is open and every decision has a test. The list of unchecked behavior stays visible. A successful run can say what happened for identified inputs. It cannot certify all unobserved values. Keep run completion, observed difference, intended behavior, execution support and policy outcome separate. A missing reference prevents comparison but may still allow candidate exploration. A missing candidate build prevents executable claims about the new code.
 
 The proposed implementation starts with a minimal execution path and source inspection. Evaluate Tree-sitter for predicates and affected units. Adopt SCIP, bytecode processing, Salsa, SQLite or solver integration only when evidence justifies the dependency. Full static verification, broad framework models and performance optimization are separate milestones.

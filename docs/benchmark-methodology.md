@@ -1,6 +1,8 @@
 # Permanent benchmark methodology
 
-**Status — [0A protocol](../benchmarks/0a/protocol.md) frozen, [public demo](../benchmarks/0a/README.md) complete, no scored cases selected.** Q36 sets a numerical gate for 0A. Q40 places the noise ceiling at the human stage. Q41 gives each study an independent continuation decision. Scope and scoring details below are proposals to settle before selecting cases.
+**Status.** Q67 replaced the 0A study with a [reach count and a question study](experiments.md). The rules on blinding, records and noise below still apply. The 0A gate and checklist are kept as history. The [public demo](../benchmarks/0a/README.md) is complete. No scored cases were selected.
+
+Q36 set a numerical gate for 0A. Q40 places the noise ceiling at the human stage. Q41 gives each study an independent continuation decision. Scope and scoring details below are proposals to settle before selecting cases.
 
 ## Prepare before sampling
 

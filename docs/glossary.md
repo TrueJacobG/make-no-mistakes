@@ -33,6 +33,9 @@
 | Mutation | Deliberate implementation variation probing whether tests distinguish an outcome |
 | Equivalent mutant | Variation with no observable difference in the established domain. Survival alone cannot demonstrate equivalence. |
 | Finding | Durable record of a problem, uncertainty, gap or opportunity |
+| Undecided behavior | Something the code does that no decision or source settles |
+| Decision | An answer from the user or a cited source about what should happen |
+| Not checked | Behavior MNM could not run or observe, listed with the reason |
 | Acknowledgment | Human acceptance of a specified residual uncertainty. The technical conclusion remains visible. |
 | Regression | Newly introduced or expanded failure, or loss of an established required guarantee |
 | Baseline | Identified prior snapshot and its evidence used for comparison |
@@ -49,6 +52,7 @@
 
 | Term | Meaning in MNM |
 |---|---|
+| Reach | Share of changed methods MNM can compare |
 | Reference | Earlier executable behavior selected for comparison, potentially incorrect |
 | Candidate | Snapshot being investigated, including applicable local edits |
 | Expected behavior | Independent applicable rule or unresolved decision |

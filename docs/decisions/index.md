@@ -46,7 +46,7 @@ These narrow the first version. Earlier decisions about the full product stay in
 | Q33 | Use the previous code as the initial reference. Its output is evidence of prior behavior and can itself be wrong. Show an input whose behavior changed and ask whether that was intended. Written contracts come later. | [Roadmap](../roadmap.md) |
 | Q34 | A Rust core plus a thin first-party Java helper that runs methods and reports results. External compilers, tools and native dependencies remain allowed. Supersedes Q27. | [Architecture](../architecture.md) |
 | Q35 | Find differences by running generated boundary and random inputs on both versions. Static reasoning and solving come later. Finding no difference proves nothing. | [Roadmap](../roadmap.md) |
-| Q36 | Original gate, now scoped to 0A by Q41. Advance differential execution only if at least 3 serious defects out of 10–15 get past PIT, JaCoCo and an agent and a before/after comparison catches them. With 10 intended changes and refactors added, at most 1 in 5 human-facing reports (Q40) may be noise. | [Experiment 0](../experiments.md) |
+| Q36 | Superseded by Q67. Original gate, scoped to 0A by Q41. Advance differential execution only if at least 3 serious defects out of 10–15 get past PIT, JaCoCo and an agent and a before/after comparison catches them. With 10 intended changes and refactors added, at most 1 in 5 human-facing reports (Q40) may be noise. | [Experiment 0](../experiments.md) |
 | Q37 | Take the experiment's defects from real bug history in open-source Java projects. | [Experiment 0](../experiments.md) |
 
 ## MVP scope freeze · Q38–Q60
@@ -58,8 +58,8 @@ These decisions refine Q30–Q37. A narrower first release does not cancel the l
 | Q38 | Explore new methods with one executable version. No reference is required to discover cases. | [Exploration](../behavioral-exploration.md) |
 | Q39 | Include change-aware input generation in Experiment 0. Measure its contribution. | [Inputs](../input-generation.md) |
 | Q40 | Apply the 20% noise ceiling to findings reaching people. Measure raw and agent stages and genuine defects suppressed. | [Scoring](../benchmark-methodology.md) |
-| Q41 | Evaluate regressions, new behavior and test weaknesses independently. Start with 0A. | [Studies](../experiments.md) |
-| Q42 | Support pure methods and constructible domain objects now. Defer Spring contexts, infrastructure and application execution. | [MVP](../mvp-architecture.md) |
+| Q41 | Evaluate regressions, new behavior and test weaknesses independently. Start with 0A. Q67 replaces the starting point. | [Studies](../experiments.md) |
+| Q42 | Support pure methods and constructible domain objects now. Defer Spring contexts, infrastructure and application execution. Q64 supersedes the deferral. | [MVP](../mvp-architecture.md) |
 | Q43 | Compare returns, exception types, observable input mutation and instance state. Messages are contextual evidence. | [Comparison](../comparison.md) |
 | Q44 | Shrink counterexamples and preserve a replayable witness. | [Shrinking](../shrinking.md) |
 | Q45 | Cover deterministic candidates first, then guide generation with feedback. | [Inputs](../input-generation.md) |
@@ -81,8 +81,23 @@ These decisions refine Q30–Q37. A narrower first release does not cancel the l
 
 The severity rubric, exact counting conventions, 0B and 0C continuation criteria, provider choice and generator settings remain proposals. Approve a protocol before case selection.
 
+## Revisions on 2026-12-22 · Q61–Q68
+
+These put undecided behavior at the center and set the order of work. Earlier decisions stay in force unless a row says otherwise.
+
+| Question | Outcome and rationale | Detail |
+|---|---|---|
+| Q61 | The goal is code that does what the user intended. Many bugs are behaviors nobody specified, and AI-written tests can repeat the misunderstanding. MNM finds undecided behavior, gets an answer, remembers it and checks that a test protects it. Refines Q31 and Q33. | [Question loop](../question-loop.md) |
+| Q62 | Ask every question. The first audit covers the whole repository. Later checks cover everything a branch raises against its target. Work is done when nothing is open and every decision has a test. Grouping is allowed, hiding is not. List what could not be checked. Refines Q8 and Q26. | [Question loop](../question-loop.md) |
+| Q63 | The agent searches tickets, wiki pages, epics, specifications and the user's notes before starting work. It asks the user only when no source answers or sources conflict. Each sourced answer keeps its link. FF does this in projects that use it. MNM stays independent of FF. Refines Q3 and Q12. | [FF](../ff-integration.md) |
+| Q64 | Run Spring applications with disposable Postgres and RabbitMQ and a schema built by Liquibase, right after ordinary Java code works. Supersedes the deferral of application execution in Q42. | [Roadmap](../roadmap.md) |
+| Q65 | Static proofs, solvers, performance advice and simplification do not block finishing Java. They remain in the design. | [Roadmap](../roadmap.md) |
+| Q66 | Finish Java, then Ruby, then TypeScript. Until Java is finished, test on open source projects. | [Roadmap](../roadmap.md) |
+| Q67 | Replace the 0A study with a reach count and a smaller study of whether MNM's questions expose real bugs or missing decisions. Supersedes the Q36 gate and the instruction in Q41 to start with 0A. The 20% ceiling in Q40 becomes a reported measure until the new study sets its own threshold. 0A never ran. | [Experiments](../experiments.md) |
+| Q68 | Test on small open source Java projects. When a finding is a real problem there, contribute the fix upstream. The user approves each contribution before it is sent. | [Open source](../open-source.md) |
+
 ## Cross-cutting clarifications
 
 Full and incremental checks always include test auditing. An audit subcommand cannot be the only way to activate it. Production A always brings its associated ATest into consideration, even when untouched. A test edit independently triggers production investigation. Persist portable evidence under a configurable repository location such as `.mnm`. Reassessment from scratch must be possible without destroying prior decisions.
 
-The long-term Java approach combines source, compiler semantics and class files. The names of flags, formats, model providers, licenses, dependency versions, database dialects and reporting thresholds beyond the confirmed gates remain open. A public smoke pilot has run. The formal study gates remain unassessed.
+The long-term Java approach combines source, compiler semantics and class files. The names of flags, formats, model providers, dependency versions, database dialects and reporting thresholds beyond the confirmed gates remain open. A public smoke pilot has run. The 0A study was replaced by Q67 before it ran.

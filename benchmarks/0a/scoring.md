@@ -1,5 +1,7 @@
 # Offline 0A calculation
 
+[Q67](../../docs/decisions/index.md) replaced the 0A study. This calculator is kept with its protocol.
+
 Use the [calculator](../../examples/score_0a.rs) only after blinded adjudication. It computes the two numerical thresholds in the [frozen protocol](protocol.md) from reviewer decisions. It cannot verify the historical evidence, independence, branch ancestry, deployment identity or experimental controls. The historical study remains blocked as described in [study readiness](README.md#historical-study-readiness).
 
 Keep adjudication inputs outside this repository and out of agent workspaces. Run from the MNM root with an already restored Cargo cache.

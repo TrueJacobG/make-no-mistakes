@@ -22,7 +22,7 @@ Support keeping all portable verification knowledge in the repository. Storage p
 | Record | Essential information |
 |---|---|
 | Contract | Stable ID, scope, condition, expected result or effects, authority, revision and example |
-| Decision | Question, answer, applicable cases, reason, confirmation and superseded record |
+| Decision | Question, answer, applicable cases, reason, origin (the user or a cited source), protecting test and superseded record |
 | Verification | Claim, snapshot, context, evidence kind, derivation or witness, assumptions, dependencies, model revisions and limitations |
 | Test link | Test and case identity, obligation, observed or inferred relationship, assertion and mutation evidence |
 | Finding | Stable identity, scenario, severity, technical conclusion, status, exposure, evidence, proposed resolution and history |
@@ -41,7 +41,7 @@ A fresh audit can challenge applicability of a confirmed decision. It cannot rev
 
 Persist all findings before interactive resolution. Separate technical conclusion from workflow state. A finding may be new, investigated, awaiting input, deferred, ready to resolve, proposed, implemented, verified, resolved or reopened. Deferral and acknowledgment do not imply correction. Verify a fix before closing. Reopen when dependencies change or evidence becomes invalid.
 
-Rank by consequence, reachability, strength of evidence, affected domains and entry points, regression status and how many uncertainties one decision could resolve. Group by common assumptions. A question about whether refunds permit negative totals can unblock multiple reports. Present urgent independently actionable issues first, then offer domain batches. Preserve progress when the user stops.
+Rank by consequence, reachability, strength of evidence, affected domains and entry points, regression status and how many uncertainties one decision could resolve. Group by common assumptions. A question about whether refunds permit negative totals can unblock multiple reports. Present urgent independently actionable issues first, then the rest in domain batches. Always show how many remain. Preserve progress when the user stops.
 
 Use a stable identity derived from the logical rule and subject, with occurrences and exposure tracked separately. Reconcile moves through symbol history where reliable. Avoid merging two unrelated findings that happen to share a line number. Keep orphaned decisions visible for review after deletion.
 

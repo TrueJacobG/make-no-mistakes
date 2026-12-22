@@ -6,9 +6,7 @@
 
 The [sampling snapshots](snapshots.json) record all three default branch tips in one GitHub GraphQL request before any candidate search. Preserve these tips even after branches move. A second check inspected each pinned root tree for Gradle and Maven markers. Spring Data Commons has Maven markers only at its tip. Check build eligibility at each historical revision before excluding any case. A build file alone cannot qualify a case.
 
-**Sampling is blocked.** This session cannot pin an immutable GPT-6 deployment revision and identical settings across independent offline sessions. The [frozen protocol](protocol.md) requires that identity before sampling. No historical subjects have been screened, accepted, rejected or scored. The gate remains inconclusive. The counts in the snapshot describe the initial state.
-
-To resume, record the deployment identity and settings separately from these immutable pins. Verify isolated A–D runners and PIT and JaCoCo availability. Use complete first-parent histories rooted at the recorded IDs. Keep rejection reasons and later fix evidence in a separate adjudication workspace, outside evaluated checkouts. Never place the answer key in this public repository.
+**This study will not run.** Its [protocol](protocol.md) needed an immutable GPT-6 deployment revision that could not be pinned. [Q67](../../docs/decisions/index.md) replaced it with a [reach count and a question study](../../docs/experiments.md). No historical subjects were screened, accepted, rejected or scored. The counts in the snapshot describe the initial state.
 
 ## Latest automatic control
 
@@ -58,7 +56,7 @@ The [automatic control](automatic-control.json) runs the installed `mnm check` i
 
 ## Next step
 
-Before scoring, pin the model and repository snapshots, qualify actual project builds and matched baseline workflows, separate later evidence and log all rejected candidates. If those prerequisites cannot be established, leave the result inconclusive. The [study](../../docs/experiment-0a.md) remains distinct from this smoke test.
+Run the [reach count](../../docs/experiments.md#reach-count). It needs no model and is separate from this smoke test.
 
 ## Typed method pilot
 

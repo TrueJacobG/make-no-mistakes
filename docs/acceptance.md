@@ -22,6 +22,7 @@ These are future checks, not test results. Each row describes a setup and observ
 | R14 | Q1, Q2, Q12 | Compare human and structured reports without FF. An external agent can identify the same finding, supporting evidence and missing decision using a stable reference. |
 | R15 | Q15, Q28, Q29, Q34 | With Gradle compilation blocked, a stale class and unavailable external models, return useful partial source facts, explicit gaps and no green verdict. No Maven fallback. |
 | R16 | Q19, Q20, Q24 | Reproduce a failure with a synthetic input and the smallest suitable isolated environment. Record conditions and distinguish reproduced, inconclusive and blocked outcomes. |
+| R17 | Q61, Q62, Q63 | Audit a small library with one behavior settled by a supplied ticket, one unsettled and one where two sources conflict. List the first with its source. Ask about the other two. After the answers, require a test for each that fails when the behavior changes. |
 
 ## First version checks
 
@@ -40,9 +41,9 @@ These cases cover product decisions, process decisions and explicit supersession
 | Decisions | Observable check |
 |---|---|
 | Q27, Q34, Q42 | Review ownership. Q34 supersedes Rust-only first-party implementation solely for Java execution. Run pure and constructible fixtures. Report a Spring-context-only method as unsupported. |
-| Q30, Q31, Q32, Q37 | Before significant pipeline investment, inspect the frozen 0A protocol and public Gradle histories. Check original introduction, hidden fix, rejected cases and usefulness to a coding agent. |
+| Q30, Q31, Q32, Q37 | History, replaced by Q67. Before significant pipeline investment, inspect the frozen 0A protocol and public Gradle histories. Check original introduction, hidden fix, rejected cases and usefulness to a coding agent. |
 | Q33, Q35, Q38 | Fix an old bug and add a new operation. Show a difference without assuming the old outcome was right. Explore the addition without fabricating a baseline. |
-| Q36, Q40, Q41 | Simulate three additional serious detections, one noisy escalation in five and one suppressed defect. Show the suppressed issue separately. Test one in four and zero denominators. A failed 0A leaves 0B and 0C independently assessable. |
+| Q36, Q40, Q41 | History, replaced by Q67. Simulate three additional serious detections, one noisy escalation in five and one suppressed defect. Show the suppressed issue separately. Test one in four and zero denominators. A failed 0A leaves 0B and 0C independently assessable. |
 | Q39, Q45, Q52 | Compare random, generic, changed-predicate and combined strategies for a rare threshold. Replay deterministic cases before adapting. Exercise correlated parameters and feasible pairs. |
 | Q43, Q47 | Preserve a changed exception type, mutated input and receiver field even when returns agree. Apply a confirmed scale rule only in scope. Retain the original difference and exception message evidence. |
 | Q44, Q54 | Shrink the skipped-final-character defect to A with a valid numeric account. Reject an unrelated null failure. Replay the sanitized case after restart and link the permanent test. |
@@ -53,6 +54,12 @@ These cases cover product decisions, process decisions and explicit supersession
 | Q55 | Collapse thousands of related differences into one expandable group. Keep a second independent cause separate. Preserve unsampled gaps. |
 | Q56, Q57 | With required isolation missing, block untrusted builds and generated execution. Identify prerequisites in the README and retain safe source-only evidence. No bundled JDK. |
 | Q58, Q59, Q60 | From the first benchmark case retain machine-readable evidence, misses, cost, duration and reproducibility details. No speed gate. Inspect permanent records and withheld cases separately. |
+| Q62 | Produce more open questions than fit one screen. Every one is reachable and counted. Stop halfway, resume and find earlier answers intact. A branch with an open question it raised is not done. |
+| Q62 | Include a method MNM cannot run. It appears as not checked with a reason, even when no question is open. |
+| Q63 | Make one source unavailable. Report it and do not claim that no rule exists. Without FF, supply the same answers from another agent. |
+| Q64, Q65, Q66 | Review the roadmap. Application execution follows ordinary Java. No proof, solver or second language is required before Java is finished. |
+| Q67 | Repeat the reach count from its recorded projects and commits and get the same totals. Projects where nothing worked are included. |
+| Q68 | Before any upstream contribution, find the reproduction, the project's own evidence, the search for existing reports and the user's approval of the exact text. |
 
 ## Cross-cutting checks
 

@@ -22,6 +22,12 @@ Check prerequisites and permissions before project-controlled commands. If depen
 
 When an operation is blocked, stop that execution path. Continue independent source inspection, changed assertion detection and already supported findings when permitted. Explain which checks remain unavailable and withhold green. Do not fall back to unsandboxed invocation.
 
+## Applications with services
+
+Roadmap steps 4–6 need more than one container. Start the application, Postgres and RabbitMQ on a private network with no route to the host, the internet or other runs. Create them for each run and destroy them afterwards. Give each compared version its own set. Let the project's Liquibase changelog build the schema. Use generated logins and synthetic data only.
+
+If the application needs an outside service, replace it with a controlled stand-in and report the assumption. Otherwise report the behavior as not checked. None of this is implemented.
+
 ## Future acceptance checks
 
 Demonstrate containment using harmless disposable fixtures and synthetic markers. Verify that disallowed reads, writes and network interactions are blocked, limits terminate work, output remains bounded, and one side cannot see the other's state. Include a constructor failure, a hanging method and a failed Gradle setup. Check that the report describes the actual failing stage and no sensitive marker appears in saved results. The [pilot](../benchmarks/0a/README.md) exercises a limited Docker canary. Full provider qualification remains open.

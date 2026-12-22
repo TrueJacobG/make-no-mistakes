@@ -1,5 +1,7 @@
 # Experiment 0C — trustworthiness of tests
 
+**Not scheduled.** See the [current order](experiments.md).
+
 **Decision.** Does an agent with MNM recognize lost or misleading protection in passing suites? Evaluate both existing expectations and changes to tests. See [shared protocol](benchmark-methodology.md).
 
 ## Cases and controls

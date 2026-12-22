@@ -1,8 +1,20 @@
 # Vision and product boundaries
 
-A developer can implement the wrong rule, write a test that repeats the same misunderstanding and deliver a green build. The central question is whether independent evidence supports the expectation. A second question is whether the test would fail if that expectation stopped holding.
+MNM helps people and their AI agents ship code that does what the user intended.
 
-MNM is for developers reviewing changes, agents implementing features and teams inheriting test suites they do not yet trust. It should work as a standalone CLI. Full Agentic Workflow Framework (FF) is one intended consumer.
+When an AI writes the code and the tests, a green build says little. The person responsible may not even know whether a surprising behavior is a bug, because nobody ever decided what should happen.
+
+Many bugs are behaviors nobody specified. MNM looks for those behaviors, asks about them, remembers the answers and makes sure tests protect them. The [question loop](question-loop.md) describes how.
+
+It is a standalone CLI for developers, for agents writing code and for teams inheriting tests they do not trust. Full Agentic Workflow Framework (FF) is one intended consumer.
+
+## What users should gain
+
+1. A first audit asks about every undecided behavior it finds in the repository. Answers are saved, so the work can stop and continue.
+2. After that, each branch is compared with its target. Every question the change raises is asked and resolved before the change is done.
+3. The agent searches tickets, specifications and notes first. The user is asked only when they hold no answer or disagree.
+4. Every decision gets a test that fails when the behavior changes. A later violation is a known bug.
+5. The result shows what was decided, what is open and what could not be checked.
 
 ## Four views of behavior
 
@@ -15,22 +27,10 @@ MNM is for developers reviewing changes, agents implementing features and teams 
 
 An implementation may count only uppercase A. A specification may include lowercase a. All current names may happen to be uppercase. Record the discrepancy and the reason it is dormant. A newly reachable lowercase input can change its severity without changing the counting method.
 
-## What users should gain
-
-1. On adoption, discover high-priority defects, unknowns and weak tests without a blocking interview. Save evidence so resolution can happen in batches.
-2. While coding, explain precisely which behavior changed, where it is reachable and which tests protect it. Identify new failures even when introduced through an unchanged method.
-3. Before changing expectations, show the user the current rule, competing evidence and smallest distinguishing example.
-4. After verification, suggest ways to shrink invalid input domains and remove unnecessary complexity while preserving supported behavior.
-5. On a later scan, explain which previous conclusions still apply and why others expired.
-
 ## Limits
 
-No promise of bug-free arbitrary programs. Enumeration grows exponentially and some properties cannot be decided in general. Reason over sets of inputs, refine selected paths and report uncertainty. Neither coverage nor AI confidence certifies business correctness.
+The aim is code the user can trust. MNM cannot promise that a program has no bugs. Inputs grow too fast to try them all, and some properties cannot be decided in general. Report what was decided and tested, what is open and what was not checked. Neither coverage nor AI confidence certifies business correctness.
 
-Do not require tests for invented future callers. Do account for present external entry points, dynamic dispatch and incomplete discovery. Do not benchmark product quality by test count, a smaller method count or a raw mutation score. Removing required behavior can improve all three metrics.
+Do not require tests for invented future callers. Do account for present external entry points, dynamic dispatch and incomplete discovery. Do not judge MNM by test count, question count or a raw mutation score.
 
-Advanced concurrency verification, live application instrumentation and general database procedure interpretation are future work. Frontend TypeScript remains undecided. Maven is out of scope.
-
-## Entry point for the first release
-
-The immediate user is an agent writing code. Give the agent a distinguishing input, a concrete new boundary or evidence of weakened protection before it declares completion. Preserve disagreements even when the suite passes. [Three independent studies](experiments.md) test whether that evidence changes real outcomes. The goal is adoption through demonstrable usefulness. Correctness and reproducibility precede speed targets.
+Java is finished first, then Ruby, then TypeScript. The [roadmap](roadmap.md) gives the order. Proofs, performance advice and simplification come after Java works on real Spring applications. Maven is out of scope. Correctness and reproducibility come before speed.
