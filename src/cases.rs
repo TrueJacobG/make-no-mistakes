@@ -231,7 +231,10 @@ fn domain(
                 .filter(|v| !v.is_empty())
                 .map(Value::from)
                 .collect();
-            variants.push(Value::Null);
+            // "!" marks the constant that receives the call, which is never null.
+            if !name.starts_with('!') {
+                variants.push(Value::Null);
+            }
             Ok(variants)
         }
     }
@@ -266,6 +269,7 @@ fn objects(
 pub fn signature(spec: &str) -> String {
     spec.split(',')
         .map(|p| p.split(['=', '(']).next().unwrap_or_default())
+        .map(|p| p.trim_start_matches('!'))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -526,6 +530,15 @@ mod tests {
         let empty = json!({"object":"demo.Tag","arguments":[]});
         assert_eq!(line(&[empty]), "o\n");
         assert!(Cases::plan("demo.A(demo.B(int))", &[0], &[], &[], &[]).is_err());
+    }
+
+    #[test]
+    fn a_constant_that_receives_the_call_is_never_null() {
+        let spec = "!demo.Level=LOW|HIGH,int";
+        assert_eq!(signature(spec), "demo.Level,int");
+        let cases = Cases::plan(spec, &[0], &[], &[], &[]).unwrap();
+        assert!(cases.rows.iter().all(|row| row[0].is_string()));
+        assert_eq!(cases.rows.len(), 2);
     }
 
     #[test]

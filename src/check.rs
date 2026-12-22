@@ -83,6 +83,8 @@ pub(crate) struct Observed {
     pub kind: Kind,
     pub ctor_arity: usize,
     pub ctor_sig: String,
+    /// The call is made on an enum constant, which every call to it shares.
+    pub constant: bool,
     pub cases: Cases,
     pub outcomes: Result<Vec<Observation>>,
 }
@@ -566,6 +568,7 @@ pub(crate) fn run_targets(
                 kind: found.kind,
                 ctor_arity,
                 ctor_sig,
+                constant: found.ctor_spec.starts_with('!'),
                 cases,
                 outcomes: Err("no execution".into()),
             },
@@ -776,9 +779,15 @@ fn compare_rows(
                 }
             }
         }
-        let unread = |o: &Observation| o.arguments.values().any(|digest| digest == "unread");
-        if unread(reference) || unread(obs) {
+        let marked = |mark: &str| {
+            let has = |o: &Observation| o.arguments.values().any(|digest| digest == mark);
+            has(reference) || has(obs)
+        };
+        if marked("unread") {
             gap = Some("an input object could not be read");
+        }
+        if marked("shared") {
+            gap = Some("a call changed an enum constant, which later calls share");
         }
         // Objects of classes that declare other fields have other digests, whatever they hold.
         let reshaped = |k: &usize| {
@@ -799,7 +808,9 @@ fn compare_rows(
                 let (old, new) = (reference.arguments.get(k), obs.arguments.get(k));
                 !reshaped(k)
                     && old != new
-                    && [old, new].iter().all(|d| d.is_none_or(|d| d != "unread"))
+                    && [old, new]
+                        .iter()
+                        .all(|d| d.is_none_or(|d| d != "unread" && d != "shared"))
             })
             .copied()
             .collect::<BTreeSet<_>>()
@@ -1151,7 +1162,11 @@ fn compare(
         if is_ctor && !mismatch {
             record["kind"] = json!("constructor");
         } else if with_state && !mismatch {
-            record["receiver"] = json!("new object per call");
+            record["receiver"] = json!(if operation.constant {
+                "enum constant"
+            } else {
+                "new object per call"
+            });
             if ctor_arity > 0 {
                 record["constructor"] = json!(operation.ctor_sig);
             }

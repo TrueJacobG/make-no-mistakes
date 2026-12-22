@@ -212,7 +212,7 @@ public final class Probe {
 
     private static List<FieldSlot> instanceFields(Class<?> owner) {
         List<FieldSlot> raw = new ArrayList<>();
-        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+        for (Class<?> c = owner; c != null && c != Object.class && c != Enum.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 String label = c == owner ? f.getName() : c.getName() + "#" + f.getName();
@@ -950,12 +950,28 @@ public final class Probe {
                 .collect(java.util.stream.Collectors.joining(",")) + ")";
     }
 
+    /** What every constant holds. Calls share the constants, so one call can change the next. */
+    private static String constants(Class<?> owner) {
+        StringBuilder held = new StringBuilder();
+        for (Object constant : owner.getEnumConstants()) {
+            held.append(stateDigests(constant, instanceFields(constant.getClass()), new Object[0], new Object[0]))
+                    .append(';');
+        }
+        return held.toString();
+    }
+
+    /** An enum whose constants can receive a call. Asking for them would run the project's code. */
+    private static boolean hasConstants(Class<?> owner) {
+        return owner.isEnum() && publiclyAccessible(owner) && safeDescriptor(owner)
+                && Arrays.stream(owner.getDeclaredFields()).anyMatch(Field::isEnumConstant);
+    }
+
     /** Why a member cannot be run, in a fixed order. Empty when it can. */
     private static List<String> reasons(Executable member) {
         Class<?> owner = member.getDeclaringClass();
         boolean method = member instanceof Method;
         boolean instance = method && !Modifier.isStatic(member.getModifiers());
-        boolean needsObject = instance || !method;
+        boolean needsObject = instance && !owner.isEnum() || !method;
         Class<?>[] params = member.getParameterTypes();
         List<String> out = new ArrayList<>();
         if (!Modifier.isPublic(member.getModifiers())) out.add("not_public");
@@ -965,7 +981,8 @@ public final class Probe {
         if (needsObject && (owner.isEnum() || owner.getSuperclass() != null && owner.getSuperclass().isEnum())) {
             out.add("enum_receiver");
         }
-        if (instance && Arrays.stream(owner.getConstructors()).noneMatch(Probe::supportedConstructor)) {
+        if (instance && !owner.isEnum()
+                && Arrays.stream(owner.getConstructors()).noneMatch(Probe::supportedConstructor)) {
             out.add("no_supported_constructor");
         }
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
@@ -1054,6 +1071,11 @@ public final class Probe {
                             && publiclyAccessible(owner)
                             && (compared(result) || result == void.class && tier(params) >= 2)) {
                         report.println("run" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
+                    } else if (callable && !Modifier.isStatic(method.getModifiers()) && hasConstants(owner)
+                            && (compared(result) || result == void.class)) {
+                        // "!" keeps null out of the constants that receive the call.
+                        report.println("ctor_new" + mark + " " + name + " !" + descriptor(owner)
+                                + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && simplest != null
                             && (compared(result) || result == void.class)) {
@@ -1120,16 +1142,20 @@ public final class Probe {
                 if (!mode.equals("run") && !withState) {
                     throw new IllegalArgumentException();
                 }
-                if (withState && (Modifier.isAbstract(owner.getModifiers()) || owner.isEnum() || !publiclyAccessible(owner))) {
+                // For an enum the one "constructor" input is the constant that receives the call.
+                boolean onConstant = isCtorNew && hasConstants(owner)
+                        && ctorParams.length == 1 && ctorParams[0] == owner;
+                if (withState && !onConstant && (Modifier.isAbstract(owner.getModifiers()) || owner.isEnum()
+                        || !publiclyAccessible(owner))) {
                     throw new IllegalArgumentException();
                 }
-                Constructor<?> constructor = isCtor
+                Constructor<?> constructor = onConstant ? null : isCtor
                         ? owner.getConstructor(methodParams)
                         : (withState ? owner.getConstructor(ctorParams) : null);
                 if (constructor != null && !supportedConstructor(constructor)) {
                     throw new IllegalArgumentException();
                 }
-                if ((isCtor || isCtorNew) && constructor.getParameterCount() == 0) {
+                if ((isCtor || isCtorNew && !onConstant) && constructor.getParameterCount() == 0) {
                     throw new IllegalArgumentException();
                 }
                 if (methodParams.length > 4
@@ -1152,6 +1178,7 @@ public final class Probe {
                     emitFieldsHeader(report, written, slots);
                 }
                 int totalParams = isCtor ? methodParams.length : ctorParams.length + methodParams.length;
+                String untouched = onConstant ? constants(owner) : null;
                 for (int j = 0; j < rows.length; j++) {
                     int i = reverse ? rows.length - 1 - j : j;
                     String[] fields = rows[i].split(",", -1);
@@ -1196,8 +1223,8 @@ public final class Probe {
                         continue;
                     }
                     Map<Integer, String> before = argumentDigests(ctorInput, methodInput);
-                    Object receiver = null;
-                    if (withState) {
+                    Object receiver = onConstant ? ctorInput[0] : null;
+                    if (withState && !onConstant) {
                         try {
                             receiver = constructor.newInstance(ctorInput);
                         } catch (InvocationTargetException e) {
@@ -1227,9 +1254,14 @@ public final class Probe {
                         channel = "throw";
                         value = e.getCause().getClass().getName();
                     }
+                    String changes = writes(before, ctorInput, methodInput);
+                    if (onConstant && !constants(owner).equals(untouched)) {
+                        // Position 0 is the constant, which is otherwise never listed.
+                        changes = changes.isEmpty() ? ":@0=shared" : ":@0=shared," + changes.substring(2);
+                    }
                     String line = i + ":" + channel + ":" + encodeText(value)
                             + (withState ? ":" + stateDigests(receiver, slots, ctorInput, methodInput) : "")
-                            + writes(before, ctorInput, methodInput);
+                            + changes;
                     writeLine(report, written, line);
                 }
                 report.flush();

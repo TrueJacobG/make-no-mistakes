@@ -353,7 +353,7 @@ pub fn parse_observations(
                         entry.split_once('=').ok_or("invalid argument digest")?;
                     let position: usize = position.parse()?;
                     if position >= 8
-                        || !(digest == "unread" || valid_argument(digest))
+                        || !(matches!(digest, "unread" | "shared") || valid_argument(digest))
                         || arguments.insert(position, digest.to_owned()).is_some()
                     {
                         return Err("invalid argument digest".into());
@@ -519,6 +519,7 @@ fn parses_object_arguments_and_refused_input_objects() {
     let changed = plain(&format!("0:void::@0={d1}/0123abcd")).unwrap();
     assert_eq!(changed[0].arguments[&0], format!("{d1}/0123abcd"));
     assert!(plain("0:void::@0=unread").is_ok());
+    assert!(plain("0:void::@0=shared").is_ok());
     assert!(plain(&format!("0:void::@0={d1}/xyz")).is_err());
 }
 
