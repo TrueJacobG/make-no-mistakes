@@ -237,7 +237,7 @@ pub struct Observation {
     pub result: Value,
     /// `None` for static methods; `Some(map)` for instance methods where `None` means unreadable (`?`).
     pub state: Option<BTreeMap<String, Option<String>>>,
-    /// Digests of the buffer arguments after the call, by position among all the inputs.
+    /// Digests of the buffer arguments the call changed, by position among all the inputs.
     pub arguments: BTreeMap<usize, String>,
 }
 

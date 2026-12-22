@@ -5,6 +5,7 @@ import java.lang.reflect.*;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.nio.InvalidMarkException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,7 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.UUID;
 
 // Only the isolated runner loads project classes. Keep the wire format bounded.
@@ -114,12 +116,15 @@ public final class Probe {
     private static Object decode(Class<?> type, String field) throws Exception {
         if (field.equals("~")) return null;
         if (buffer(type)) {
-            // "b" and the bytes, then "@" and the position of a buffer that does not start at 0.
+            // "b" and the bytes, then "@position/limit" for a buffer that does not span them all.
             int at = field.indexOf('@');
             byte[] raw = HexFormat.of().parseHex(field, 1, at < 0 ? field.length() : at);
             if (type == byte[].class) return raw;
             ByteBuffer wrapped = ByteBuffer.wrap(raw);
-            if (at >= 0) wrapped.position(Integer.parseInt(field.substring(at + 1)));
+            if (at >= 0) {
+                String[] bounds = field.substring(at + 1).split("/");
+                wrapped.limit(Integer.parseInt(bounds[1])).position(Integer.parseInt(bounds[0]));
+            }
             return wrapped;
         }
         // Numbers arrive as written. Text, including NaN and the infinities, arrives as hex.
@@ -209,11 +214,22 @@ public final class Probe {
         }
     }
 
-    private static String stateDigests(Object receiver, List<FieldSlot> slots) {
+    private static String stateDigests(Object receiver, List<FieldSlot> slots, Object[] first, Object[] second) {
         // Seed `receiver` once across all fields with per-field back-reference IDs so aliasing
         // is preserved without earlier edits or failures corrupting later fields.
         IdentityHashMap<Object, Long> seen = new IdentityHashMap<>();
         seen.put(receiver, -1L);
+        long argument = -2L;
+        for (Object[] inputs : new Object[][] {first, second}) {
+            for (Object input : inputs) {
+                if (input instanceof byte[]) seen.put(input, argument);
+                if (input instanceof ByteBuffer buffer) {
+                    seen.put(buffer, argument);
+                    if (buffer.hasArray()) seen.put(buffer.array(), argument);
+                }
+                argument--;
+            }
+        }
         IdentityHashMap<Object, Boolean> unorderedObjects = new IdentityHashMap<>();
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < slots.size(); i++) {
@@ -519,6 +535,16 @@ public final class Probe {
                 putInt(bb.position());
                 putInt(bb.limit());
                 putInt(bb.capacity());
+                try {
+                    putInt(bb.duplicate().reset().position());
+                } catch (InvalidMarkException e) {
+                    putInt(-1);
+                }
+                Long backing = bb.hasArray() ? seen.get(bb.array()) : null;
+                if (backing != null) {
+                    tag("on");
+                    putLong(backing);
+                }
                 ByteBuffer dup = bb.duplicate();
                 dup.clear();
                 byte[] bytes = new byte[dup.remaining()];
@@ -690,9 +716,9 @@ public final class Probe {
         return first ? 0 : 1;
     }
 
-    /** The digest of what each buffer argument holds after the call, by its position. */
-    private static String argumentDigests(Object[] first, Object[] second) {
-        StringBuilder out = new StringBuilder();
+    /** The digest of each buffer among the inputs, by its position. */
+    private static Map<Integer, String> bufferDigests(Object[] first, Object[] second) {
+        Map<Integer, String> digests = new TreeMap<>();
         int position = 0;
         for (Object[] inputs : new Object[][] {first, second}) {
             for (Object input : inputs) {
@@ -700,11 +726,20 @@ public final class Probe {
                     StateHash hasher = new StateHash(0, new int[] {0}, new IdentityHashMap<>(),
                             new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null);
                     if (!hasher.value(input, 0)) throw new IllegalStateException("argument");
-                    out.append(out.isEmpty() ? ":@" : ",").append(position).append('=')
-                            .append(HexFormat.of().formatHex(hasher.digest(), 0, 16));
+                    digests.put(position, HexFormat.of().formatHex(hasher.digest(), 0, 16));
                 }
                 position++;
             }
+        }
+        return digests;
+    }
+
+    /** The buffers the call changed, with what they hold now. */
+    private static String writes(Map<Integer, String> before, Object[] first, Object[] second) {
+        StringBuilder out = new StringBuilder();
+        for (var after : bufferDigests(first, second).entrySet()) {
+            if (after.getValue().equals(before.get(after.getKey()))) continue;
+            out.append(out.isEmpty() ? ":@" : ",").append(after.getKey()).append('=').append(after.getValue());
         }
         return out.toString();
     }
@@ -889,6 +924,7 @@ public final class Probe {
                     if (isCtor) {
                         Object[] input = new Object[methodParams.length];
                         for (int k = 0; k < input.length; k++) input[k] = decode(methodParams[k], fields[k]);
+                        Map<Integer, String> before = bufferDigests(input, new Object[0]);
                         Object receiver = null;
                         String channel;
                         String value;
@@ -903,9 +939,9 @@ public final class Probe {
                             channel = "throw";
                             value = e.getCause().getClass().getName();
                         }
-                        String state = receiver != null ? stateDigests(receiver, slots) : "";
+                        String state = receiver != null ? stateDigests(receiver, slots, input, new Object[0]) : "";
                         writeLine(report, written, i + ":" + channel + ":" + encodeText(value) + ":" + state
-                                + argumentDigests(input, new Object[0]));
+                                + writes(before, input, new Object[0]));
                         continue;
                     }
                     Object[] ctorInput = new Object[ctorParams.length];
@@ -914,6 +950,7 @@ public final class Probe {
                     for (int k = 0; k < methodInput.length; k++) {
                         methodInput[k] = decode(methodParams[k], fields[ctorParams.length + k]);
                     }
+                    Map<Integer, String> before = bufferDigests(ctorInput, methodInput);
                     Object receiver = null;
                     if (withState) {
                         try {
@@ -943,8 +980,8 @@ public final class Probe {
                         value = e.getCause().getClass().getName();
                     }
                     String line = i + ":" + channel + ":" + encodeText(value)
-                            + (withState ? ":" + stateDigests(receiver, slots) : "")
-                            + argumentDigests(ctorInput, methodInput);
+                            + (withState ? ":" + stateDigests(receiver, slots, ctorInput, methodInput) : "")
+                            + writes(before, ctorInput, methodInput);
                     writeLine(report, written, line);
                 }
                 report.flush();

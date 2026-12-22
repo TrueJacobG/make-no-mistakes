@@ -116,18 +116,22 @@ fn buffers(hints: &[i64], positions: bool) -> Vec<Value> {
         (1..=8).collect(),
         (i8::MIN..=i8::MAX).collect(),
     ];
-    let shifted = if positions {
-        vec![
-            contents[6].clone(),
-            contents[7].clone(),
-            contents[9].clone(),
-        ]
-    } else {
-        Vec::new()
-    };
+    // Bytes, position and limit of buffers that do not span their bytes.
+    let mut windows = Vec::new();
+    if positions {
+        for bytes in [&contents[6], &contents[7], &contents[9]] {
+            let end = bytes.len();
+            for (position, limit) in [(1, end), (0, end - 1), (1, end - 1)] {
+                windows.push(json!({"position": position, "limit": limit, "bytes": bytes}));
+            }
+        }
+    }
     for &n in hints.iter().filter(|n| (-128..=1024).contains(*n)).take(16) {
-        if let Ok(byte) = u8::try_from(n) {
-            contents.push(vec![byte as i8]);
+        if n <= 255 {
+            // Alone, and repeated for checks that need a longer input.
+            let byte = n as u8 as i8;
+            contents.push(vec![byte]);
+            contents.push(vec![byte; 8]);
         }
         for length in [n - 1, n, n + 1] {
             if (0..=1025).contains(&length) {
@@ -139,10 +143,7 @@ fn buffers(hints: &[i64], positions: bool) -> Vec<Value> {
     contents.retain(|bytes| seen.insert(bytes.clone()));
     let mut values: Vec<Value> = contents.into_iter().map(|bytes| json!(bytes)).collect();
     // Early in the list, so that the row limit cannot cut them.
-    let shifted = shifted
-        .into_iter()
-        .map(|bytes| json!({"position": 1, "bytes": bytes}));
-    values.splice(1..1, [Value::Null].into_iter().chain(shifted));
+    values.splice(1..1, [Value::Null].into_iter().chain(windows));
     values
 }
 
@@ -430,6 +431,8 @@ impl Cases {
                         hex(&mut data, signed(bytes.unwrap_or_default()));
                         data.push('@');
                         data.push_str(&buffer["position"].to_string());
+                        data.push('/');
+                        data.push_str(&buffer["limit"].to_string());
                     }
                     _ => data.push_str(&v.to_string()),
                 }
@@ -506,8 +509,17 @@ mod tests {
             assert!(lines.iter().any(|l| l.len() == 1 + 2 * length), "{length}");
         }
         let buffers = Cases::plan("java.nio.ByteBuffer", &[], &[], &[], &[]).unwrap();
-        assert!(buffers.wire().contains("b0d0a@1\n"));
+        assert!(buffers.wire().contains("b0d0a@1/2\n"));
         assert!(!bytes.contains('@'));
+    }
+    #[test]
+    fn byte_hints_reach_negative_values_and_longer_arrays() {
+        let wire = Cases::plan("byte[]", &[], &[], &[66, -86, 170], &[])
+            .unwrap()
+            .wire();
+        for wanted in ["baa", "b4242424242424242", "baaaaaaaaaaaaaaaa"] {
+            assert!(wire.lines().any(|l| l == wanted), "{wanted}");
+        }
     }
     #[test]
     fn large_product_is_bounded() {

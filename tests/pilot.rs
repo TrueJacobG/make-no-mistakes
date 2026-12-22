@@ -2393,3 +2393,68 @@ fn unchanged_writes_into_byte_arguments_are_not_a_difference() {
     assert_eq!(report["status"], "no_difference_observed", "{report}");
     assert_eq!(report["compared"], 1, "{report}");
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_static_void_method_nobody_can_observe_is_not_covered() {
+    let report = check_box(
+        "static int total; public static void add(byte[] d) { total += 1; }",
+        "total += 1;",
+        "total += 2;",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert!(
+        report["unverified_changes"].to_string().contains("add"),
+        "{report}"
+    );
+    // Unchanged, it blocks nothing.
+    let report = check_box(
+        "public static void noop(byte[] d) { } public static int same(int n) { return n; }",
+        "return n;",
+        "return +n;",
+    );
+    assert_eq!(report["status"], "no_difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn kept_arguments_buffer_limits_and_marks_are_compared() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Store.java",
+        r#"package demo;
+import java.nio.ByteBuffer;
+public class Store {
+  private byte[] key;
+  private ByteBuffer view;
+  public void set(byte[] k) { key = k == null ? null : k.clone(); }
+  public void wrap(byte[] w) { view = w == null ? null : ByteBuffer.wrap(w.clone()); }
+  public static int room(ByteBuffer b) { return b == null ? 0 : b.limit() - b.position(); }
+  public static void remember(ByteBuffer m) { if (m != null) m.mark(); }
+}
+"#,
+    )]);
+    let source = dir.path().join("src/main/java/demo/Store.java");
+    replace_in(source.clone(), "k.clone()", "k");
+    replace_in(source.clone(), "w.clone()", "w");
+    replace_in(source.clone(), "b.limit() -", "b.capacity() -");
+    replace_in(source, "m.mark();", "m.position();");
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["failed"], 0, "{report}");
+    for name in [
+        "demo.Store.set(byte[])",
+        "demo.Store.wrap(byte[])",
+        "demo.Store.room(java.nio.ByteBuffer)",
+        "demo.Store.remember(java.nio.ByteBuffer)",
+    ] {
+        let method = report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == name)
+            .unwrap_or_else(|| panic!("{name} missing: {report}"));
+        assert!(
+            method["difference_count"].as_u64().unwrap() > 0,
+            "{name}: {report}"
+        );
+    }
+}

@@ -659,6 +659,11 @@ fn compare_rows(
     }
 }
 
+/// A call whose outcome holds nothing to compare.
+fn silent(observation: &Observation) -> bool {
+    observation.result["type"] == "void" && observation.arguments.is_empty()
+}
+
 fn names(modules: &BTreeSet<String>) -> Vec<&str> {
     modules.iter().map(|m| snapshot::display(m)).collect()
 }
@@ -889,9 +894,17 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 if old.truncated {
                     record["truncated"] = json!(true);
                 }
-                compared += 1;
+                // A static void call that only returns, and writes into nothing, shows nothing.
+                let unobserved = !with_state && x.iter().chain(y).all(silent);
+                if unobserved {
+                    record["reason"] = json!("no sampled call threw or wrote into a byte argument");
+                } else {
+                    compared += 1;
+                }
                 if count > 0
-                    || (!no_constructed && (!with_state || (unmatched == 0 && cmp.state_complete)))
+                    || (!unobserved
+                        && !no_constructed
+                        && (!with_state || (unmatched == 0 && cmp.state_complete)))
                 {
                     compared_members.insert((
                         operation.module.clone(),
@@ -907,6 +920,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                     "inconclusive"
                 } else if with_state && !cmp.state_complete {
                     unreadable_state = true;
+                    "inconclusive"
+                } else if unobserved {
                     "inconclusive"
                 } else {
                     "no_difference_observed"
