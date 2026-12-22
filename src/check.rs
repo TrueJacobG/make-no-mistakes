@@ -94,8 +94,9 @@ struct Listed {
     method: String,
     spec: String,
     kind: Kind,
-    /// Needs a parameter or result type beyond `int`, `long`, `boolean`, `String` and enums.
-    newer: bool,
+    /// 0 for `int`, `long`, `boolean`, `String` and enums, 1 for the other primitives and boxed
+    /// types, 2 for byte buffers. Lower tiers run first.
+    tier: usize,
 }
 #[derive(Default)]
 struct Inventory {
@@ -183,9 +184,10 @@ fn list(
         }
         // Preserve empty trailing `spec` for zero-argument instance methods.
         let mut fields: Vec<_> = line.split(' ').collect();
-        // A trailing "+" marks a target that needs a newer parameter or result type.
-        let newer = fields[0].ends_with('+');
-        fields[0] = fields[0].trim_end_matches('+');
+        // Trailing "+"s mark a target that needs types added later, and how late.
+        let keyword = fields[0].trim_end_matches('+');
+        let tier = fields[0].len() - keyword.len();
+        fields[0] = keyword;
         let (kind, class, ctor_spec, method, spec) = match fields.as_slice() {
             ["run", class, method, spec] => (Kind::Static, *class, "", *method, *spec),
             ["new", class, method, spec] => (Kind::Instance, *class, "", *method, *spec),
@@ -206,7 +208,7 @@ fn list(
         {
             return Err("invalid inventory".into());
         }
-        statics += usize::from(kind == Kind::Static && !newer);
+        statics += usize::from(kind == Kind::Static && tier == 0);
         if statics > 128 {
             return Err("too many public static methods for the pilot".into());
         }
@@ -220,7 +222,7 @@ fn list(
             method: method.to_string(),
             spec: spec.to_string(),
             kind,
-            newer,
+            tier,
         };
         let key = format!("{class}.{method}({})", cases::signature(spec));
         if listed.insert(key, found).is_some() {
@@ -239,7 +241,7 @@ fn list(
 
 /// A static method with only the older types always runs. Everything else competes for room.
 fn always_runs(listed: &Listed) -> bool {
-    listed.kind == Kind::Static && !listed.newer
+    listed.kind == Kind::Static && listed.tier == 0
 }
 
 /// The targets to run after the static methods that always run, in order, and the ones left out.
@@ -277,7 +279,7 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
             } else {
                 2
             };
-            let ranked = (rank, listed.newer);
+            let ranked = (rank, listed.tier);
             let best = ranks.entry(key).or_insert(ranked);
             *best = ranked.min(*best);
         }
@@ -589,7 +591,16 @@ fn compare_rows(
                 }
             }
         }
-        if !result_differs && row_state_diffs.is_empty() {
+        let argument_diffs: Vec<usize> = reference
+            .arguments
+            .keys()
+            .chain(obs.arguments.keys())
+            .filter(|k| reference.arguments.get(k) != obs.arguments.get(k))
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !result_differs && row_state_diffs.is_empty() && argument_diffs.is_empty() {
             continue;
         }
         changes += 1;
@@ -600,6 +611,8 @@ fn compare_rows(
                 Value::String(s) => s.chars().count() as u64,
                 Value::Bool(b) => u64::from(*b),
                 Value::Number(n) => n.as_i64().unwrap_or_default().unsigned_abs(),
+                Value::Array(bytes) => bytes.len() as u64,
+                Value::Object(buffer) => buffer["bytes"].as_array().map_or(0, Vec::len) as u64 + 1,
                 _ => u64::MAX,
             })
             .collect();
@@ -625,6 +638,9 @@ fn compare_rows(
             if !row_state_diffs.is_empty() {
                 item["state_differences"] = json!(row_state_diffs);
             }
+            if !argument_diffs.is_empty() {
+                item["argument_differences"] = json!(argument_diffs);
+            }
             witness = item;
         }
     }
@@ -641,6 +657,11 @@ fn compare_rows(
         schema_changed,
         unreadable_fields,
     }
+}
+
+/// A call whose outcome holds nothing to compare.
+fn silent(observation: &Observation) -> bool {
+    observation.result["type"] == "void" && observation.arguments.is_empty()
 }
 
 fn names(modules: &BTreeSet<String>) -> Vec<&str> {
@@ -873,9 +894,17 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 if old.truncated {
                     record["truncated"] = json!(true);
                 }
-                compared += 1;
+                // A static void call that only returns, and writes into nothing, shows nothing.
+                let unobserved = !with_state && x.iter().chain(y).all(silent);
+                if unobserved {
+                    record["reason"] = json!("no sampled call threw or wrote into a byte argument");
+                } else {
+                    compared += 1;
+                }
                 if count > 0
-                    || (!no_constructed && (!with_state || (unmatched == 0 && cmp.state_complete)))
+                    || (!unobserved
+                        && !no_constructed
+                        && (!with_state || (unmatched == 0 && cmp.state_complete)))
                 {
                     compared_members.insert((
                         operation.module.clone(),
@@ -891,6 +920,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                     "inconclusive"
                 } else if with_state && !cmp.state_complete {
                     unreadable_state = true;
+                    "inconclusive"
+                } else if unobserved {
                     "inconclusive"
                 } else {
                     "no_difference_observed"
@@ -987,6 +1018,7 @@ mod tests {
             Observation {
                 result: json!(0),
                 state: None,
+                arguments: BTreeMap::new(),
             };
             old.rows.len()
         ];
@@ -994,6 +1026,7 @@ mod tests {
             Observation {
                 result: json!(1),
                 state: None,
+                arguments: BTreeMap::new(),
             };
             new.rows.len()
         ];
@@ -1009,6 +1042,7 @@ mod tests {
         let obs = |result: &str, state: &str| Observation {
             result: json!({"type":"int","value":result}),
             state: Some([("count".to_owned(), Some(state.to_owned()))].into()),
+            arguments: BTreeMap::new(),
         };
         let cmp = compare_rows(
             &cases,
@@ -1033,6 +1067,7 @@ mod tests {
                         .map(|(k, v)| ((*k).to_owned(), v.map(str::to_owned)))
                         .collect(),
                 ),
+                arguments: BTreeMap::new(),
             }]
         };
         let d1 = "0".repeat(32);
@@ -1092,11 +1127,13 @@ mod tests {
             &[Observation {
                 result: json!({"type":"int","value":"1"}),
                 state: Some(BTreeMap::from([("count".into(), Some(d1.clone()))])),
+                arguments: BTreeMap::new(),
             }],
             &cases,
             &[Observation {
                 result: json!({"type":"int","value":"2"}),
                 state: Some(BTreeMap::from([("count".into(), Some(d2.clone()))])),
+                arguments: BTreeMap::new(),
             }],
             0,
         );
@@ -1120,10 +1157,12 @@ mod tests {
         let ctor_throw = || Observation {
             result: json!({"type":"ctor_throw","value":"java.lang.IllegalArgumentException"}),
             state: None,
+            arguments: BTreeMap::new(),
         };
         let ok = |v: &str| Observation {
             result: json!({"type":"int","value":v}),
             state: Some(BTreeMap::new()),
+            arguments: BTreeMap::new(),
         };
         let x: Vec<_> = cases
             .rows
@@ -1162,11 +1201,13 @@ mod tests {
             &[Observation {
                 result: json!({"type":"throw","value":"java.lang.IllegalArgumentException"}),
                 state: None,
+                arguments: BTreeMap::new(),
             }],
             &single,
             &[Observation {
                 result: json!({"type":"new","value":""}),
                 state: Some(BTreeMap::from([("secret".into(), None)])),
+                arguments: BTreeMap::new(),
             }],
             0,
         );
@@ -1184,11 +1225,13 @@ mod tests {
             &[Observation {
                 result: json!({"type":"throw","value":"java.lang.IllegalArgumentException"}),
                 state: None,
+                arguments: BTreeMap::new(),
             }],
             &single,
             &[Observation {
                 result: json!({"type":"throw","value":"java.lang.IllegalArgumentException"}),
                 state: None,
+                arguments: BTreeMap::new(),
             }],
             0,
         );
@@ -1229,7 +1272,7 @@ mod tests {
             method: method.into(),
             spec: "int".into(),
             kind,
-            newer: false,
+            tier: 0,
         };
         let mut old_side = ListedSide {
             modules: vec![String::new()],

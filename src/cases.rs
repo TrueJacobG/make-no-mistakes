@@ -100,6 +100,53 @@ fn reals(hints: &[i64], decimals: &[f64], single: bool) -> Vec<Value> {
     values
 }
 
+/// Byte contents as signed values, the way Java prints them: none, single bytes, short runs, every
+/// byte, and lengths around numeric hints. A buffer also starts past 0 for some of them.
+fn buffers(hints: &[i64], positions: bool) -> Vec<Value> {
+    let mut contents: Vec<Vec<i8>> = vec![
+        vec![],
+        vec![0],
+        vec![1],
+        vec![-1],
+        vec![127],
+        vec![-128],
+        vec![13, 10],
+        vec![65, 66, 67],
+        vec![0; 4],
+        (1..=8).collect(),
+        (i8::MIN..=i8::MAX).collect(),
+    ];
+    // Bytes, position and limit of buffers that do not span their bytes.
+    let mut windows = Vec::new();
+    if positions {
+        for bytes in [&contents[6], &contents[7], &contents[9]] {
+            let end = bytes.len();
+            for (position, limit) in [(1, end), (0, end - 1), (1, end - 1)] {
+                windows.push(json!({"position": position, "limit": limit, "bytes": bytes}));
+            }
+        }
+    }
+    for &n in hints.iter().filter(|n| (-128..=1024).contains(*n)).take(16) {
+        if n <= 255 {
+            // Alone, and repeated for checks that need a longer input.
+            let byte = n as u8 as i8;
+            contents.push(vec![byte]);
+            contents.push(vec![byte; 8]);
+        }
+        for length in [n - 1, n, n + 1] {
+            if (0..=1025).contains(&length) {
+                contents.push((0..length).map(|i| i as i8).collect());
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    contents.retain(|bytes| seen.insert(bytes.clone()));
+    let mut values: Vec<Value> = contents.into_iter().map(|bytes| json!(bytes)).collect();
+    // Early in the list, so that the row limit cannot cut them.
+    values.splice(1..1, [Value::Null].into_iter().chain(windows));
+    values
+}
+
 fn domain(
     spec: &str,
     ints: &[i64],
@@ -132,6 +179,8 @@ fn domain(
         "char" => Ok(characters(lengths)),
         "float" => Ok(reals(lengths, decimals, true)),
         "double" => Ok(reals(lengths, decimals, false)),
+        "byte[]" => Ok(buffers(lengths, false)),
+        "java.nio.ByteBuffer" => Ok(buffers(lengths, true)),
         "java.lang.String" => {
             let mut strings = vec![
                 json!("A"),
@@ -168,7 +217,7 @@ fn domain(
                     name,
                     "int" | "long" | "boolean" | "byte" | "short" | "char" | "float" | "double"
                 )
-                || name == "java.lang.String"
+                || matches!(name, "java.lang.String" | "java.nio.ByteBuffer" | "byte[]")
                 || names.contains('=')
             {
                 return Err("unsupported parameter".into());
@@ -190,6 +239,18 @@ pub fn signature(spec: &str) -> String {
         .map(|p| p.split('=').next().unwrap_or_default())
         .collect::<Vec<_>>()
         .join(",")
+}
+
+fn hex(out: &mut String, bytes: impl Iterator<Item = u8>) {
+    use std::fmt::Write;
+    for b in bytes {
+        write!(out, "{b:02x}").unwrap();
+    }
+}
+
+// Signed Java bytes as the bits they are.
+fn signed(bytes: &[Value]) -> impl Iterator<Item = u8> {
+    bytes.iter().filter_map(Value::as_i64).map(|n| n as u8)
 }
 
 impl Cases {
@@ -358,10 +419,20 @@ impl Cases {
                     Value::Null => data.push('~'),
                     Value::String(s) => {
                         data.push('x');
-                        for b in s.as_bytes() {
-                            use std::fmt::Write;
-                            write!(data, "{b:02x}").unwrap();
-                        }
+                        hex(&mut data, s.bytes());
+                    }
+                    Value::Array(bytes) => {
+                        data.push('b');
+                        hex(&mut data, signed(bytes));
+                    }
+                    Value::Object(buffer) => {
+                        data.push('b');
+                        let bytes = buffer["bytes"].as_array().map(Vec::as_slice);
+                        hex(&mut data, signed(bytes.unwrap_or_default()));
+                        data.push('@');
+                        data.push_str(&buffer["position"].to_string());
+                        data.push('/');
+                        data.push_str(&buffer["limit"].to_string());
                     }
                     _ => data.push_str(&v.to_string()),
                 }
@@ -425,6 +496,29 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+    #[test]
+    fn byte_buffers_cover_lengths_near_hints_and_later_positions() {
+        let bytes = Cases::plan("byte[]", &[], &[], &[126], &[]).unwrap().wire();
+        let lines: Vec<_> = bytes.lines().collect();
+        for wanted in ["~", "b", "b7e", "bff"] {
+            assert!(lines.contains(&wanted), "{wanted}");
+        }
+        for length in [125, 126, 127] {
+            assert!(lines.iter().any(|l| l.len() == 1 + 2 * length), "{length}");
+        }
+        let buffers = Cases::plan("java.nio.ByteBuffer", &[], &[], &[], &[]).unwrap();
+        assert!(buffers.wire().contains("b0d0a@1/2\n"));
+        assert!(!bytes.contains('@'));
+    }
+    #[test]
+    fn byte_hints_reach_negative_values_and_longer_arrays() {
+        let wire = Cases::plan("byte[]", &[], &[], &[66, -86, 170], &[])
+            .unwrap()
+            .wire();
+        for wanted in ["baa", "b4242424242424242", "baaaaaaaaaaaaaaaa"] {
+            assert!(wire.lines().any(|l| l == wanted), "{wanted}");
         }
     }
     #[test]
