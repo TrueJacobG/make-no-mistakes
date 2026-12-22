@@ -32,7 +32,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.4 Recheck decisions](#24-recheck-decisions) | done | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | done | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
-| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 25 answers from the user |
+| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 33 answers from the user |
 | [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
@@ -191,7 +191,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A later change that breaks a decision is reported.
 - [Agent integration](agent-integration.md) and the README describe the real commands, and step 2 is marked done in the roadmap.
 
-**So far.** The [run on brigadier](../benchmarks/loop/brigadier/README.md) is recorded: 175 of 200 questions decided, and a breaking change reported. The user left 25 open, so step 2 stays unfinished. No test could be checked for protection, because of the libraries they use.
+**So far.** The [run on brigadier](../benchmarks/loop/brigadier/README.md) is recorded: 167 of 200 questions decided, and a breaking change reported. 33 are open, so step 2 stays unfinished. No test could be checked for protection, because of the libraries they use.
 
 ## Step 3: normal Java code
 

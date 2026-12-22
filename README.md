@@ -305,4 +305,4 @@ Do not vendor a JDK or prebuilt application binaries. Document exact supported v
 
 ### Next milestone
 
-The [reach count](benchmarks/reach/summary.md) showed that MNM reaches little of ordinary code yet, mostly because projects do not build. The [question loop](docs/question-loop.md) has now [run on a real library](benchmarks/loop/brigadier/README.md), with 25 questions still open. The [work plan](docs/work-plan.md) splits this into tasks, and the [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.
+The [reach count](benchmarks/reach/summary.md) showed that MNM reaches little of ordinary code yet, mostly because projects do not build. The [question loop](docs/question-loop.md) has now [run on a real library](benchmarks/loop/brigadier/README.md), with 33 questions still open. The [work plan](docs/work-plan.md) splits this into tasks, and the [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.

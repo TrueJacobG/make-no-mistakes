@@ -1,7 +1,14 @@
 [
+"com.mojang.brigadier.LiteralMessage.getString()#0:missing",
+"com.mojang.brigadier.LiteralMessage.toString()#0:missing",
 "com.mojang.brigadier.StringReader.canRead(int)#1:negative",
+"com.mojang.brigadier.StringReader.getCursor()#0:missing",
+"com.mojang.brigadier.StringReader.getString()#0:missing",
+"com.mojang.brigadier.StringReader.setCursor(int)#0:missing",
 "com.mojang.brigadier.StringReader.setCursor(int)#1:highest",
 "com.mojang.brigadier.StringReader.setCursor(int)#1:negative",
+"com.mojang.brigadier.StringReader.skip()#0:empty",
+"com.mojang.brigadier.StringReader.skip()#0:missing",
 "com.mojang.brigadier.context.StringRange.<init>(int,int)#0:negative",
 "com.mojang.brigadier.context.StringRange.<init>(int,int)#1:negative",
 "com.mojang.brigadier.context.StringRange.<init>(int,int)#1:zero",
@@ -23,5 +30,6 @@
 "com.mojang.brigadier.context.StringRange.isEmpty()#1:zero",
 "com.mojang.brigadier.context.StringRange.toString()#0:negative",
 "com.mojang.brigadier.context.StringRange.toString()#1:negative",
-"com.mojang.brigadier.context.StringRange.toString()#1:zero"
+"com.mojang.brigadier.context.StringRange.toString()#1:zero",
+"com.mojang.brigadier.tree.RootCommandNode.isValidInput(java.lang.String)#0:missing"
 ]
