@@ -129,18 +129,19 @@ fn buffers(hints: &[i64], positions: bool) -> Vec<Value> {
         windows.push(json!({"position": 1, "limit": long.len() - 1, "bytes": long}));
     }
     let fitting = || hints.iter().filter(|n| (-128..=1024).contains(*n));
-    // Alone, and repeated for checks that need a longer input. Short, so many hints fit.
-    for &n in fitting().filter(|n| **n <= 255).take(64) {
-        let byte = n as u8 as i8;
-        contents.push(vec![byte]);
-        contents.push(vec![byte; 8]);
-    }
+    // Lengths first, so that a truncated plan keeps them however many byte hints follow.
     for &n in fitting().take(16) {
         for length in [n - 1, n, n + 1] {
             if (0..=1025).contains(&length) {
                 contents.push((0..length).map(|i| i as i8).collect());
             }
         }
+    }
+    // Alone, and repeated for checks that need a longer input. Short, so many hints fit.
+    for &n in fitting().filter(|n| **n <= 255).take(64) {
+        let byte = n as u8 as i8;
+        contents.push(vec![byte]);
+        contents.push(vec![byte; 8]);
     }
     let mut seen = BTreeSet::new();
     contents.retain(|bytes| seen.insert(bytes.clone()));
@@ -537,6 +538,16 @@ mod tests {
             wire.lines().any(|l| l.len() > 512 && l.ends_with("@1/255")),
             "no window on the long buffer"
         );
+    }
+    #[test]
+    fn lengths_near_hints_stay_ahead_of_many_byte_hints() {
+        // A truncated plan only takes the first values of each column.
+        let hints = (1..=64).collect::<Vec<_>>();
+        let wire = Cases::plan("byte[]", &[], &[], &hints, &[]).unwrap().wire();
+        let at = wire
+            .lines()
+            .position(|l| l == "b000102030405060708090a0b0c");
+        assert!(at.is_some_and(|at| at < 100), "{at:?}");
     }
     #[test]
     fn large_product_is_bounded() {

@@ -2431,6 +2431,12 @@ fn a_throw_on_both_sides_does_not_show_what_a_void_method_does() {
             "total += d[0]",
             "total -= d[0]",
         ),
+        // A constructor that refuses one input says nothing about the method either.
+        (
+            "static int total; public Box(String n) { java.util.Objects.requireNonNull(n); } public void add(byte[] d) { total += d.length; }",
+            "d.length",
+            "2 * d.length",
+        ),
     ] {
         let report = check_box(body, from, to);
         assert_eq!(report["status"], "inconclusive", "{to}: {report}");

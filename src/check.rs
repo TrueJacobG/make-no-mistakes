@@ -898,11 +898,18 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                     record["truncated"] = json!(true);
                 }
                 // A void method with no fields and no written argument shows nothing.
-                let unobserved = count == 0 && x.iter().chain(y).all(silent);
+                // A constructor that refused an input says nothing about the method.
+                let mut calls = x
+                    .iter()
+                    .chain(y)
+                    .filter(|o| o.result["type"] != "ctor_throw");
+                let unobserved = count == 0 && calls.all(silent);
                 if unobserved {
-                    record["reason"] = json!(
-                        "no sampled call returned a value, kept state or wrote into an argument"
-                    );
+                    if record["reason"].is_null() {
+                        record["reason"] = json!(
+                            "no sampled call returned a value, kept state or wrote into an argument"
+                        );
+                    }
                 } else {
                     compared += 1;
                 }
