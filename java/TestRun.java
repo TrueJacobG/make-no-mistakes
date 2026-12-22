@@ -12,6 +12,7 @@ import org.junit.runner.Result;
 public final class TestRun {
     public static void main(String[] args) throws Exception {
         PrintStream report = System.out;
+        mnm.pilot.Trace.init(Integer.parseInt(args[1]));
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
         System.setErr(new PrintStream(OutputStream.nullOutputStream()));
         Path root = Path.of(args[0]);
@@ -30,5 +31,6 @@ public final class TestRun {
         Result result = JUnitCore.runClasses(classes.toArray(Class<?>[]::new));
         report.printf("junit4 %d %d %d %d%n", result.getRunCount(), result.getFailureCount(),
                 result.getIgnoreCount(), result.getAssumptionFailureCount());
+        mnm.pilot.Trace.dump(report);
     }
 }

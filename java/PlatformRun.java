@@ -15,6 +15,7 @@ import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 public final class PlatformRun {
     public static void main(String[] args) throws Exception {
         PrintStream report = System.out;
+        mnm.pilot.Trace.init(Integer.parseInt(args[1]));
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
         System.setErr(new PrintStream(OutputStream.nullOutputStream()));
         var request = LauncherDiscoveryRequestBuilder.request()
@@ -37,5 +38,6 @@ public final class PlatformRun {
                 result.getTestsFailedCount(), result.getTestsSkippedCount(),
                 result.getTestsAbortedCount(), methods.size(), result.getContainersFailedCount(),
                 result.getContainersAbortedCount() + result.getContainersSkippedCount());
+        mnm.pilot.Trace.dump(report);
     }
 }

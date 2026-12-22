@@ -30,6 +30,7 @@ pub fn source_set(path: &str) -> Option<(&str, &str, &str)> {
 }
 
 /// Main sources are keyed by repository path, as are test sources.
+#[derive(Clone)]
 pub struct Snapshot {
     pub rev: String,
     pub main: BTreeMap<String, String>,

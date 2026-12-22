@@ -33,13 +33,14 @@ fn platform() -> Result<Vec<u8>> {
     Ok(jar)
 }
 
-fn run(
+pub(crate) fn run(
     engine: Engine,
     jar: &[u8],
     production: &Snapshot,
     tests: &Snapshot,
     image: &str,
-) -> Result<Value> {
+    probes: usize,
+) -> Result<(Value, Vec<(u64, u64)>)> {
     let dir = tempfile::tempdir_in(std::env::current_dir()?)?;
     let root = dir.path().join("snapshot");
     if production.main.is_empty()
@@ -70,8 +71,30 @@ fn run(
             include_str!("../java/TestRun.java"),
         )?;
     }
+    fs::write(root.join("Trace.java"), include_str!("../java/Trace.java"))?;
+    fs::write(root.join("count"), probes.to_string())?;
     let output = sandbox::batch(&root, &format!("@{}", engine.key()), image)?;
-    parse(engine, &output)
+    let mut lines = output.lines();
+    let summary = parse(engine, lines.next().ok_or("missing summary")?)?;
+    let mut trace = Vec::new();
+    for i in 0..probes {
+        let fields: Vec<_> = lines
+            .next()
+            .ok_or("missing assertion trace")?
+            .split_ascii_whitespace()
+            .collect();
+        let ["trace", index, passed, failed] = fields.as_slice() else {
+            return Err("invalid assertion trace".into());
+        };
+        if index.parse::<usize>()? != i {
+            return Err("unexpected assertion index".into());
+        }
+        trace.push((passed.parse()?, failed.parse()?));
+    }
+    if lines.next().is_some() {
+        return Err("unexpected runner output".into());
+    }
+    Ok((summary, trace))
 }
 
 fn parse(engine: Engine, output: &str) -> Result<Value> {
@@ -113,6 +136,7 @@ pub fn attach(
     reference: Option<&Snapshot>,
     candidate: &Snapshot,
     review: &mut Value,
+    experiment: Option<usize>,
 ) {
     let key = engine.key();
     report["scope"] = json!("source review and isolated JUnit runs");
@@ -139,6 +163,7 @@ pub fn attach(
     }
     let mut evidence = json!({"image":image,"runner":if engine==Engine::Five {"JUnit Platform 1.12.2"}else{"JUnit 4.13.2"}});
     let mut incomplete = false;
+    let mut candidate_complete = false;
     let mut findings = false;
     for (suite, side, tests) in suites {
         let expected = review["files"]
@@ -152,17 +177,21 @@ pub fn attach(
             let Some(production) = production else {
                 continue;
             };
-            match run(engine, &jar, production, tests, &image) {
-                Ok(summary) => {
+            match run(engine, &jar, production, tests, &image, 0) {
+                Ok((summary, _)) => {
                     if summary["run"] != 0 {
                         review["executed"] = json!(true);
                     }
                     let observed = summary.get("methods_started").unwrap_or(&summary["run"]);
-                    incomplete |= summary["run"] == 0
+                    let missing = summary["run"] == 0
                         || observed.as_u64() != Some(expected)
                         || (engine == Engine::Five
                             && (summary["failed_containers"] != 0
                                 || summary["skipped_containers"] != 0));
+                    incomplete |= missing;
+                    if suite == "candidate_tests" && version == "candidate" {
+                        candidate_complete = !missing;
+                    }
                     findings |= summary["failed"] != 0
                         || summary["ignored"] != 0
                         || summary["assumptions_failed"] != 0;
@@ -180,6 +209,30 @@ pub fn attach(
         report["status"] = json!("inconclusive")
     } else if findings && report["status"] != "inconclusive" {
         report["status"] = json!("review_required")
+    }
+    if let Some(limit) = experiment {
+        let baseline = &evidence["candidate_tests"]["candidate"];
+        let result = if !candidate_complete || !crate::experiment::clean(baseline) {
+            Err("requires a complete passing candidate run")
+        } else {
+            crate::experiment::measure(candidate, limit, baseline, |production, tests, probes| {
+                run(engine, &jar, production, tests, &image, probes).ok()
+            })
+        };
+        match result {
+            Ok(data) => {
+                if data["inconclusive"] == true {
+                    report["status"] = json!("inconclusive")
+                } else if data["review_required"] == true && report["status"] != "inconclusive" {
+                    report["status"] = json!("review_required")
+                }
+                report["experiment"] = data;
+            }
+            Err(reason) => {
+                report["experiment"] = json!({"reason":reason});
+                report["status"] = json!("inconclusive")
+            }
+        }
     }
     report[key] = evidence;
 }

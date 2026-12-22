@@ -84,6 +84,15 @@ This executes code from **both revisions** in separate offline containers. MNM r
 
 For JUnit 5, [provision the standalone jar](docs/test-auditing.md#junit-platform-setup), then run `mnm audit --junit5 path/to/repo --base main`. This runner also supports JUnit 4 through Vintage. See the [public controls](benchmarks/audit/README.md).
 
+### which assertions catch a change?
+
+```sh
+mnm audit --junit5 --assertions path/to/repo
+mnm audit --junit4 --mutate 3 path/to/repo
+```
+
+Both commands run trusted project code. `--assertions` counts how often individual assertion statements complete in disposable test copies. `--mutate 3` also tries up to three one-operator production changes. Either option works with either runner. The [experiment report](docs/test-auditing.md#assertion-tracing-and-mutation) links failed assertions to source lines without printing expected or actual values. A surviving mutation deserves investigation. A passing assertion can still encode the wrong rule.
+
 ### reading the result
 
 you get json. look at:

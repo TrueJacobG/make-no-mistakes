@@ -1,0 +1,1655 @@
+{
+  "candidate": "20c623a91051a3ea0e75c218dc6aa44233b3d246",
+  "changed_tests": [],
+  "elapsed_ms": 33761,
+  "expectations_verified": false,
+  "experiment": {
+    "assertions": [
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 0,
+        "line": 15,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 1,
+        "line": 16,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 2,
+        "line": 17,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 3,
+        "line": 18,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 4,
+        "line": 19,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 5,
+        "line": 21,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 6,
+        "line": 22,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 7,
+        "line": 23,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 8,
+        "line": 24,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 9,
+        "line": 25,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 10,
+        "line": 27,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 11,
+        "line": 28,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 12,
+        "line": 29,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 13,
+        "line": 30,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 14,
+        "line": 31,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 15,
+        "line": 33,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 16,
+        "line": 34,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 17,
+        "line": 35,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 18,
+        "line": 36,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 19,
+        "line": 37,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 20,
+        "line": 39,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 21,
+        "line": 40,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 22,
+        "line": 41,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 23,
+        "line": 42,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 24,
+        "line": 43,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 25,
+        "line": 45,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 26,
+        "line": 46,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 27,
+        "line": 47,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 28,
+        "line": 48,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 29,
+        "line": 49,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 30,
+        "line": 54,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 31,
+        "line": 55,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 32,
+        "line": 56,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 33,
+        "line": 57,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 34,
+        "line": 58,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 35,
+        "line": 59,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 36,
+        "line": 60,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 37,
+        "line": 61,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 38,
+        "line": 66,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 39,
+        "line": 67,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 40,
+        "line": 68,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 41,
+        "line": 69,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 42,
+        "line": 70,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 43,
+        "line": 71,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 44,
+        "line": 76,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 45,
+        "line": 77,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 46,
+        "line": 85,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 47,
+        "line": 91,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 48,
+        "line": 98,
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 49,
+        "line": 15,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 50,
+        "line": 16,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 51,
+        "line": 17,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 52,
+        "line": 18,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 53,
+        "line": 19,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 54,
+        "line": 20,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 55,
+        "line": 22,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 56,
+        "line": 23,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 57,
+        "line": 24,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 58,
+        "line": 25,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 59,
+        "line": 26,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 60,
+        "line": 27,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 61,
+        "line": 29,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 62,
+        "line": 30,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 63,
+        "line": 31,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 64,
+        "line": 32,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 65,
+        "line": 33,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 66,
+        "line": 34,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 67,
+        "line": 36,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 68,
+        "line": 37,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 69,
+        "line": 38,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 70,
+        "line": 39,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 71,
+        "line": 40,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 72,
+        "line": 41,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 73,
+        "line": 43,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 74,
+        "line": 44,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 75,
+        "line": 45,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 76,
+        "line": 46,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 77,
+        "line": 47,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 78,
+        "line": 48,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 79,
+        "line": 50,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 80,
+        "line": 51,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 81,
+        "line": 52,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 82,
+        "line": 53,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 83,
+        "line": 54,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 84,
+        "line": 55,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 85,
+        "line": 60,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 86,
+        "line": 61,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 87,
+        "line": 62,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 88,
+        "line": 63,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 89,
+        "line": 64,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 90,
+        "line": 65,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 91,
+        "line": 66,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 92,
+        "line": 67,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 93,
+        "line": 72,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 94,
+        "line": 73,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 95,
+        "line": 74,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 96,
+        "line": 75,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 97,
+        "line": 76,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 98,
+        "line": 77,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 99,
+        "line": 82,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 100,
+        "line": 83,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 101,
+        "line": 91,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 102,
+        "line": 97,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 103,
+        "line": 104,
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 104,
+        "line": 15,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 105,
+        "line": 16,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 106,
+        "line": 17,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 107,
+        "line": 18,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 108,
+        "line": 19,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 109,
+        "line": 21,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 110,
+        "line": 22,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 111,
+        "line": 23,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 112,
+        "line": 24,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 113,
+        "line": 25,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 114,
+        "line": 27,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 115,
+        "line": 28,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 116,
+        "line": 29,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 117,
+        "line": 30,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 118,
+        "line": 31,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 119,
+        "line": 33,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 120,
+        "line": 34,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 121,
+        "line": 35,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 122,
+        "line": 36,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 123,
+        "line": 37,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 124,
+        "line": 39,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 125,
+        "line": 40,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 126,
+        "line": 41,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 127,
+        "line": 42,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 128,
+        "line": 43,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 129,
+        "line": 45,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 130,
+        "line": 46,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 131,
+        "line": 47,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 132,
+        "line": 48,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 999,
+        "id": 133,
+        "line": 49,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 134,
+        "line": 54,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 135,
+        "line": 55,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 136,
+        "line": 56,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 137,
+        "line": 57,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 138,
+        "line": 58,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 139,
+        "line": 59,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 140,
+        "line": 60,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 141,
+        "line": 61,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 142,
+        "line": 66,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 143,
+        "line": 67,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 144,
+        "line": 68,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 145,
+        "line": 69,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 146,
+        "line": 70,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 147,
+        "line": 71,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 148,
+        "line": 76,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 5,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 149,
+        "line": 77,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 150,
+        "line": 85,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 151,
+        "line": 91,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      },
+      {
+        "assertion_errors": 0,
+        "byte_column": 7,
+        "call": "assertEquals",
+        "completed": 1,
+        "id": 152,
+        "line": 98,
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java"
+      }
+    ],
+    "controls": 2,
+    "eligible_operators": 276,
+    "inconclusive": false,
+    "mutants": [
+      {
+        "byte_column": 15,
+        "failed_assertions": [],
+        "failed_tests": 2,
+        "from": "<",
+        "line": 303,
+        "outcome": "killed",
+        "path": "src/main/java/com/jakewharton/byteunits/BinaryByteUnit.java",
+        "to": "<="
+      },
+      {
+        "byte_column": 18,
+        "failed_assertions": [
+          32,
+          40
+        ],
+        "failed_tests": 2,
+        "from": ">=",
+        "line": 309,
+        "outcome": "killed",
+        "path": "src/main/java/com/jakewharton/byteunits/BinaryByteUnit.java",
+        "to": ">"
+      },
+      {
+        "byte_column": 40,
+        "failed_assertions": [],
+        "failed_tests": 1,
+        "from": "<",
+        "line": 309,
+        "outcome": "killed",
+        "path": "src/main/java/com/jakewharton/byteunits/BinaryByteUnit.java",
+        "to": "<="
+      }
+    ],
+    "recognized_calls": 153,
+    "review_required": false,
+    "scope": "candidate",
+    "truncated": true
+  },
+  "intent": "unresolved",
+  "junit4": {
+    "candidate_tests": {
+      "candidate": {
+        "assumptions_failed": 0,
+        "failed": 0,
+        "ignored": 0,
+        "run": 15
+      },
+      "expected_markers": 15,
+      "reference": {
+        "assumptions_failed": 0,
+        "failed": 0,
+        "ignored": 0,
+        "run": 15
+      }
+    },
+    "image": "sha256:21bd311ed01360c189b8870c6b6e988199ff10f72d445d02fb39d3cff9da91d7",
+    "runner": "JUnit 4.13.2"
+  },
+  "partial": true,
+  "reference": "fe4e93d54c0d2f337ab7a3fded0fbd74d09797af",
+  "schema": "mnm.pilot.1",
+  "scope": "source review and isolated JUnit runs",
+  "selection": "last commit vs first parent",
+  "status": "no_signals_observed",
+  "test_review": "see the requested JUnit runner for execution evidence and missing runs",
+  "test_signals": {
+    "executed": true,
+    "files": [
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "before": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 13,
+            "before_line": 13,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#convertInternal",
+            "name": "convertInternal",
+            "signals": []
+          },
+          {
+            "after_line": 53,
+            "before_line": 53,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#format",
+            "name": "format",
+            "signals": []
+          },
+          {
+            "after_line": 80,
+            "before_line": 80,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#formatNegativeValuesThrows",
+            "name": "formatNegativeValuesThrows",
+            "signals": []
+          },
+          {
+            "after_line": 74,
+            "before_line": 74,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#formatWithDecimalFormat",
+            "name": "formatWithDecimalFormat",
+            "signals": []
+          },
+          {
+            "after_line": 64,
+            "before_line": 64,
+            "expectation": "unverified",
+            "id": "BinaryByteUnitTest#formatWithPattern",
+            "name": "formatWithPattern",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/jakewharton/byteunits/BinaryByteUnitTest.java",
+        "signals": []
+      },
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 55,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "before": {
+          "calls": {
+            "assertEquals": 55,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 13,
+            "before_line": 13,
+            "expectation": "unverified",
+            "id": "BitUnitTest#convertInternal",
+            "name": "convertInternal",
+            "signals": []
+          },
+          {
+            "after_line": 59,
+            "before_line": 59,
+            "expectation": "unverified",
+            "id": "BitUnitTest#format",
+            "name": "format",
+            "signals": []
+          },
+          {
+            "after_line": 86,
+            "before_line": 86,
+            "expectation": "unverified",
+            "id": "BitUnitTest#formatNegativeValuesThrows",
+            "name": "formatNegativeValuesThrows",
+            "signals": []
+          },
+          {
+            "after_line": 80,
+            "before_line": 80,
+            "expectation": "unverified",
+            "id": "BitUnitTest#formatWithDecimalFormat",
+            "name": "formatWithDecimalFormat",
+            "signals": []
+          },
+          {
+            "after_line": 70,
+            "before_line": 70,
+            "expectation": "unverified",
+            "id": "BitUnitTest#formatWithPattern",
+            "name": "formatWithPattern",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/jakewharton/byteunits/BitUnitTest.java",
+        "signals": []
+      },
+      {
+        "after": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "before": {
+          "calls": {
+            "assertEquals": 49,
+            "fail": 3
+          },
+          "disable_markers": 0,
+          "test_markers": 5
+        },
+        "method_scan_complete": true,
+        "methods": [
+          {
+            "after_line": 13,
+            "before_line": 13,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#convertInternal",
+            "name": "convertInternal",
+            "signals": []
+          },
+          {
+            "after_line": 53,
+            "before_line": 53,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#format",
+            "name": "format",
+            "signals": []
+          },
+          {
+            "after_line": 80,
+            "before_line": 80,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#formatNegativeValuesThrows",
+            "name": "formatNegativeValuesThrows",
+            "signals": []
+          },
+          {
+            "after_line": 74,
+            "before_line": 74,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#formatWithDecimalFormat",
+            "name": "formatWithDecimalFormat",
+            "signals": []
+          },
+          {
+            "after_line": 64,
+            "before_line": 64,
+            "expectation": "unverified",
+            "id": "DecimalByteUnitTest#formatWithPattern",
+            "name": "formatWithPattern",
+            "signals": []
+          }
+        ],
+        "path": "src/test/java/com/jakewharton/byteunits/DecimalByteUnitTest.java",
+        "signals": []
+      }
+    ],
+    "flagged_files": 0,
+    "flagged_methods": 0,
+    "has_reference": true,
+    "incomplete_files": 0,
+    "method_entries": 15
+  }
+}

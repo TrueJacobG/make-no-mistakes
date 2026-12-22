@@ -1826,3 +1826,71 @@ fn jupiter_without_jar_preserves_source_signals() {
     assert_eq!(r["test_signals"]["flagged_methods"], 1);
     assert_eq!(r["test_signals"]["executed"], false);
 }
+
+#[test]
+#[ignore = "uses Docker and MNM_JUNIT5_JAR"]
+fn mutation_and_assertion_evidence_are_distinct() {
+    let source = "src/main/java/Limit.java";
+    let test = "src/test/java/T.java";
+    let java = "class Limit { static boolean accepts(int n){return n>=10;} static boolean unused(int n){return n<1;} }";
+    let tests = r#"import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class T {
+ @Test void boundary() {
+   assertTrue(Limit.accepts(10), "synthetic-private");
+   if (Boolean.getBoolean("never")) assertFalse(Limit.accepts(9));
+ }
+}"#;
+    let repo = committed_project(&[(source, java), (test, tests)]);
+    let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo.path())
+        .args(["audit", "--junit5", "--mutate", "2"])
+        .output()
+        .unwrap();
+    let r: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(r["status"], "review_required", "{r}");
+    assert_eq!(r["experiment"]["mutants"][0]["outcome"], "killed");
+    assert_eq!(
+        r["experiment"]["mutants"][0]["failed_assertions"],
+        serde_json::json!([0])
+    );
+    assert_eq!(r["experiment"]["mutants"][1]["outcome"], "survived");
+    assert_eq!(r["experiment"]["assertions"][0]["completed"], 1);
+    assert_eq!(r["experiment"]["assertions"][1]["completed"], 0);
+    assert_eq!(r["expectations_verified"], false);
+    assert!(!r.to_string().contains("synthetic-private"));
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(source)).unwrap(),
+        java
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(test)).unwrap(),
+        tests
+    );
+}
+
+#[test]
+#[ignore = "uses the local Docker image"]
+fn failed_cross_run_preserves_candidate_traces() {
+    let file = "src/main/java/L.java";
+    let test = "src/test/java/T.java";
+    let repo = committed_project(&[
+        (file, "class L { static int old(){return 1;} }"),
+        (
+            test,
+            "public class T { @org.junit.Test public void t(){ org.junit.Assert.assertEquals(1,L.old()); } }",
+        ),
+    ]);
+    for path in [file, test] {
+        replace_in(repo.path().join(path), "old()", "current()");
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo.path())
+        .args(["audit", "--junit4", "--assertions"])
+        .output()
+        .unwrap();
+    let r: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(r["status"], "inconclusive");
+    assert_eq!(r["experiment"]["assertions"][0]["completed"], 1, "{r}");
+}

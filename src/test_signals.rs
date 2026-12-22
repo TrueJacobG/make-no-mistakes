@@ -45,34 +45,36 @@ pub(crate) fn count(source: &str) -> Counts {
                 _ => {}
             }
             qualified_annotation = false;
-        } else if rest.starts_with('(')
-            && matches!(
-                name,
-                "assertEquals"
-                    | "assertNotEquals"
-                    | "assertSame"
-                    | "assertNotSame"
-                    | "assertArrayEquals"
-                    | "assertTrue"
-                    | "assertFalse"
-                    | "assertNull"
-                    | "assertNotNull"
-                    | "assertThrows"
-                    | "assertThrowsExactly"
-                    | "assertDoesNotThrow"
-                    | "assertThat"
-                    | "assertThatThrownBy"
-                    | "assertThatCode"
-                    | "assertThatExceptionOfType"
-                    | "assertIterableEquals"
-                    | "assertInstanceOf"
-                    | "fail"
-            )
-        {
+        } else if rest.starts_with('(') && recognized(name) {
             *counts.calls.entry(name.to_owned()).or_default() += 1;
         }
     }
     counts
+}
+
+pub(crate) fn recognized(name: &str) -> bool {
+    matches!(
+        name,
+        "assertEquals"
+            | "assertNotEquals"
+            | "assertSame"
+            | "assertNotSame"
+            | "assertArrayEquals"
+            | "assertTrue"
+            | "assertFalse"
+            | "assertNull"
+            | "assertNotNull"
+            | "assertThrows"
+            | "assertThrowsExactly"
+            | "assertDoesNotThrow"
+            | "assertThat"
+            | "assertThatThrownBy"
+            | "assertThatCode"
+            | "assertThatExceptionOfType"
+            | "assertIterableEquals"
+            | "assertInstanceOf"
+            | "fail"
+    )
 }
 
 fn expects_exception(after_annotation: &str) -> bool {

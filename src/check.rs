@@ -638,6 +638,18 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
     };
     let execute = engine.is_some();
     let args = if execute { &args[1..] } else { args };
+    let (experiment, args) = match args {
+        [flag, rest @ ..] if execute && flag == "--assertions" => (Some(0), rest),
+        [flag, n, rest @ ..] if execute && flag == "--mutate" => {
+            let count = n
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (1..=24).contains(n))
+                .ok_or("expected --mutate 1..24")?;
+            (Some(count), rest)
+        }
+        _ => (None, args),
+    };
     let fetching = args.iter().any(|a| a == "--fetch");
     if audit && fetching {
         return Err("audit never fetches dependencies".into());
@@ -689,7 +701,7 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
         )
     };
     if let Some(engine) = engine {
-        crate::junit::attach(engine, &mut report, a.as_ref(), &b, &mut review);
+        crate::junit::attach(engine, &mut report, a.as_ref(), &b, &mut review, experiment);
     }
     report["selection"] = json!(selection);
     report["reference"] = json!(a.as_ref().map(|s| &s.rev));
