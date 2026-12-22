@@ -32,6 +32,11 @@ import java.util.UUID;
 public final class Probe {
     private static String descriptor(Class<?> type) {
         if (type == byte[].class) return "byte[]";
+        Constructor<?> built = builder(type);
+        if (built != null) {
+            return type.getName() + "(" + Arrays.stream(built.getParameterTypes()).map(Probe::descriptor)
+                    .collect(java.util.stream.Collectors.joining(";")) + ")";
+        }
         if (!type.isEnum()) return type.getName();
         String names = Arrays.stream(type.getDeclaredFields()).filter(Field::isEnumConstant)
                 .map(Field::getName).sorted().collect(java.util.stream.Collectors.joining("|"));
@@ -63,7 +68,32 @@ public final class Probe {
 
     /** A type the helper can build from the wire. */
     private static boolean supports(Class<?> type) {
-        return returns(type) || buffer(type);
+        return returns(type) || buffer(type) || builder(type) != null;
+    }
+
+    /**
+     * The constructor that builds an object input. It takes plain values only, so objects are one
+     * level deep. Null when there is none, or when the object's fields could not be read afterwards.
+     */
+    private static Constructor<?> builder(Class<?> type) {
+        if (!object(type) || Modifier.isAbstract(type.getModifiers())) return null;
+        try {
+            if (!publiclyAccessible(type) || type.isMemberClass() && !Modifier.isStatic(type.getModifiers())) {
+                return null;
+            }
+            for (Class<?> c = type; c != Object.class && c != Record.class; c = c.getSuperclass()) {
+                if (c.getModule().isNamed()) return null;
+            }
+            return Arrays.stream(type.getConstructors())
+                    .filter(c -> c.getParameterCount() <= 4 && Arrays.stream(c.getParameterTypes())
+                            .allMatch(t -> returns(t) && safeDescriptor(t)))
+                    .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
+                            .thenComparingInt(Constructor::getParameterCount)
+                            .thenComparing(c -> descriptors(c.getParameterTypes())))
+                    .orElse(null);
+        } catch (LinkageError e) {
+            return null;
+        }
     }
 
     /** Every enum gets these two from the compiler, so they say nothing about the project. */
@@ -124,6 +154,15 @@ public final class Probe {
 
     private static Object decode(Class<?> type, String field) throws Exception {
         if (field.equals("~")) return null;
+        Constructor<?> built = builder(type);
+        if (built != null) {
+            Class<?>[] params = built.getParameterTypes();
+            String[] parts = params.length == 0 ? new String[0] : field.substring(1).split(";", -1);
+            if (!field.startsWith("o") || parts.length != params.length) throw new IllegalArgumentException();
+            Object[] arguments = new Object[params.length];
+            for (int i = 0; i < params.length; i++) arguments[i] = decode(params[i], parts[i]);
+            return built.newInstance(arguments);
+        }
         if (buffer(type)) {
             // "b" and the bytes, then "@position/limit" for a buffer that does not span them all.
             int at = field.indexOf('@');
@@ -243,7 +282,7 @@ public final class Probe {
         long argument = -2L;
         for (Object[] inputs : new Object[][] {first, second}) {
             for (Object input : inputs) {
-                if (input instanceof byte[]) seen.put(input, argument);
+                if (input instanceof byte[] || builtObject(input)) seen.put(input, argument);
                 if (input instanceof ByteBuffer buffer) {
                     seen.put(buffer, argument);
                     if (buffer.hasArray()) seen.put(buffer.array(), argument);
@@ -773,16 +812,25 @@ public final class Probe {
         }
     }
 
-    /** Targets run in this order: 0 for the first types, 1 for other primitives and boxes, 2 for buffers. */
+    /**
+     * Targets run in this order: 0 for the first types, 1 for other primitives and boxes, 2 for
+     * buffers, 3 for built objects.
+     */
     private static int tier(Class<?>[] params) {
+        if (Arrays.stream(params).anyMatch(t -> builder(t) != null)) return 3;
         if (Arrays.stream(params).anyMatch(Probe::buffer)) return 2;
         boolean first = Arrays.stream(params).allMatch(t -> t == int.class || t == long.class
                 || t == boolean.class || t == String.class || t.isEnum());
         return first ? 0 : 1;
     }
 
-    /** The digest of each buffer among the inputs, by its position. */
-    private static Map<Integer, String> bufferDigests(Object[] first, Object[] second) {
+    /** An input object, which a call may change like a buffer. */
+    private static boolean builtObject(Object input) {
+        return input != null && !(input instanceof Enum<?>) && object(input.getClass());
+    }
+
+    /** The digest of each buffer and object among the inputs, by its position. */
+    private static Map<Integer, String> argumentDigests(Object[] first, Object[] second) {
         Map<Integer, String> digests = new TreeMap<>();
         int position = 0;
         for (Object[] inputs : new Object[][] {first, second}) {
@@ -792,6 +840,8 @@ public final class Probe {
                             new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null, null);
                     if (!hasher.value(input, 0)) throw new IllegalStateException("argument");
                     digests.put(position, HexFormat.of().formatHex(hasher.digest(), 0, 16));
+                } else if (builtObject(input)) {
+                    digests.put(position, objectDigest(input));
                 }
                 position++;
             }
@@ -799,11 +849,24 @@ public final class Probe {
         return digests;
     }
 
-    /** The buffers the call changed, with what they hold now. */
+    /** A digest of the contents and one of the field layout, or "unread" when a field cannot be read. */
+    private static String objectDigest(Object input) {
+        try {
+            Set<String> layouts = new java.util.TreeSet<>();
+            StateHash hasher = new StateHash(0, new int[] {0}, new IdentityHashMap<>(),
+                    new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null, layouts);
+            if (!hasher.value(input, 0)) return "unread";
+            return HexFormat.of().formatHex(hasher.digest(), 0, 16) + "/" + StateHash.shortHash(String.join(",", layouts));
+        } catch (RuntimeException | LinkageError e) {
+            return "unread";
+        }
+    }
+
+    /** The inputs the call changed, with what they hold now, and the objects that cannot be read. */
     private static String writes(Map<Integer, String> before, Object[] first, Object[] second) {
         StringBuilder out = new StringBuilder();
-        for (var after : bufferDigests(first, second).entrySet()) {
-            if (after.getValue().equals(before.get(after.getKey()))) continue;
+        for (var after : argumentDigests(first, second).entrySet()) {
+            if (after.getValue().equals(before.get(after.getKey())) && !after.getValue().equals("unread")) continue;
             out.append(out.isEmpty() ? ":@" : ",").append(after.getKey()).append('=').append(after.getValue());
         }
         return out.toString();
@@ -811,8 +874,13 @@ public final class Probe {
 
     private static boolean supportedConstructor(Constructor<?> c) {
         Class<?>[] params = c.getParameterTypes();
-        return Modifier.isPublic(c.getModifiers()) && params.length <= 4
+        return Modifier.isPublic(c.getModifiers()) && params.length <= 4 && !needsOuterObject(c)
                 && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
+    }
+
+    /** An inner class is built from an object of its outer class, which no source declares. */
+    private static boolean needsOuterObject(Executable member) {
+        return hidden(member) > 0 && builder(member.getParameterTypes()[0]) != null;
     }
 
     private static Constructor<?> simplestConstructor(Class<?> owner) {
@@ -902,11 +970,13 @@ public final class Probe {
         }
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
         if (params.length > 4) out.add("too_many_parameters");
-        Arrays.stream(params).filter(t -> !supports(t)).map(t -> "parameter_type:" + t.getTypeName())
+        java.util.stream.IntStream.range(0, params.length)
+                .filter(i -> i == 0 && needsOuterObject(member) || !supports(params[i]))
+                .mapToObj(i -> "parameter_type:" + params[i].getTypeName())
                 .distinct().forEach(out::add);
         if (member instanceof Method declared) {
             Class<?> result = declared.getReturnType();
-            if (!compared(result) && !(result == void.class && (instance || tier(params) == 2))) {
+            if (!compared(result) && !(result == void.class && (instance || tier(params) >= 2))) {
                 out.add("return_type:" + result.getTypeName());
             }
         }
@@ -982,7 +1052,7 @@ public final class Probe {
                     String mark = "+".repeat(added);
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
                             && publiclyAccessible(owner)
-                            && (compared(result) || result == void.class && tier(params) == 2)) {
+                            && (compared(result) || result == void.class && tier(params) >= 2)) {
                         report.println("run" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                     } else if (callable && !Modifier.isStatic(method.getModifiers())
                             && simplest != null
@@ -1073,7 +1143,7 @@ public final class Probe {
                     if ((mode.equals("run") && !isStatic) || (!mode.equals("run") && isStatic)) {
                         throw new IllegalArgumentException();
                     }
-                    if (!compared(type) && !(type == void.class && (withState || tier(methodParams) == 2))) {
+                    if (!compared(type) && !(type == void.class && (withState || tier(methodParams) >= 2))) {
                         throw new IllegalArgumentException();
                     }
                 }
@@ -1088,10 +1158,24 @@ public final class Probe {
                     if (totalParams == 0 ? !rows[i].isEmpty() : fields.length != totalParams) {
                         throw new IllegalArgumentException();
                     }
+                    Object[] ctorInput = new Object[isCtor ? 0 : ctorParams.length];
+                    Object[] methodInput = new Object[methodParams.length];
+                    try {
+                        for (int k = 0; k < ctorInput.length; k++) ctorInput[k] = decode(ctorParams[k], fields[k]);
+                        for (int k = 0; k < methodInput.length; k++) {
+                            methodInput[k] = decode(methodParams[k], fields[ctorInput.length + k]);
+                        }
+                    } catch (InvocationTargetException e) {
+                        if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
+                            throw e;
+                        }
+                        writeLine(report, written, i + ":input_throw:" + encodeText(e.getCause().getClass().getName())
+                                + (withState ? ":" : ""));
+                        continue;
+                    }
                     if (isCtor) {
-                        Object[] input = new Object[methodParams.length];
-                        for (int k = 0; k < input.length; k++) input[k] = decode(methodParams[k], fields[k]);
-                        Map<Integer, String> before = bufferDigests(input, new Object[0]);
+                        Object[] input = methodInput;
+                        Map<Integer, String> before = argumentDigests(input, new Object[0]);
                         Object receiver = null;
                         String channel;
                         String value;
@@ -1111,13 +1195,7 @@ public final class Probe {
                                 + writes(before, input, new Object[0]));
                         continue;
                     }
-                    Object[] ctorInput = new Object[ctorParams.length];
-                    for (int k = 0; k < ctorInput.length; k++) ctorInput[k] = decode(ctorParams[k], fields[k]);
-                    Object[] methodInput = new Object[methodParams.length];
-                    for (int k = 0; k < methodInput.length; k++) {
-                        methodInput[k] = decode(methodParams[k], fields[ctorParams.length + k]);
-                    }
-                    Map<Integer, String> before = bufferDigests(ctorInput, methodInput);
+                    Map<Integer, String> before = argumentDigests(ctorInput, methodInput);
                     Object receiver = null;
                     if (withState) {
                         try {

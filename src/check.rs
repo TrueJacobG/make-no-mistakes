@@ -710,6 +710,9 @@ fn compare_rows(
     let mut schema_changed = false;
     let mut unreadable_fields = BTreeSet::new();
     let mut gap = None;
+    let mut unbuilt = 0;
+    // The parameters that got a built object in some compared call.
+    let mut built = BTreeSet::new();
     for (i, (row, obs)) in new.rows.iter().zip(y).enumerate() {
         let Some(reference) = prior.remove(&json!(row).to_string()) else {
             missing += 1;
@@ -726,7 +729,17 @@ fn compare_rows(
                 continue;
             }
         }
+        let refused = |o: &Observation| o.result["type"] == "input_throw";
+        match (refused(reference), refused(obs)) {
+            (true, true) => continue,
+            (false, false) => {}
+            _ => {
+                unbuilt += 1;
+                continue;
+            }
+        }
         matched += 1;
+        built.extend((0..row.len()).filter(|&i| row[i].get("object").is_some()));
         let result_differs = differs(&reference.result, &obs.result).unwrap_or_else(|why| {
             gap = Some(why);
             false
@@ -763,11 +776,31 @@ fn compare_rows(
                 }
             }
         }
+        let unread = |o: &Observation| o.arguments.values().any(|digest| digest == "unread");
+        if unread(reference) || unread(obs) {
+            gap = Some("an input object could not be read");
+        }
+        // Objects of classes that declare other fields have other digests, whatever they hold.
+        let reshaped = |k: &usize| {
+            let pair = (reference.arguments.get(k), obs.arguments.get(k));
+            let (Some(old), Some(new)) = pair else {
+                return false;
+            };
+            old.split_once('/').map(|d| d.1) != new.split_once('/').map(|d| d.1)
+        };
+        if reference.arguments.keys().any(reshaped) {
+            gap = Some("the fields of a changed input object changed");
+        }
         let argument_diffs: Vec<usize> = reference
             .arguments
             .keys()
             .chain(obs.arguments.keys())
-            .filter(|k| reference.arguments.get(k) != obs.arguments.get(k))
+            .filter(|k| {
+                let (old, new) = (reference.arguments.get(k), obs.arguments.get(k));
+                !reshaped(k)
+                    && old != new
+                    && [old, new].iter().all(|d| d.is_none_or(|d| d != "unread"))
+            })
             .copied()
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -777,17 +810,7 @@ fn compare_rows(
         }
         changes += 1;
         result_changes += usize::from(result_differs);
-        let size: Vec<u64> = row
-            .iter()
-            .map(|v| match v {
-                Value::String(s) => s.chars().count() as u64,
-                Value::Bool(b) => u64::from(*b),
-                Value::Number(n) => n.as_i64().unwrap_or_default().unsigned_abs(),
-                Value::Array(bytes) => bytes.len() as u64,
-                Value::Object(buffer) => buffer["bytes"].as_array().map_or(0, Vec::len) as u64 + 1,
-                _ => u64::MAX,
-            })
-            .collect();
+        let size: Vec<u64> = row.iter().map(magnitude).collect();
         // A differing result says more than a state-only difference, so it ranks first.
         let rank = (!result_differs, size);
         if best.as_ref().is_none_or(|b| &rank < b) {
@@ -816,19 +839,41 @@ fn compare_rows(
             witness = item;
         }
     }
+    // A method that only ever saw null in place of an object was not compared with one.
+    let takes_object = |i: usize| new.rows.iter().any(|row| row[i].get("object").is_some());
+    let arity = new.rows.first().map_or(0, Vec::len);
+    if (0..arity).any(|i| takes_object(i) && !built.contains(&i)) {
+        gap = Some("no compared call received a built object");
+    }
     let state_complete = state_compared > 0 && !schema_changed && unreadable_fields.is_empty();
     Comparison {
         matched,
         state_compared,
         changes,
         result_changes,
-        unmatched: missing + prior.len() + ctor_throw_asymmetry,
+        unmatched: missing + prior.len() + ctor_throw_asymmetry + unbuilt,
         ctor_throw_asymmetry,
         witness,
         state_complete,
         schema_changed,
         unreadable_fields,
         gap,
+    }
+}
+
+/// How large an input is, to show the smallest one that differs.
+fn magnitude(value: &Value) -> u64 {
+    match value {
+        Value::String(s) => s.chars().count() as u64,
+        Value::Bool(b) => u64::from(*b),
+        Value::Number(n) => n.as_i64().unwrap_or_default().unsigned_abs(),
+        Value::Array(bytes) => bytes.len() as u64,
+        Value::Object(built) if built.contains_key("object") => {
+            let arguments = built["arguments"].as_array().into_iter().flatten();
+            arguments.map(magnitude).fold(1, u64::saturating_add)
+        }
+        Value::Object(buffer) => buffer["bytes"].as_array().map_or(0, Vec::len) as u64 + 1,
+        _ => u64::MAX,
     }
 }
 
@@ -1173,10 +1218,12 @@ fn compare(
                 }
                 // A void method with no fields and no written argument shows nothing.
                 // A constructor that refused an input says nothing about the method.
-                let mut calls = x
-                    .iter()
-                    .chain(y)
-                    .filter(|o| o.result["type"] != "ctor_throw");
+                let mut calls = x.iter().chain(y).filter(|o| {
+                    !matches!(
+                        o.result["type"].as_str(),
+                        Some("ctor_throw" | "input_throw")
+                    )
+                });
                 let unobserved = count == 0 && calls.all(silent);
                 if unobserved {
                     if record["reason"].is_null() {
@@ -1596,6 +1643,42 @@ mod tests {
         assert_eq!(compared(&unread, &unread), unreadable);
         let thrown = rows(json!({"type":"throw","value":"java.lang.Exception"}));
         assert_eq!(compared(&unread, &thrown), (true, None));
+    }
+
+    #[test]
+    fn a_method_that_never_got_an_object_is_not_compared() {
+        let cases = Cases::plan("demo.A(int)", &[0], &[], &[], &[]).unwrap();
+        let rows = |built: &str, argument: Option<&str>| {
+            let observe = |row: &Vec<Value>| Observation {
+                result: if row[0].is_null() {
+                    json!({"type":"int","value":"0"})
+                } else {
+                    json!({"type":built,"value":"0"})
+                },
+                state: None,
+                arguments: argument
+                    .map(|digest| BTreeMap::from([(0, digest.to_owned())]))
+                    .unwrap_or_default(),
+            };
+            cases.rows.iter().map(observe).collect::<Vec<_>>()
+        };
+        let compared = |old: &[Observation], new: &[Observation]| {
+            let cmp = compare_rows(&cases, old, &cases, new, 0);
+            (cmp.changes, cmp.unmatched, cmp.gap)
+        };
+        let fine = rows("int", None);
+        assert_eq!(compared(&fine, &fine), (0, 0, None));
+        let refused = rows("input_throw", None);
+        assert_eq!(
+            compared(&refused, &refused),
+            (0, 0, Some("no compared call received a built object"))
+        );
+        assert_eq!(compared(&fine, &refused).1, 1);
+        let unread = rows("int", Some("unread"));
+        assert_eq!(
+            compared(&unread, &unread),
+            (0, 0, Some("an input object could not be read"))
+        );
     }
 
     #[test]

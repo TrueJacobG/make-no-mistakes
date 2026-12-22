@@ -268,6 +268,18 @@ fn returned(text: &str) -> Result<Value> {
     Ok(result)
 }
 
+/// A buffer's digest, or an object's with a short one of its field layout after a slash.
+fn valid_argument(text: &str) -> bool {
+    match text.split_once('/') {
+        Some((digest, layout)) => {
+            valid_digest(digest)
+                && layout.len() == 8
+                && layout.bytes().all(|b| b.is_ascii_hexdigit())
+        }
+        None => valid_digest(text),
+    }
+}
+
 fn valid_digest(raw: &str) -> bool {
     raw.len() == 32
         && raw
@@ -341,7 +353,7 @@ pub fn parse_observations(
                         entry.split_once('=').ok_or("invalid argument digest")?;
                     let position: usize = position.parse()?;
                     if position >= 8
-                        || !valid_digest(digest)
+                        || !(digest == "unread" || valid_argument(digest))
                         || arguments.insert(position, digest.to_owned()).is_some()
                     {
                         return Err("invalid argument digest".into());
@@ -361,6 +373,7 @@ pub fn parse_observations(
                     | "new"
                     | "throw"
                     | "ctor_throw"
+                    | "input_throw"
                     | "enum"
                     | "object"
                     | "java.lang.String"
@@ -383,7 +396,7 @@ pub fn parse_observations(
             ) {
                 return Err("invalid channel".into());
             }
-            if is_ctor && !matches!(kind, "new" | "throw") {
+            if is_ctor && !matches!(kind, "new" | "throw" | "input_throw") {
                 return Err("invalid channel".into());
             }
             if kind == "new" && !is_ctor {
@@ -404,7 +417,7 @@ pub fn parse_observations(
                 if row.next().is_some() {
                     return Err("invalid observation".into());
                 }
-                if kind == "ctor_throw" || (is_ctor && kind == "throw") {
+                if matches!(kind, "ctor_throw" | "input_throw") || (is_ctor && kind == "throw") {
                     if !raw_digests.is_empty() {
                         return Err("invalid state digest count".into());
                     }
@@ -490,6 +503,23 @@ fn keeps_half_a_character_apart_from_every_text() {
     // Neither another half nor the sign that stands in for it may look the same.
     assert_ne!(value("d800"), value("d801"));
     assert_eq!(value("fffd"), json!({"type":"char","value":"\u{fffd}"}));
+}
+
+#[test]
+fn parses_object_arguments_and_refused_input_objects() {
+    let d1 = "0123456789abcdef0123456789abcdef";
+    let twice = |line: &str| format!("fields:x\n{line}\nfields:x\n{line}\n");
+    let parse = |line: &str| parse_observations(&twice(line), &[0], true, false, false);
+    let parsed = parse(&format!("0:void::7:@0={d1}/0123abcd"));
+    assert!(parsed.is_err(), "a state field that was not declared");
+    let refused = parse("0:input_throw:0065:").unwrap();
+    assert_eq!(refused[0].result["type"], "input_throw");
+    let plain =
+        |line: &str| parse_observations(&format!("{line}\n{line}\n"), &[0], false, false, false);
+    let changed = plain(&format!("0:void::@0={d1}/0123abcd")).unwrap();
+    assert_eq!(changed[0].arguments[&0], format!("{d1}/0123abcd"));
+    assert!(plain("0:void::@0=unread").is_ok());
+    assert!(plain(&format!("0:void::@0={d1}/xyz")).is_err());
 }
 
 #[test]
