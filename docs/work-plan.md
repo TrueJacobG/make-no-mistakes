@@ -24,8 +24,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | Task | Status | Depends on |
 |---|---|---|
 | [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | done | Nothing |
-| [1.2 Reach counter](#12-reach-counter) | ready | 1.1 set the report fields |
-| [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | waiting | 1.2 |
+| [1.2 Reach counter](#12-reach-counter) | done | 1.1 set the report fields |
+| [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | ready | 1.2 |
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | waiting | 1.1 |
 | [2.2 Turn observations into questions](#22-turn-observations-into-questions) | waiting | 2.1 |
 | [2.3 Save answers](#23-save-answers) | waiting | 2.2 |
@@ -80,6 +80,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 - Running it twice on the same input gives the same totals.
 - A commit that fails to build or crashes MNM is counted, never dropped.
 - A test covers the counting with recorded sample reports and needs no Docker.
+
+**Built.** `examples/reach.rs`, run as described in the [reach protocol](../benchmarks/reach/README.md#running).
 
 ### 1.3 Run and publish the reach count
 

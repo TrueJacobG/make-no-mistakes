@@ -40,6 +40,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | `java/Fetch.gradle` | Lists the libraries a build resolves |
 | `tests/pilot.rs` | End-to-end tests. `committed_project` makes a small Gradle repository from strings. |
 | `examples/score_0a.rs` | Calculator for the replaced 0A study |
+| `examples/reach.rs` | Runs the reach count and adds up `changed_members` |
 
 ## Things that surprise people
 
