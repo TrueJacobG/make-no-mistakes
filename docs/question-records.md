@@ -1,6 +1,6 @@
 # Question and decision records
 
-**Status.** `mnm questions` implements the fixture, the rule and the question report. Answers and saved decisions are still proposed. Tasks 2.3 and 2.4 in the [work plan](work-plan.md) build them and may change them. The behavior it serves is in [the question loop](question-loop.md).
+**Status.** `mnm questions` implements the fixture, the rule, the question report, answers and saved decisions. Running a decision against the code is task 2.4 in the [work plan](work-plan.md), and linking its test is task 2.5. The behavior it serves is in [the question loop](question-loop.md).
 
 ## The fixture
 
@@ -27,7 +27,7 @@ A supplied source says: “Orders of 100.00 or more ship free.” Nothing mentio
 | Negative | −1 and the lowest `int` | 500 | Open, one question listing both inputs |
 | Ordinary | Any other sampled total | 500 below the limit, 0 above | Below is open and shares the question just below the limit. Above is decided by the source. |
 
-This gives three open questions: the normal price, zero and negative totals. Until sources can answer (task 2.3), the question at the limit is open too, so `mnm questions` prints four.
+This gives three open questions: the normal price, zero and negative totals. `mnm questions` does not read sources itself, so it prints four until the agent answers the question at the limit from the source.
 
 ## What counts as one question
 
@@ -54,7 +54,9 @@ How the first version applies the rule:
 
 ## Question
 
-`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. `decided_by_user`, `decided_by_source`, `violated`, `previous` and `sources_checked` come with tasks 2.3 to 2.6 and are not printed yet. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
+`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. `violated`, `previous` and `sources_checked` come with tasks 2.4 and 2.6 and are not printed yet. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
+
+`questions` holds the open ones. Settled ones move to `decided_by_user` or `decided_by_source`, each with the IDs in `decisions`, and `decisions` lists every decision in force. `status` is `needs_answers` while a question is open. When none is, it is `decisions_not_rechecked`, because no decision was run against the code.
 
 ```json
 {
@@ -93,7 +95,7 @@ A question shows the text a method returned (Q69), such as `{"type": "java.lang.
 
 ## Answer
 
-The agent sends answers on standard input. One answer can settle several questions.
+The agent sends answers on standard input to `mnm questions --answer`. One answer can settle several questions of one method.
 
 ```json
 {
@@ -115,9 +117,12 @@ The agent sends answers on standard input. One answer can settle several questio
 }
 ```
 
-- `expected` holds inputs MNM can run again. Results use the shape that `mnm check` prints today. A rule without one cannot be rechecked and is refused.
-- `origin.kind` is `user` or `source`. A source needs a reference and a date or revision. MNM cannot confirm that the user really answered, so it reports the origin as given.
-- Two source answers that expect different results for the same input leave the question open, with both shown.
+- `expected` holds inputs MNM can run again. An input lists every value, the constructor's first. Results use the shape that `mnm check` prints today. A rule without one cannot be rechecked and is refused.
+- Each question an answer settles needs at least one of its own inputs in `expected`. An example about one input says nothing about another question, and an ID ending in `:2` can move to other behavior when the code changes.
+- `origin.kind` is `user` or `source`. A source needs a `reference` and a `revision`, which can be a date. MNM cannot confirm that the user really answered, so it reports the origin as given.
+- Decisions that expect different results for the same input are compared. The user wins over a source, and the source decision is marked `overruled`. Two sources, or two user answers, leave the question open and are both shown as `disputed`, until one is replaced.
+- `replaces` names an earlier decision, which stays on disk and stops counting. Only a user answer replaces a user decision.
+- A bad answer, an unknown key, or a `snapshot` from before a change to the code or the decisions saves nothing. The reply names the reason.
 - `rule` is a short statement in the agent's words. Never copy private text from a ticket or page. See [FF integration](ff-integration.md#before-work-starts).
 
 ## Saved decision
@@ -128,6 +133,9 @@ One JSON file per decision under `.mnm/decisions/` in the checked project, meant
 {
   "schema": "mnm.decision.1",
   "id": "D-0001",
+  "method": "demo.Shipping.cost(int)",
+  "parameters": ["int"],
+  "constructor_parameters": 0,
   "questions": ["demo.Shipping.cost(int)#0:negative"],
   "rule": "Reject negative totals.",
   "expected": [{"input": [-1], "throws": "java.lang.IllegalArgumentException"}],
@@ -138,9 +146,9 @@ One JSON file per decision under `.mnm/decisions/` in the checked project, meant
 }
 ```
 
-`test` is null until the agent adds one. A decision without a test keeps the work unfinished. Progress of an interrupted run belongs in `.mnm/.local/`, which stays out of version control. See [persistence](knowledge-and-persistence.md).
+`decided_on` is the date in UTC. `test` is null until the agent adds one by hand. A decision without a test keeps the work unfinished. A file in the folder that MNM cannot read stops the run, so no decision goes unnoticed. A decision that matches no current question is listed as `orphaned`. `--fetch` leaves `.mnm` out of the copy of the project, so saving an answer does not start the exploration again.
 
-In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. The next run reports it as violated.
+In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. Task 2.4 makes the next run report it as violated. Today it shows as decided, and nothing has run it.
 
 ## Not settled
 

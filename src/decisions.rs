@@ -1,0 +1,833 @@
+//! Answers to questions, saved as one file per decision under `.mnm/decisions/` in the checked
+//! project. The files are meant to be committed. Nothing here deletes one.
+use crate::{Result, explore};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const SCHEMA: &str = "mnm.decision.1";
+const FILES: usize = 1024;
+const FILE_LIMIT: u64 = 64 * 1024;
+
+/// What an answer to one question has to match.
+pub struct Asked {
+    pub method: String,
+    /// The types of an input, the constructor's first.
+    pub types: Vec<String>,
+    pub constructor_parameters: usize,
+    /// The observed inputs the question covers, written by [`input_key`].
+    pub inputs: BTreeSet<String>,
+}
+
+/// One input in the shape that compares equal however it was written.
+fn canonical(types: &[String], input: &[Value]) -> Result<Vec<Value>> {
+    if input.len() != types.len() {
+        return Err(format!("input needs {} values", types.len()).into());
+    }
+    types
+        .iter()
+        .zip(input)
+        .map(|(spec, value)| {
+            typed(spec, value).ok_or_else(|| format!("an input value is not a {spec}").into())
+        })
+        .collect()
+}
+
+/// How an observed input is looked up. Nothing for a value an answer could not give.
+pub fn input_key(types: &[String], input: &[Value]) -> Option<String> {
+    let input = canonical(types, input).ok()?;
+    Some(Value::from(input).to_string())
+}
+
+/// Whether the decision says something about an input the question covers. A question ID alone is
+/// not enough: it can move to other behavior when the code changes.
+fn speaks_about(record: &Value, question: &Asked) -> bool {
+    let mut examples = record["expected"].as_array().into_iter().flatten();
+    record["method"] == question.method.as_str()
+        && examples.any(|e| question.inputs.contains(&e["input"].to_string()))
+}
+
+/// Saved decisions by their number.
+pub type Decisions = BTreeMap<u64, Value>;
+
+/// Keys are refused when unknown, so that a misspelled one is never silently lost.
+fn object<'a>(value: &'a Value, keys: &[&str], what: &str) -> Result<&'a Map<String, Value>> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| format!("{what} is not an object"))?;
+    match map.keys().find(|key| !keys.contains(&key.as_str())) {
+        Some(key) => Err(format!("{what} has an unknown key {key:?}").into()),
+        None => Ok(map),
+    }
+}
+
+fn short<'a>(value: &'a Value, what: &str) -> Result<&'a str> {
+    value
+        .as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 800 && !s.chars().any(char::is_control))
+        .ok_or_else(|| format!("{what} must be a short line of text").into())
+}
+
+fn whole(value: &Value, min: i64, max: i64) -> Option<Value> {
+    value.as_i64().filter(|n| (min..=max).contains(n))?;
+    Some(value.clone())
+}
+
+fn bytes(value: &Value) -> Option<&Vec<Value>> {
+    let bytes = value.as_array().filter(|a| a.len() <= 1025)?;
+    let signed = |b: &Value| whole(b, i8::MIN.into(), i8::MAX.into()).is_some();
+    bytes.iter().all(signed).then_some(bytes)
+}
+
+/// The value in the one shape that can be compared and run again, if it is of this type.
+fn typed(spec: &str, value: &Value) -> Option<Value> {
+    if value.is_null() {
+        let primitive = matches!(
+            spec,
+            "boolean" | "byte" | "char" | "short" | "int" | "long" | "float" | "double"
+        );
+        return (!primitive).then_some(Value::Null);
+    }
+    let spec = match spec {
+        "java.lang.Boolean" => "boolean",
+        "java.lang.Byte" => "byte",
+        "java.lang.Character" => "char",
+        "java.lang.Short" => "short",
+        "java.lang.Integer" => "int",
+        "java.lang.Long" => "long",
+        "java.lang.Float" => "float",
+        "java.lang.Double" => "double",
+        other => other,
+    };
+    match spec {
+        "boolean" => value.is_boolean().then(|| value.clone()),
+        "byte" => whole(value, i8::MIN.into(), i8::MAX.into()),
+        "short" => whole(value, i16::MIN.into(), i16::MAX.into()),
+        "int" => whole(value, i32::MIN.into(), i32::MAX.into()),
+        "long" => whole(value, i64::MIN, i64::MAX),
+        "char" => value
+            .as_str()
+            .filter(|s| s.encode_utf16().count() == 1)
+            .map(Value::from),
+        kind @ ("float" | "double") => match value.as_str() {
+            Some("NaN" | "Infinity" | "-Infinity") => Some(value.clone()),
+            Some(_) => None,
+            None => {
+                let n = value.as_f64()?;
+                let n = if kind == "float" {
+                    f64::from(n as f32)
+                } else {
+                    n
+                };
+                n.is_finite().then(|| json!(n))
+            }
+        },
+        "java.lang.String" => value.as_str().filter(|s| s.len() <= 4096).map(Value::from),
+        "byte[]" => bytes(value).map(|_| value.clone()),
+        "java.nio.ByteBuffer" => {
+            if bytes(value).is_some() {
+                return Some(value.clone());
+            }
+            let buffer = value.as_object().filter(|b| b.len() == 3)?;
+            let end = bytes(buffer.get("bytes")?)?.len() as u64;
+            let (position, limit) = (
+                buffer.get("position")?.as_u64()?,
+                buffer.get("limit")?.as_u64()?,
+            );
+            (position <= limit && limit <= end).then(|| value.clone())
+        }
+        // Anything else MNM can build is an enum, written as the name of a constant.
+        _ => value
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 200)
+            .filter(|s| s.chars().all(|c| c.is_alphanumeric() || "_$".contains(c)))
+            .map(Value::from),
+    }
+}
+
+/// Examples that can be run again: each gives an input and what it returns or throws.
+fn expected(items: &Value, types: &[String]) -> Result<Vec<Value>> {
+    let items = items
+        .as_array()
+        .filter(|a| !a.is_empty() && a.len() <= 64)
+        .ok_or("expected needs at least one input with what it returns or throws")?;
+    let mut seen = BTreeSet::new();
+    let mut checked = Vec::new();
+    for item in items {
+        let item = object(item, &["input", "returns", "throws"], "an expected example")?;
+        let input = item
+            .get("input")
+            .and_then(Value::as_array)
+            .ok_or("an expected example needs an input list")?;
+        let input = canonical(types, input)?;
+        if !seen.insert(Value::from(input.clone()).to_string()) {
+            return Err("an input is listed twice".into());
+        }
+        checked.push(match (item.get("returns"), item.get("throws")) {
+            (Some(result), None) => {
+                object(result, &["type", "value"], "returns")?;
+                let kind = short(&result["type"], "returns.type")?;
+                if matches!(kind, "throw" | "ctor_throw") {
+                    return Err("write an exception as throws".into());
+                }
+                let value = result["value"]
+                    .as_str()
+                    .filter(|v| v.len() <= 2048)
+                    .ok_or("returns.value must be text")?;
+                json!({"input":input,"returns":{"type":kind,"value":value}})
+            }
+            (None, Some(thrown)) => {
+                json!({"input":input,"throws":short(thrown, "throws")?})
+            }
+            _ => return Err("an example has either returns or throws".into()),
+        });
+    }
+    Ok(checked)
+}
+
+fn origin(value: &Value) -> Result<Value> {
+    match value["kind"].as_str() {
+        Some("user") => {
+            object(value, &["kind"], "a user origin")?;
+        }
+        Some("source") => {
+            object(value, &["kind", "reference", "revision"], "a source origin")?;
+            short(&value["reference"], "origin.reference")?;
+            short(&value["revision"], "origin.revision")?;
+        }
+        _ => return Err("origin.kind is user or source".into()),
+    }
+    Ok(value.clone())
+}
+
+fn from_user(record: &Value) -> bool {
+    record["origin"]["kind"] == "user"
+}
+
+fn strings(value: &Value) -> Vec<String> {
+    let items = value.as_array().into_iter().flatten();
+    items.filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
+fn number(id: &str) -> Option<u64> {
+    let digits = id.strip_prefix("D-")?;
+    let plain = digits.len() >= 4 && digits.bytes().all(|b| b.is_ascii_digit());
+    let n = digits.parse().ok().filter(|_| plain)?;
+    (format!("D-{n:04}") == id).then_some(n)
+}
+
+fn replaced(decisions: &Decisions) -> BTreeSet<u64> {
+    let links = decisions.values();
+    links
+        .filter_map(|record| number(record["replaces"].as_str()?))
+        .collect()
+}
+
+/// Checks all answers against the report they were given to, and returns the decisions to save.
+/// Nothing is saved unless every answer is sound.
+pub fn accept(
+    input: &Value,
+    snapshot: &str,
+    asked: &BTreeMap<String, Asked>,
+    saved: &Decisions,
+    date: &str,
+) -> Result<Vec<(u64, Value)>> {
+    object(input, &["snapshot", "answers"], "the input")?;
+    if input["snapshot"] != snapshot {
+        return Err("missing or stale questions snapshot; run mnm questions again".into());
+    }
+    let answers = input["answers"]
+        .as_array()
+        .filter(|a| !a.is_empty() && a.len() <= 256)
+        .ok_or("answers must list at least one answer")?;
+    let first = saved.keys().next_back().map_or(1, |n| n + 1);
+    let mut gone = replaced(saved);
+    let mut records = Vec::new();
+    for (next, answer) in (first..).zip(answers) {
+        let keys = ["questions", "rule", "expected", "origin", "replaces"];
+        object(answer, &keys, "an answer")?;
+        let questions = strings(&answer["questions"]);
+        let listed = answer["questions"].as_array().map_or(0, Vec::len);
+        let unique = questions.iter().collect::<BTreeSet<_>>().len();
+        if questions.is_empty() || questions.len() != listed || unique != listed {
+            return Err("questions must list different question IDs".into());
+        }
+        let mut method: Option<&Asked> = None;
+        for id in &questions {
+            let found = asked
+                .get(id)
+                .ok_or_else(|| format!("unknown question {id:?}"))?;
+            if method.is_some_and(|first| first.method != found.method) {
+                return Err("one answer covers the questions of one method".into());
+            }
+            method = Some(found);
+        }
+        let method = method.ok_or("missing question")?;
+        let rule = short(&answer["rule"], "rule")?;
+        let examples = expected(&answer["expected"], &method.types)?;
+        let origin = origin(&answer["origin"])?;
+        let replaces = match &answer["replaces"] {
+            Value::Null => Value::Null,
+            link => {
+                let old = link
+                    .as_str()
+                    .and_then(number)
+                    .and_then(|n| saved.get(&n).map(|record| (n, record)))
+                    .ok_or("replaces names no saved decision")?;
+                if !gone.insert(old.0) {
+                    return Err("that decision is already replaced".into());
+                }
+                if from_user(old.1) && origin["kind"] != "user" {
+                    return Err("only the user replaces what the user decided".into());
+                }
+                link.clone()
+            }
+        };
+        let record = json!({"schema":SCHEMA,"id":format!("D-{next:04}"),"method":method.method,
+            "parameters":method.types,"constructor_parameters":method.constructor_parameters,
+            "questions":questions,"rule":rule,"expected":examples,"origin":origin,
+            "decided_on":date,"test":null,"replaces":replaces});
+        if let Some(id) = questions
+            .iter()
+            .find(|id| asked.get(*id).is_none_or(|q| !speaks_about(&record, q)))
+        {
+            return Err(format!("expected has no input from question {id:?}").into());
+        }
+        records.push((next, record));
+    }
+    Ok(records)
+}
+
+fn folder(root: &str) -> Result<PathBuf> {
+    let mnm = Path::new(root).join(".mnm");
+    let folder = mnm.join("decisions");
+    if mnm.is_symlink() || folder.is_symlink() {
+        return Err("refusing a symlinked folder under .mnm".into());
+    }
+    Ok(folder)
+}
+
+/// A saved record as far as MNM relies on it. The agent may add the protecting test by hand.
+fn check(mut record: Value, id: &str) -> Result<Value> {
+    if record["schema"] != SCHEMA || record["id"] != id {
+        return Err("unknown schema or an ID that differs from the file name".into());
+    }
+    short(&record["method"], "method")?;
+    short(&record["rule"], "rule")?;
+    origin(&record["origin"])?;
+    let types = strings(&record["parameters"]);
+    if record["parameters"].as_array().map(Vec::len) != Some(types.len())
+        || strings(&record["questions"]).is_empty()
+    {
+        return Err("parameters or questions are missing".into());
+    }
+    let link = &record["replaces"];
+    if !link.is_null() && link.as_str().and_then(number).is_none() {
+        return Err("replaces is not a decision ID".into());
+    }
+    record["expected"] = expected(&record["expected"], &types)?.into();
+    Ok(record)
+}
+
+/// Every saved decision. A file that cannot be read stops the run, so none goes unnoticed.
+pub fn load(root: &str) -> Result<Decisions> {
+    let folder = folder(root)?;
+    let mut decisions = Decisions::new();
+    if !folder.try_exists()? {
+        return Ok(decisions);
+    }
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let Some(id) = name.strip_suffix(".json") else {
+            continue;
+        };
+        let bad = |why: String| format!(".mnm/decisions/{name}: {why}");
+        let n = number(id).ok_or_else(|| bad("not named like D-0001.json".into()))?;
+        // `file_type` does not follow links.
+        if !entry.file_type()?.is_file() || decisions.len() >= FILES {
+            return Err(bad("not a file, or too many decisions".into()).into());
+        }
+        let mut body = Vec::new();
+        std::fs::File::open(entry.path())?
+            .take(FILE_LIMIT + 1)
+            .read_to_end(&mut body)?;
+        if body.len() as u64 > FILE_LIMIT {
+            return Err(bad("larger than 64 KB".into()).into());
+        }
+        let record = serde_json::from_slice(&body).map_err(|e| bad(e.to_string()))?;
+        decisions.insert(n, check(record, id).map_err(|e| bad(e.to_string()))?);
+    }
+    Ok(decisions)
+}
+
+/// Writes all the new decisions or none of them. An existing file is never overwritten.
+pub fn save(root: &str, records: &[(u64, Value)]) -> Result<()> {
+    let folder = folder(root)?;
+    explore::create_folder(&Path::new(root).join(".mnm"))?;
+    explore::create_folder(&folder)?;
+    let mut written = Vec::new();
+    let result = records.iter().try_for_each(|(n, record)| -> Result<()> {
+        let mut body = serde_json::to_vec_pretty(record)?;
+        body.push(b'\n');
+        if body.len() as u64 > FILE_LIMIT {
+            return Err("a decision is larger than 64 KB".into());
+        }
+        let mut file = tempfile::Builder::new()
+            .suffix(".part")
+            .tempfile_in(&folder)?;
+        file.write_all(&body)?;
+        let path = folder.join(format!("D-{n:04}.json"));
+        file.persist_noclobber(&path)?;
+        written.push(path);
+        Ok(())
+    });
+    if result.is_err() {
+        for path in written {
+            std::fs::remove_file(path)?;
+        }
+    }
+    result
+}
+
+/// Questions sorted by who settled them, and the decisions that are in force.
+pub struct Settled {
+    pub open: Vec<Value>,
+    pub by_user: Vec<Value>,
+    pub by_source: Vec<Value>,
+    pub decisions: Vec<Value>,
+}
+
+/// The user outranks a source. Decisions of one rank that expect different things for the same
+/// input settle nothing until one of them is replaced.
+pub fn settle(
+    questions: Vec<Value>,
+    asked: &BTreeMap<String, Asked>,
+    saved: &Decisions,
+) -> Settled {
+    let gone = replaced(saved);
+    let active = saved
+        .iter()
+        .filter(|(n, _)| !gone.contains(n))
+        .map(|(_, record)| record)
+        .collect::<Vec<_>>();
+    let mut said: BTreeMap<(String, String), Vec<(usize, Value)>> = BTreeMap::new();
+    for (at, record) in active.iter().enumerate() {
+        for example in record["expected"].as_array().into_iter().flatten() {
+            let input = (record["method"].to_string(), example["input"].to_string());
+            let outcome = json!([example["returns"], example["throws"]]);
+            said.entry(input).or_default().push((at, outcome));
+        }
+    }
+    let mut against = vec![BTreeSet::new(); active.len()];
+    let mut overruled = BTreeSet::new();
+    let mut disputed = BTreeSet::new();
+    // Every two decisions that expect different outcomes for one input, both ways around.
+    let mut pairs = Vec::new();
+    for all in said.values() {
+        for (a, expects) in all {
+            let others = all.iter().filter(|(_, other)| other != expects);
+            pairs.extend(others.map(|(b, _)| (*a, *b)));
+        }
+    }
+    for &(a, b) in &pairs {
+        if !from_user(active[a]) && from_user(active[b]) {
+            overruled.insert(a);
+            against[a].insert(b);
+        }
+    }
+    for &(a, b) in &pairs {
+        let same_rank = from_user(active[a]) == from_user(active[b]);
+        if same_rank && !overruled.contains(&a) && !overruled.contains(&b) {
+            disputed.insert(a);
+            against[a].insert(b);
+        }
+    }
+
+    let id = |at: usize| active[at]["id"].clone();
+    let mut settled = Settled {
+        open: Vec::new(),
+        by_user: Vec::new(),
+        by_source: Vec::new(),
+        decisions: Vec::new(),
+    };
+    let mut attached = BTreeSet::new();
+    for mut question in questions {
+        let name = question["id"].as_str().unwrap_or_default().to_owned();
+        let found = asked.get(&name);
+        let citing = (0..active.len())
+            .filter(|&at| {
+                strings(&active[at]["questions"]).contains(&name)
+                    && found.is_some_and(|q| speaks_about(active[at], q))
+            })
+            .collect::<Vec<_>>();
+        attached.extend(citing.iter().copied());
+        let standing = citing
+            .iter()
+            .copied()
+            .filter(|at| !overruled.contains(at))
+            .collect::<Vec<_>>();
+        if standing.is_empty() || standing.iter().any(|at| disputed.contains(at)) {
+            let clashing = citing.iter().filter(|&&at| !against[at].is_empty());
+            let all = clashing
+                .flat_map(|&at| std::iter::once(at).chain(against[at].iter().copied()))
+                .collect::<BTreeSet<_>>();
+            if !all.is_empty() {
+                question["disagreement"] = all.into_iter().map(id).collect();
+            }
+            settled.open.push(question);
+            continue;
+        }
+        question["decisions"] = standing.iter().map(|&at| id(at)).collect();
+        if standing.iter().any(|&at| from_user(active[at])) {
+            question["state"] = json!("decided_by_user");
+            settled.by_user.push(question);
+        } else {
+            question["state"] = json!("decided_by_source");
+            settled.by_source.push(question);
+        }
+    }
+    for (at, record) in active.iter().enumerate() {
+        let mut record = (*record).clone();
+        if overruled.contains(&at) {
+            record["overruled"] = json!(true);
+        }
+        if disputed.contains(&at) {
+            record["disputed"] = json!(true);
+        }
+        // Kept and listed even when no question matches it any more.
+        if !attached.contains(&at) {
+            record["orphaned"] = json!(true);
+        }
+        settled.decisions.push(record);
+    }
+    settled
+}
+
+/// The date in UTC, by Howard Hinnant's algorithm for days since 1970.
+fn date(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    // Months counted from March, which puts the leap day at the end of the year.
+    let month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+pub fn today() -> Result<String> {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    Ok(date(i64::try_from(seconds / 86_400)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NEGATIVE: &str = "A.cost(int)#0:negative";
+    const LIMIT: &str = "A.cost(int)#0:limit:10";
+    const OTHER: &str = "A.name(java.lang.String)#0:empty";
+
+    fn asked() -> BTreeMap<String, Asked> {
+        let ask = |method: &str, spec: &str, inputs: &[Value]| {
+            let types = vec![spec.to_owned()];
+            let inputs = inputs
+                .iter()
+                .filter_map(|v| input_key(&types, std::slice::from_ref(v)))
+                .collect();
+            Asked {
+                method: method.to_owned(),
+                types,
+                constructor_parameters: 0,
+                inputs,
+            }
+        };
+        let cost = |inputs: &[Value]| ask("A.cost(int)", "int", inputs);
+        BTreeMap::from([
+            (NEGATIVE.to_owned(), cost(&[json!(-1), json!(10)])),
+            (LIMIT.to_owned(), cost(&[json!(10)])),
+            (
+                OTHER.to_owned(),
+                ask("A.name(java.lang.String)", "java.lang.String", &[json!("")]),
+            ),
+        ])
+    }
+
+    fn user() -> Value {
+        json!({"kind":"user"})
+    }
+
+    fn source(reference: &str) -> Value {
+        json!({"kind":"source","reference":reference,"revision":"2026-12-20"})
+    }
+
+    fn answer(question: &str, input: i64, value: i64, origin: Value) -> Value {
+        json!({"questions":[question],"rule":"A rule.","origin":origin,
+            "expected":[{"input":[input],"returns":{"type":"int","value":value.to_string()}}]})
+    }
+
+    fn give(saved: &mut Decisions, answers: &[Value]) -> Result<()> {
+        let input = json!({"snapshot":"s","answers":answers});
+        let records = accept(&input, "s", &asked(), saved, "2026-12-22")?;
+        saved.extend(records);
+        Ok(())
+    }
+
+    fn settled(saved: &Decisions) -> Settled {
+        let questions = [NEGATIVE, LIMIT]
+            .map(|id| json!({"id":id,"state":"open"}))
+            .to_vec();
+        settle(questions, &asked(), saved)
+    }
+
+    fn ids(questions: &[Value]) -> Vec<&str> {
+        questions.iter().filter_map(|q| q["id"].as_str()).collect()
+    }
+
+    #[test]
+    fn an_answer_becomes_a_decision_of_the_user_or_a_source() {
+        let mut saved = Decisions::new();
+        let answers = [
+            answer(NEGATIVE, -1, 500, user()),
+            answer(LIMIT, 10, 0, source("SHOP-142")),
+        ];
+        give(&mut saved, &answers).unwrap();
+        let first = &saved[&1];
+        assert_eq!(first["id"], "D-0001");
+        assert_eq!(first["method"], "A.cost(int)");
+        assert_eq!(first["parameters"], json!(["int"]));
+        assert_eq!(first["decided_on"], "2026-12-22");
+        assert_eq!(first["test"], Value::Null);
+        let settled = settled(&saved);
+        assert!(settled.open.is_empty());
+        assert_eq!(ids(&settled.by_user), [NEGATIVE]);
+        assert_eq!(ids(&settled.by_source), [LIMIT]);
+        assert_eq!(settled.by_source[0]["decisions"], json!(["D-0002"]));
+    }
+
+    #[test]
+    fn a_bad_answer_refuses_the_whole_input() {
+        let good = answer(NEGATIVE, -1, 500, user());
+        let with = |key: &str, value: Value| {
+            let mut bad = answer(LIMIT, 10, 0, user());
+            bad[key] = value;
+            bad
+        };
+        let bad = [
+            with("questions", json!(["A.cost(int)#0:zero"])),
+            with("questions", json!([LIMIT, OTHER])),
+            with("questions", json!([LIMIT, LIMIT])),
+            with("rule", json!("")),
+            with("rule", json!("two\nlines")),
+            with("expected", json!([])),
+            with("expected", json!([{"input":[10]}])),
+            with("expected", json!([{"input":["10"],"throws":"E"}])),
+            with("expected", json!([{"input":[1_i64 << 40],"throws":"E"}])),
+            with("expected", json!([{"input":[1, 2],"throws":"E"}])),
+            with(
+                "expected",
+                json!([{"input":[1],"throws":"E"},{"input":[1],"throws":"F"}]),
+            ),
+            with(
+                "expected",
+                json!([{"input":[1],"throws":"E","returns":{"type":"int","value":"1"}}]),
+            ),
+            with("origin", json!({"kind":"agent"})),
+            with("origin", json!({"kind":"source","reference":"SHOP-1"})),
+            with("replaces", json!("D-0009")),
+            with("test", json!("MyTest")),
+        ];
+        for answer in bad {
+            let mut saved = Decisions::new();
+            let refused = give(&mut saved, &[good.clone(), answer.clone()]);
+            assert!(refused.is_err(), "{answer}");
+            assert!(saved.is_empty());
+        }
+        let stale = json!({"snapshot":"old","answers":[good]});
+        assert!(accept(&stale, "s", &asked(), &Decisions::new(), "2026-12-22").is_err());
+    }
+
+    #[test]
+    fn inputs_are_checked_by_type() {
+        for (spec, value) in [
+            ("boolean", json!(true)),
+            ("java.lang.Boolean", Value::Null),
+            ("byte", json!(-128)),
+            ("java.lang.Byte", json!(127)),
+            ("short", json!(32767)),
+            ("java.lang.Short", json!(1)),
+            ("int", json!(5)),
+            ("java.lang.Integer", json!(5)),
+            ("long", json!(i64::MIN)),
+            ("java.lang.Long", json!(1)),
+            ("char", json!("é")),
+            ("java.lang.Character", json!("a")),
+            ("float", json!("NaN")),
+            ("java.lang.Float", json!(0.5)),
+            ("double", json!("-Infinity")),
+            ("java.lang.Double", json!(-0.0)),
+            ("java.lang.String", json!("")),
+            ("java.lang.String", Value::Null),
+            ("byte[]", json!([0, -1])),
+            ("java.nio.ByteBuffer", json!([1])),
+            (
+                "java.nio.ByteBuffer",
+                json!({"position":0,"limit":1,"bytes":[1]}),
+            ),
+            ("demo.Color", json!("RED")),
+        ] {
+            assert!(typed(spec, &value).is_some(), "{spec} {value}");
+        }
+        for (spec, value) in [
+            ("boolean", Value::Null),
+            ("byte", json!(128)),
+            ("int", json!(1.5)),
+            ("char", json!("ab")),
+            ("double", json!("large")),
+            ("float", json!(1e300)),
+            ("byte[]", json!([200])),
+            (
+                "java.nio.ByteBuffer",
+                json!({"position":2,"limit":1,"bytes":[1]}),
+            ),
+            ("demo.Color", json!("RED; rm")),
+        ] {
+            assert!(typed(spec, &value).is_none(), "{spec} {value}");
+        }
+        // One number however it is written.
+        assert_eq!(typed("double", &json!(100)), typed("double", &json!(100.0)));
+    }
+
+    #[test]
+    fn sources_that_disagree_leave_the_question_open_and_show_both() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, source("SHOP-1"))]).unwrap();
+        give(&mut saved, &[answer(LIMIT, 10, 500, source("SHOP-2"))]).unwrap();
+        let settled = settled(&saved);
+        assert_eq!(ids(&settled.open), [NEGATIVE, LIMIT]);
+        assert_eq!(settled.open[1]["disagreement"], json!(["D-0001", "D-0002"]));
+        assert!(settled.decisions.iter().all(|d| d["disputed"] == true));
+    }
+
+    #[test]
+    fn a_disagreement_reaches_a_question_cited_by_neither_side_alone() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(NEGATIVE, 10, 0, source("SHOP-1"))]).unwrap();
+        give(&mut saved, &[answer(LIMIT, 10, 500, source("SHOP-2"))]).unwrap();
+        assert_eq!(ids(&settled(&saved).open), [NEGATIVE, LIMIT]);
+    }
+
+    #[test]
+    fn the_user_overrules_a_source() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(NEGATIVE, 10, 0, source("SHOP-1"))]).unwrap();
+        give(&mut saved, &[answer(LIMIT, 10, 500, user())]).unwrap();
+        let settled = settled(&saved);
+        assert_eq!(ids(&settled.by_user), [LIMIT]);
+        // The overruled source no longer answers its own question.
+        assert_eq!(ids(&settled.open), [NEGATIVE]);
+        assert_eq!(settled.decisions[0]["overruled"], true);
+    }
+
+    #[test]
+    fn a_replacement_keeps_a_link_and_only_the_user_replaces_the_user() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, user())]).unwrap();
+        let replacing = |origin| {
+            let mut next = answer(LIMIT, 10, 500, origin);
+            next["replaces"] = json!("D-0001");
+            next
+        };
+        assert!(give(&mut saved, &[replacing(source("SHOP-1"))]).is_err());
+        assert!(give(&mut saved, &[replacing(user()), replacing(user())]).is_err());
+        give(&mut saved, &[replacing(user())]).unwrap();
+        assert!(give(&mut saved, &[replacing(user())]).is_err());
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[&2]["replaces"], "D-0001");
+        let settled = settled(&saved);
+        assert_eq!(settled.by_user[0]["decisions"], json!(["D-0002"]));
+        assert_eq!(settled.decisions.len(), 1);
+    }
+
+    #[test]
+    fn a_decision_without_a_question_is_still_listed() {
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, user())]).unwrap();
+        let settled = settle(Vec::new(), &asked(), &saved);
+        assert_eq!(settled.decisions[0]["orphaned"], true);
+    }
+
+    #[test]
+    fn a_question_is_settled_only_by_an_expected_input_it_covers() {
+        let mut saved = Decisions::new();
+        // The second question is listed, but nothing is expected for its input.
+        let mut both = answer(NEGATIVE, -1, 500, user());
+        both["questions"] = json!([NEGATIVE, LIMIT]);
+        assert!(give(&mut saved, &[both]).is_err());
+        assert!(saved.is_empty());
+
+        // The ID now stands for other inputs, as `:2` can after the code changes.
+        give(&mut saved, &[answer(NEGATIVE, -1, 500, user())]).unwrap();
+        let mut moved = asked();
+        moved.get_mut(NEGATIVE).unwrap().inputs = BTreeSet::from(["[-7]".to_owned()]);
+        let settled = settle(vec![json!({"id":NEGATIVE,"state":"open"})], &moved, &saved);
+        assert_eq!(ids(&settled.open), [NEGATIVE]);
+        assert_eq!(settled.decisions[0]["orphaned"], true);
+    }
+
+    #[test]
+    fn saved_decisions_load_again_and_are_never_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        assert!(load(root).unwrap().is_empty());
+        let mut saved = Decisions::new();
+        give(&mut saved, &[answer(LIMIT, 10, 0, user())]).unwrap();
+        let records = saved.clone().into_iter().collect::<Vec<_>>();
+        save(root, &records).unwrap();
+        assert_eq!(load(root).unwrap(), saved);
+
+        // The second record collides, so the first is taken back.
+        let mut again = records.clone();
+        again.insert(0, (2, records[0].1.clone()));
+        assert!(save(root, &again).is_err());
+        let folder = dir.path().join(".mnm/decisions");
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+
+        std::fs::write(folder.join("D-0002.json"), "{}").unwrap();
+        assert!(load(root).is_err());
+        std::fs::remove_file(folder.join("D-0002.json")).unwrap();
+        std::fs::write(folder.join("notes.json"), "{}").unwrap();
+        assert!(load(root).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        std::fs::create_dir(dir.path().join(".mnm")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), dir.path().join(".mnm/decisions")).unwrap();
+        assert!(load(root).is_err());
+        assert!(save(root, &[(1, json!({}))]).is_err());
+        assert_eq!(std::fs::read_dir(elsewhere.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn dates_cross_leap_days() {
+        assert_eq!(date(0), "1970-01-01");
+        assert_eq!(date(11_016), "2000-02-29");
+        assert_eq!(date(11_017), "2000-03-01");
+        assert_eq!(date(20_809), "2026-12-22");
+    }
+}

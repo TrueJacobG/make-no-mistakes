@@ -128,7 +128,27 @@ runs the same exploration and turns it into questions: one for each method, para
  "merged":[[10000],[10001],[2147483647]],"observations":35,"state":"open"}
 ```
 
-you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about. saving answers isn't built yet, so every question is open. expect many: a small parser library gave 182.
+you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about. expect many: a small parser library gave 182.
+
+answer them by sending json back:
+
+```sh
+mnm questions path/to/repo --answer < answers.json
+```
+
+```json
+{"snapshot":"copied from the report","answers":[
+  {"questions":["demo.Shipping.cost(int)#0:negative"],
+   "rule":"Reject negative totals.",
+   "expected":[{"input":[-1],"throws":"java.lang.IllegalArgumentException"}],
+   "origin":{"kind":"user"}}]}
+```
+
+- each answer is saved as a file under `.mnm/decisions/` in your project. commit them. nothing ever deletes one, a new answer can `replaces` an old one by its id.
+- `origin` is `user`, or `source` with a `reference` and a `revision`, like a ticket. they're listed apart. the user wins over a source, two sources that disagree leave the question open.
+- every question an answer settles needs at least one of its inputs in `expected`.
+- if anything is wrong, or the code or the decisions changed since that `snapshot`, nothing is saved.
+- mnm doesn't run your decisions against the code yet. so a decided question can still be wrong in the code, and the report says `decisions_not_rechecked` when nothing is open.
 
 ### reading the result
 
@@ -232,7 +252,7 @@ Look for input 1024, which changes from “1 KiB” to “1,024 B” in an inten
 
 Use `mnm --help` for JSON command discovery or `mnm check --help` for comparison options and exit codes. Both accept `-h` and work without Git, Docker or a checkout.
 
-- `mnm questions [repo] [--fetch]` explores, then prints `questions`, `not_checked` and `counts`. Exit 2 means a method failed or nothing was observed.
+- `mnm questions [repo] [--fetch] [--answer]` explores, then prints open `questions`, `decided_by_user`, `decided_by_source`, `decisions`, `not_checked` and `counts`. `--answer` reads up to 1 MB of JSON from standard input and saves decisions. Exit 2 means a refused answer, a failed method or nothing observed.
 - `mnm explore [repo] [--fetch]` runs the current version alone. A saved batch is reused only by the same MNM build, image, sources and libraries. Progress for anything else is deleted. MNM refuses to use `.mnm/.local` if Git tracks a file in it or a folder there is a link. Exit 2 means a method failed or nothing ran.
 - `mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]` reads local committed revisions. Supply the actual target pair and fully qualified class. No checkout or branch mutation.
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.

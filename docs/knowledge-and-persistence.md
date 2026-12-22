@@ -15,7 +15,7 @@ A useful record lets another agent reconstruct why a claim was accepted, who est
 | `.mnm/baseline/` | Portable comparison manifest and input identities | Share deliberately selected baselines |
 | `.mnm/.local/` | Proposed SQLite index, graphs, raw tool artifacts, generated reports and caches | Local, excluded from version control |
 
-Support keeping all portable verification knowledge in the repository. Storage policy can route approved knowledge categories to an external vault through an agent. Never require committing transient results. MNM does not create any of these yet. Decisions come first, in the proposed [record format](question-records.md#saved-decision).
+Support keeping all portable verification knowledge in the repository. Storage policy can route approved knowledge categories to an external vault through an agent. Never require committing transient results. MNM creates only the decisions so far, one file each, in the [record format](question-records.md#saved-decision).
 
 ## Record design
 

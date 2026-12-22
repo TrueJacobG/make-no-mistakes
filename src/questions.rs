@@ -1,10 +1,18 @@
 //! Turns what `explore` saved into questions about behavior nobody decided on. One question
-//! covers one method, parameter, class of input and outcome.
-use crate::{Result, check::Hints, explore};
+//! covers one method, parameter, class of input and outcome. Saved decisions settle them.
+use crate::{
+    Result,
+    check::Hints,
+    decisions::{self, Asked},
+    explore,
+};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+};
 
-pub const USAGE: &str = "mnm questions [repo] [--fetch]";
+pub const USAGE: &str = "mnm questions [repo] [--fetch] [--answer]";
 const EXAMPLES: usize = 3;
 /// More distinct return values than this for one class of input make a single question.
 const MANY: usize = 3;
@@ -12,8 +20,40 @@ const MANY: usize = 3;
 const TEXT: usize = 200;
 
 pub fn run(args: &[String]) -> Result<Value> {
-    let explored = explore::explored(args, USAGE)?;
-    Ok(report(explored))
+    let answering = args.iter().any(|a| a == "--answer");
+    let args = args
+        .iter()
+        .filter(|a| *a != "--answer")
+        .cloned()
+        .collect::<Vec<_>>();
+    // Read first, so a broken answer is refused before the long run.
+    let answer = answering.then(read_answer).transpose()?;
+    let asking = asking(explore::explored(&args, USAGE)?);
+    let mut saved = decisions::load(&asking.root)?;
+    let mut key = snapshot(&asking.root, &asking.report, &saved)?;
+    let mut new = Vec::new();
+    if let Some(answer) = answer {
+        let today = decisions::today()?;
+        let records = decisions::accept(&answer, &key, &asking.asked, &saved, &today)?;
+        decisions::save(&asking.root, &records)?;
+        new = records.iter().map(|(_, r)| r["id"].clone()).collect();
+        saved = decisions::load(&asking.root)?;
+        key = snapshot(&asking.root, &asking.report, &saved)?;
+    }
+    let mut report = report(asking, &saved, key);
+    if answering {
+        report["saved"] = new.into();
+    }
+    Ok(report)
+}
+
+fn read_answer() -> Result<Value> {
+    let mut bytes = Vec::new();
+    std::io::stdin().take(1_000_001).read_to_end(&mut bytes)?;
+    if bytes.len() > 1_000_000 {
+        return Err("answers exceed 1 MB".into());
+    }
+    serde_json::from_slice(&bytes).map_err(|_| "invalid answer JSON".into())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -473,6 +513,8 @@ fn shown(result: &Value) -> Value {
 struct Question {
     rank: u8,
     value: Value,
+    /// Where each of its observations sits in the method's rows.
+    rows: Vec<usize>,
 }
 
 fn questions(key: &str, method: &Method, hints: &Hints) -> Vec<Question> {
@@ -575,7 +617,8 @@ fn questions(key: &str, method: &Method, hints: &Hints) -> Vec<Question> {
         if method.constructor_parameters > 0 {
             value["constructor_parameters"] = json!(method.constructor_parameters);
         }
-        questions.push(Question { rank, value });
+        let rows = group.rows.clone();
+        questions.push(Question { rank, value, rows });
     }
     questions.sort_by_cached_key(|q| (q.rank, q.value["id"].as_str().map(str::to_owned)));
     questions
@@ -599,32 +642,92 @@ fn not_checked(explored: &Value) -> Vec<Value> {
     all
 }
 
-fn report(explored: explore::Explored) -> Value {
+/// The questions over one exploration, and what an answer to each has to match.
+struct Asking {
+    root: String,
+    report: Value,
+    questions: Vec<Value>,
+    asked: BTreeMap<String, Asked>,
+    observations: usize,
+}
+
+fn asking(explored: explore::Explored) -> Asking {
     let explore::Explored {
+        root,
         report,
         records,
         hints,
     } = explored;
     let methods = methods(&records);
-    let mut questions = methods
-        .iter()
-        .flat_map(|(key, method)| questions(key, method, &hints))
-        .collect::<Vec<_>>();
+    let mut asked = BTreeMap::new();
+    let mut questions = Vec::new();
+    for (key, method) in &methods {
+        for question in self::questions(key, method, &hints) {
+            let id = question.value["id"].as_str().unwrap_or_default().to_owned();
+            let matching = Asked {
+                method: key.clone(),
+                types: method.types.clone(),
+                constructor_parameters: method.constructor_parameters,
+                inputs: question
+                    .rows
+                    .iter()
+                    .filter_map(|&at| decisions::input_key(&method.types, &method.rows[at].input))
+                    .collect(),
+            };
+            asked.insert(id, matching);
+            questions.push(question);
+        }
+    }
     // Exceptions first, then values next to a number in the code, then the rest.
     questions.sort_by_key(|q| q.rank);
-    let observations = methods.values().map(|m| m.rows.len()).sum::<usize>();
+    Asking {
+        root,
+        report,
+        questions: questions.into_iter().map(|q| q.value).collect(),
+        asked,
+        observations: methods.values().map(|m| m.rows.len()).sum(),
+    }
+}
+
+/// Names the sources and the saved decisions, so an answer to an older report is refused.
+fn snapshot(root: &str, explored: &Value, saved: &decisions::Decisions) -> Result<String> {
+    let data = serde_json::to_vec(&("mnm.questions.1", &explored["snapshot"], saved))?;
+    explore::hash(root, &data)
+}
+
+fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Value {
+    let Asking {
+        report,
+        questions,
+        asked,
+        observations,
+        ..
+    } = asking;
+    let settled = decisions::settle(questions, &asked, saved);
+    let decided = settled.by_user.len() + settled.by_source.len();
     let not_checked = not_checked(&report);
+    let status = if !settled.open.is_empty() {
+        "needs_answers"
+    } else if decided > 0 {
+        "decisions_not_rechecked"
+    } else {
+        "inconclusive"
+    };
     json!({
-        "status": if questions.is_empty() { "inconclusive" } else { "needs_answers" },
-        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about",
-        "snapshot":report["snapshot"],
+        "status": status,
+        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; saved decisions are not run against the code",
+        "snapshot":snapshot,
         "progress":report["progress"],
         "partial":report["partial"],
         "numeric_hints_limited":report["numeric_hints_limited"],
         "failed":report["failed"],
-        "counts":{"open":questions.len(),"observations":observations,
+        "counts":{"open":settled.open.len(),"decided_by_user":settled.by_user.len(),
+            "decided_by_source":settled.by_source.len(),"observations":observations,
             "not_checked":not_checked.len()},
-        "questions":questions.into_iter().map(|q| q.value).collect::<Vec<_>>(),
+        "questions":settled.open,
+        "decided_by_user":settled.by_user,
+        "decided_by_source":settled.by_source,
+        "decisions":settled.decisions,
         "not_checked":not_checked,
     })
 }

@@ -28,9 +28,9 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | done | 1.2 |
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | done | 1.1 |
 | [2.2 Turn observations into questions](#22-turn-observations-into-questions) | done | 2.1 |
-| [2.3 Save answers](#23-save-answers) | ready | 2.2 |
-| [2.4 Recheck decisions](#24-recheck-decisions) | waiting | 2.3 |
-| [2.5 Check the protecting test](#25-check-the-protecting-test) | waiting | 2.3 |
+| [2.3 Save answers](#23-save-answers) | done | 2.2 |
+| [2.4 Recheck decisions](#24-recheck-decisions) | ready | 2.3 |
+| [2.5 Check the protecting test](#25-check-the-protecting-test) | ready | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
 | [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
@@ -139,6 +139,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - Two sources that disagree leave the question open and show both.
 - A stale snapshot, an unknown question or a malformed answer changes nothing on disk.
 - A decision can replace an earlier one and keeps a link to it. Nothing is deleted.
+
+**Built.** `mnm questions --answer`, described in the [record format](question-records.md#answer). Decisions are listed and not yet run, which is task 2.4.
 
 ### 2.4 Recheck decisions
 

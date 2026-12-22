@@ -53,7 +53,7 @@ A finished loop means every behavior MNM found has an answer and a test. It does
 
 ## What exists today
 
-`mnm check` samples behavior and compares versions. `mnm audit` inspects tests and can run small mutations. `mnm review` lets an agent tie assertions to documented lines and list questions. `mnm explore` runs the current version alone and saves what each call did. `mnm questions` turns that into questions. No command saves answers or reuses them yet, so every question stays open.
+`mnm check` samples behavior and compares versions. `mnm audit` inspects tests and can run small mutations. `mnm review` lets an agent tie assertions to documented lines and list questions. `mnm explore` runs the current version alone and saves what each call did. `mnm questions` turns that into questions, saves the answers it is given and reuses them on the next run. It does not run a saved decision against the code yet, so nothing is reported as violated, and no test is linked or checked.
 
 ## Still to design
 
@@ -61,4 +61,4 @@ The [record format](question-records.md) has a first proposal for each of these.
 
 - Which observations deserve a question. Hundreds of sampled inputs often describe one or two behaviors.
 - How to recognize the same question after code moves or is renamed.
-- The format an agent uses to pass in sourced answers.
+- Whether the answer format holds up with real tickets as sources.

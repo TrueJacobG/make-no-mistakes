@@ -2973,3 +2973,86 @@ fn questions_ask_about_the_shipping_fixture() {
     assert_eq!(report["counts"]["observations"], covered, "{report}");
     assert_eq!(ask().1["questions"], report["questions"]);
 }
+
+fn answer_in(dir: &std::path::Path, answers: &serde_json::Value) -> serde_json::Value {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(dir)
+        .args(["questions", "--answer"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = answers.to_string();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn answers_become_decisions_and_settle_questions() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Shipping.java",
+        "package demo; public class Shipping { \
+         public static int cost(int total) { return total >= 10000 ? 0 : 500; } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let cost = "demo.Shipping.cost(int)";
+    let negative = format!("{cost}#0:negative");
+    let limit = format!("{cost}#0:limit:10000");
+    let folder = dir.path().join(".mnm/decisions");
+    let answers = |snapshot: &serde_json::Value, origin: serde_json::Value| {
+        serde_json::json!({"snapshot":snapshot,"answers":[
+            {"questions":[negative],"rule":"Reject negative totals.",
+             "expected":[{"input":[-1],"throws":"java.lang.IllegalArgumentException"}],
+             "origin":{"kind":"user"}},
+            {"questions":[limit],"rule":"Orders of 100.00 or more ship free.",
+             "expected":[{"input":[10000],"returns":{"type":"int","value":"0"}}],
+             "origin":origin},
+        ]})
+    };
+
+    // One bad answer keeps the good one from being saved.
+    let refused = answer_in(
+        dir.path(),
+        &answers(&report["snapshot"], serde_json::json!({"kind":"guess"})),
+    );
+    assert_eq!(
+        refused["reason"], "origin.kind is user or source",
+        "{refused}"
+    );
+    assert!(!folder.exists(), "{refused}");
+
+    let source = serde_json::json!({"kind":"source","reference":"SHOP-142","revision":"1"});
+    let answered = answer_in(dir.path(), &answers(&report["snapshot"], source.clone()));
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001", "D-0002"]),
+        "{answered}"
+    );
+    assert!(folder.join("D-0002.json").is_file(), "{answered}");
+    assert_eq!(answered["counts"]["open"], 2, "{answered}");
+    assert_eq!(answered["decided_by_user"][0]["id"], negative.as_str());
+    assert_eq!(answered["decided_by_source"][0]["id"], limit.as_str());
+    assert_ne!(answered["snapshot"], report["snapshot"], "{answered}");
+
+    // The next run remembers, without running the method again.
+    let (_, again) = run_in("questions", dir.path());
+    assert_eq!(again["snapshot"], answered["snapshot"], "{again}");
+    assert_eq!(again["decided_by_user"], answered["decided_by_user"]);
+    assert_eq!(again["decisions"].as_array().unwrap().len(), 2, "{again}");
+
+    let stale = answer_in(dir.path(), &answers(&report["snapshot"], source));
+    assert_eq!(stale["status"], "inconclusive", "{stale}");
+    assert!(
+        stale["reason"].as_str().unwrap().contains("stale"),
+        "{stale}"
+    );
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+}

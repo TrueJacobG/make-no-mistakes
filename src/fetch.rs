@@ -101,9 +101,10 @@ fn secret(path: &str) -> bool {
 }
 
 fn wanted(path: &str) -> bool {
-    path.split('/')
-        .all(|part| !matches!(part, "" | "." | ".." | ".git") && !part.starts_with(".mnm-"))
-        && !secret(path)
+    // `.mnm` is MNM's own. A saved answer must not look like a changed build input.
+    path.split('/').all(|part| {
+        !matches!(part, "" | "." | ".." | ".git" | ".mnm") && !part.starts_with(".mnm-")
+    }) && !secret(path)
 }
 
 /// Reads one side of the comparison: a commit, or the working tree without ignored files.
@@ -438,6 +439,8 @@ mod tests {
         put("ignored.txt");
         fs::create_dir(repo.path().join(".mnm-jars")).unwrap();
         put(".mnm-jars/a.jar");
+        fs::create_dir_all(repo.path().join(".mnm/decisions")).unwrap();
+        put(".mnm/decisions/D-0001.json");
         put("release.jks");
         assert!(!differs_from_head(root).unwrap());
         put("untracked.txt");
