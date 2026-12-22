@@ -317,6 +317,17 @@ pub fn parse(data: &str, inputs: &[i64]) -> Result<Vec<Value>> {
         .collect())
 }
 
+/// The position that stands for static fields among the written inputs. Inputs take 0 to 7.
+pub const STATIC_STATE: usize = 8;
+
+/// Marks what a static write was seen with, ahead of the layout that follows the '/'.
+fn in_one_order(mark: &str, order: char) -> String {
+    match mark.split_once('/') {
+        Some((held, layout)) => format!("{held}{order}/{layout}"),
+        None => mark.to_owned(),
+    }
+}
+
 pub fn parse_observations(
     data: &str,
     inputs: &[i64],
@@ -351,9 +362,16 @@ pub fn parse_observations(
                 for entry in raw.split(',') {
                     let (position, digest) =
                         entry.split_once('=').ok_or("invalid argument digest")?;
-                    let position: usize = position.parse()?;
-                    if position >= 8
-                        || !(matches!(digest, "unread" | "shared") || valid_argument(digest))
+                    // Inputs are numbered. "s" stands for static fields.
+                    let position: usize = if position == "s" {
+                        STATIC_STATE
+                    } else {
+                        match position.parse()? {
+                            input if input < STATIC_STATE => input,
+                            _ => return Err("invalid argument digest".into()),
+                        }
+                    };
+                    if !(matches!(digest, "unread" | "shared") || valid_argument(digest))
                         || arguments.insert(position, digest.to_owned()).is_some()
                     {
                         return Err("invalid argument digest".into());
@@ -475,6 +493,46 @@ pub fn parse_observations(
     }
     if lines.next().is_some() {
         return Err("unexpected helper output".into());
+    }
+    // What a call leaves in a static field can depend on the calls before it.
+    let [forward, backward] = passes.as_mut_slice() else {
+        return Err("unexpected helper output".into());
+    };
+    for (a, b) in forward.iter_mut().zip(backward) {
+        let marks = (
+            a.arguments.get(&STATIC_STATE),
+            b.arguments.get(&STATIC_STATE),
+        );
+        let merged = match marks {
+            (None, None) => continue,
+            (Some(x), Some(y)) if x == y => x.clone(),
+            // A write of the value already there shows in one order only. Which one is kept,
+            // because both versions run the same orders.
+            (Some(x), None) => in_one_order(x, 'f'),
+            (None, Some(y)) => in_one_order(y, 'r'),
+            // The write cannot be compared. The result of the call still is.
+            _ => "unread".into(),
+        };
+        a.arguments.insert(STATIC_STATE, merged.clone());
+        b.arguments.insert(STATIC_STATE, merged);
+    }
+    // A write that depends on the order anywhere, such as a running total, can agree on the
+    // middle call by chance. None of the method's writes are compared then.
+    let ordered = |rows: &[Observation]| {
+        rows.iter().any(|o| {
+            o.arguments
+                .get(&STATIC_STATE)
+                .is_some_and(|d| d == "unread")
+        })
+    };
+    if ordered(&passes[0]) {
+        for mark in passes
+            .iter_mut()
+            .flatten()
+            .filter_map(|o| o.arguments.get_mut(&STATIC_STATE))
+        {
+            *mark = "unread".into();
+        }
     }
     if passes[0] != passes[1] {
         return Err("unstable observations across clean JVM runs".into());
@@ -704,4 +762,35 @@ fn isolation_canary() -> Result<()> {
     assert_eq!(results[0]["value"], "17");
     assert_eq!(results[1]["value"], "23");
     Ok(())
+}
+
+#[test]
+fn keeps_a_static_write_only_when_the_call_order_does_not_change_it() {
+    let (d1, d2) = (
+        "0123456789abcdef0123456789abcdef",
+        "fedcba9876543210fedcba9876543210",
+    );
+    let row = |i: u8, mark: &str| format!("{i}:void::@s={mark}/0123abcd\n");
+    let marks = |lines: [String; 4]| {
+        parse_observations(&lines.concat(), &[0, 1], false, false, false)
+            .unwrap()
+            .iter()
+            .map(|o| o.arguments.get(&STATIC_STATE).cloned())
+            .collect::<Vec<_>>()
+    };
+    // The second order runs call 1 before call 0. Call 0 wrote what was already there.
+    let once = [row(0, d1), "1:void:\n".into(), row(1, d2), row(0, d1)];
+    assert_eq!(
+        marks(once),
+        [
+            Some(format!("{d1}/0123abcd")),
+            Some(format!("{d2}r/0123abcd"))
+        ]
+    );
+    // One call that depends on the order leaves no write of the method to compare.
+    let ordered = [row(0, d1), row(1, d1), row(1, d1), row(0, d2)];
+    assert_eq!(
+        marks(ordered),
+        [Some("unread".into()), Some("unread".into())]
+    );
 }

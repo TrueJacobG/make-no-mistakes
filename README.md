@@ -213,6 +213,10 @@ when a method or constructor takes an object of a class from your code or a libr
 
 an instance method of a public enum is called on every constant, and a report names the constant in `constructor_input`. the constants are shared by all calls to that method, so when a call changes a field of any constant, the method is `inconclusive`. `explore` and `questions` leave enum methods out, because an answer can't state a constant yet.
 
+### static fields
+
+mnm also looks at what a call leaves in the static fields of the method's class and its superclasses. if the two versions write something different, you get `static_state_differs`. when what's written depends on the calls before it, like a running total, mnm can't compare it and the result is `inconclusive`. static fields of other classes, files and printed output are still not looked at.
+
 ### license
 
 [MIT](LICENSE). do what you want with it.

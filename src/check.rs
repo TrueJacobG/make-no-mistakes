@@ -783,8 +783,14 @@ fn compare_rows(
             let has = |o: &Observation| o.arguments.values().any(|digest| digest == mark);
             has(reference) || has(obs)
         };
+        let statics = |o: &Observation| o.arguments.get(&sandbox::STATIC_STATE).cloned();
+        let lost = [statics(reference), statics(obs)].contains(&Some("unread".into()));
         if marked("unread") {
-            gap = Some("an input object could not be read");
+            gap = Some(if lost {
+                "what a call wrote into static fields could not be compared"
+            } else {
+                "an input object could not be read"
+            });
         }
         if marked("shared") {
             gap = Some("a call changed an enum constant, which later calls share");
@@ -797,8 +803,12 @@ fn compare_rows(
             };
             old.split_once('/').map(|d| d.1) != new.split_once('/').map(|d| d.1)
         };
-        if reference.arguments.keys().any(reshaped) {
-            gap = Some("the fields of a changed input object changed");
+        if let Some(position) = reference.arguments.keys().find(|k| reshaped(k)) {
+            gap = Some(if *position == sandbox::STATIC_STATE {
+                "the static fields of a class changed"
+            } else {
+                "the fields of a changed input object changed"
+            });
         }
         let argument_diffs: Vec<usize> = reference
             .arguments
@@ -844,8 +854,14 @@ fn compare_rows(
             if !row_state_diffs.is_empty() {
                 item["state_differences"] = json!(row_state_diffs);
             }
-            if !argument_diffs.is_empty() {
-                item["argument_differences"] = json!(argument_diffs);
+            let (statics, inputs): (Vec<usize>, Vec<usize>) = argument_diffs
+                .iter()
+                .partition(|position| **position == sandbox::STATIC_STATE);
+            if !inputs.is_empty() {
+                item["argument_differences"] = json!(inputs);
+            }
+            if !statics.is_empty() {
+                item["static_state_differs"] = json!(true);
             }
             witness = item;
         }

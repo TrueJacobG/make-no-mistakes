@@ -3970,3 +3970,33 @@ fn listing_an_enum_does_not_run_its_initializer() {
     let report = check_in(dir.path(), &[]).1;
     assert_eq!(report["status"], "difference_observed", "{report}");
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_changed_write_to_a_static_field_is_never_green() {
+    let total = "private static int total; private final int step; \
+         public Counter(int step) { this.step = step; } public void add(int n) { total += n; }";
+    let seen = "private static int seen; public static int of(int n) { seen = n; return n; }";
+    for (body, before, after, expected) in [
+        // What the sum holds depends on the calls before, so it cannot be compared.
+        (total, "total += n", "total -= n", "inconclusive"),
+        (seen, "seen = n", "seen = n + 1", "difference_observed"),
+        (seen, "seen = n", "seen = n + 0", "no_difference_observed"),
+    ] {
+        let source = format!("package demo; public class Counter {{ {body} }}");
+        let dir = committed_project(&[("src/main/java/demo/Counter.java", source.as_str())]);
+        replace_in(
+            dir.path().join("src/main/java/demo/Counter.java"),
+            before,
+            after,
+        );
+        let report = check_in(dir.path(), &[]).1;
+        assert_eq!(report["status"], expected, "{after}: {report}");
+        let witness = report["methods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["smallest_observed"]["static_state_differs"] == true);
+        assert_eq!(witness, expected == "difference_observed", "{report}");
+    }
+}
