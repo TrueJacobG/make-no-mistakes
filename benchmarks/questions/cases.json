@@ -1,0 +1,91 @@
+{
+  "key_sha256": "e8b6e37217800483794991b9371b63b643c9f0f5c72544cff69755cbd683dfd2",
+  "cases": [
+    {
+      "name": "bill-split",
+      "ticket": "cases/bill-split/ticket.md",
+      "documents": ["cases/bill-split/documents/money.md"],
+      "project": "cases/bill-split/project",
+      "commits": null
+    },
+    {
+      "name": "class-waitlist",
+      "ticket": "cases/class-waitlist/ticket.md",
+      "documents": [],
+      "project": "cases/class-waitlist/project",
+      "commits": null
+    },
+    {
+      "name": "comment-removal",
+      "ticket": "cases/comment-removal/ticket.md",
+      "documents": [],
+      "project": "cases/comment-removal/project",
+      "commits": null
+    },
+    {
+      "name": "expense-limits",
+      "ticket": "cases/expense-limits/ticket.md",
+      "documents": ["cases/expense-limits/documents/expense-policy.md"],
+      "project": "cases/expense-limits/project",
+      "commits": null
+    },
+    {
+      "name": "late-fees",
+      "ticket": "cases/late-fees/ticket.md",
+      "documents": ["cases/late-fees/documents/front-desk-handbook.md"],
+      "project": "cases/late-fees/project",
+      "commits": null
+    },
+    {
+      "name": "leaderboard",
+      "ticket": "cases/leaderboard/ticket.md",
+      "documents": [],
+      "project": "cases/leaderboard/project",
+      "commits": null
+    },
+    {
+      "name": "offboarding",
+      "ticket": "cases/offboarding/ticket.md",
+      "documents": [],
+      "project": "cases/offboarding/project",
+      "commits": null
+    },
+    {
+      "name": "plan-change",
+      "ticket": "cases/plan-change/ticket.md",
+      "documents": [],
+      "project": "cases/plan-change/project",
+      "commits": null
+    },
+    {
+      "name": "promo-codes",
+      "ticket": "cases/promo-codes/ticket.md",
+      "documents": [],
+      "project": "cases/promo-codes/project",
+      "commits": null
+    },
+    {
+      "name": "ticket-reopen",
+      "ticket": "cases/ticket-reopen/ticket.md",
+      "documents": ["cases/ticket-reopen/documents/support-agreement.md"],
+      "project": "cases/ticket-reopen/project",
+      "commits": null
+    }
+  ],
+  "rehearsals": [
+    {
+      "name": "parking-fee",
+      "ticket": "cases/parking-fee/ticket.md",
+      "documents": [],
+      "project": "cases/parking-fee/project",
+      "commits": null
+    },
+    {
+      "name": "room-booking",
+      "ticket": "cases/room-booking/ticket.md",
+      "documents": [],
+      "project": "cases/room-booking/project",
+      "commits": null
+    }
+  ]
+}
