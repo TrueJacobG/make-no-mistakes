@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Runs the roles of the question study. The prompts and settings are in prompts.md."""
+
+import argparse
+import json
+import os
+import pathlib
+import random
+import re
+import shlex
+import shutil
+import string
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+IMAGE = "mirror.gcr.io/library/gradle:8.14.3-jdk21"
+MODEL = "claude-opus-5-6"
+EFFORT = "high"
+SECONDS = 20 * 60
+DOLLARS = "10"
+GIT = ["git", "-c", "user.name=study", "-c", "user.email=study@localhost"]
+
+ITEMS = {
+    "type": "object",
+    "required": ["items"],
+    "properties": {"items": {"type": "array", "items": {
+        "type": "object",
+        "required": ["kind", "place", "situation", "happens", "question"],
+        "properties": {
+            "kind": {"enum": ["undecided", "contradiction"]},
+            "place": {"type": "string"},
+            "situation": {"type": "string"},
+            "happens": {"type": "string"},
+            "question": {"type": "string"},
+        },
+    }}},
+}
+
+VERDICTS = {
+    "type": "object",
+    "required": ["verdicts"],
+    "properties": {"verdicts": {"type": "array", "items": {
+        "type": "object",
+        "required": ["id", "verdict", "group"],
+        "properties": {
+            "id": {"type": "integer"},
+            "verdict": {"enum": ["in_key", "contradiction", "already_answered", "repeat", "meaningless", "for_user"]},
+            "entry": {"type": "integer"},
+            "group": {"type": "string"},
+        },
+    }}},
+}
+
+
+def prompt(name, values):
+    page = (HERE / "prompts.md").read_text()
+    section = page.split(f"## Prompt: {name}\n", 1)[1]
+    text = section.split("```text\n", 1)[1].split("\n```", 1)[0]
+    for key, value in values.items():
+        text = text.replace("{" + key + "}", value)
+    return text
+
+
+def sources(name):
+    case = HERE / "cases" / name
+    documents = sorted((case / "documents").glob("*.md"))
+    return {
+        "ticket": (case / "ticket.md").read_text().strip(),
+        "documents": "\n\n".join(path.read_text().strip() for path in documents) or "None.",
+    }
+
+
+def fresh(folder, origin):
+    """A new folder holding a copy of a project."""
+    if folder.exists():
+        sys.exit(f"{folder} exists. A run is never repeated in place; keep it and use another --work.")
+    shutil.copytree(origin, folder / "project")
+    return folder / "project"
+
+
+def box(folder, junit):
+    """Writes the script that is the agent's only way to run code. It lies outside the project."""
+    script = folder / "box"
+    docker = shlex.join([
+        "docker", "run", "--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL",
+        "--security-opt=no-new-privileges", f"--user={os.getuid()}:{os.getgid()}", "--memory=1g",
+        "--memory-swap=1g", "--cpus=2", "--pids-limit=256", "--tmpfs=/tmp:exec,size=256m", "--env=HOME=/tmp",
+        f"--volume={folder / 'project'}:/work", f"--volume={junit}:/junit.jar:ro", "--workdir=/work",
+        IMAGE, "timeout", "120", "bash", "-c",
+    ])
+    test = ('set -e; mkdir /tmp/out; javac --release 21 -cp /junit.jar -d /tmp/out $(find src -name "*.java"); '
+            "java -jar /junit.jar execute -cp /tmp/out --scan-classpath --disable-banner --details=tree")
+    script.write_text(f"""#!/bin/sh
+case "$1" in
+    test) exec {docker} {shlex.quote(test)} ;;
+    sh) shift; exec {docker} "$*" ;;
+    *) echo "usage: box test | box sh '<command>'" >&2; exit 2 ;;
+esac
+""")
+    script.chmod(0o755)
+    return script
+
+
+def agent(folder, text, schema=None, commands=(), tools="Read,Write,Edit,Glob,Grep,Bash"):
+    """One headless run in folder/project. Saves the whole record and returns the final event."""
+    command = [
+        "claude", "-p", "--model", MODEL, "--effort", EFFORT, "--output-format", "stream-json", "--verbose",
+        "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--strict-mcp-config",
+        "--disable-slash-commands", "--no-session-persistence", "--max-budget-usd", DOLLARS, "--tools", tools,
+        "--disallowedTools", "Read(~/DEV/**)", "Read(~/.claude/**)",
+    ]
+    if commands:
+        command += ["--allowedTools", *(f"Bash({allowed}:*)" for allowed in commands)]
+    if schema:
+        command += ["--json-schema", json.dumps(schema)]
+    (folder / "prompt.txt").write_text(text)
+    environment = dict(os.environ, BASH_DEFAULT_TIMEOUT_MS="600000", BASH_MAX_TIMEOUT_MS="600000")
+    with open(folder / "record.jsonl", "w") as record:
+        try:
+            subprocess.run(command, cwd=folder / "project", input=text, stdout=record,
+                           stderr=subprocess.STDOUT, text=True, timeout=SECONDS, env=environment)
+        except subprocess.TimeoutExpired:
+            (folder / "failed.txt").write_text("time limit\n")
+            sys.exit(f"{folder.name}: time limit")
+    result = None
+    for line in (folder / "record.jsonl").read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            result = event
+    if result is None or result.get("is_error"):
+        (folder / "failed.txt").write_text("no result\n")
+        sys.exit(f"{folder.name}: no result, see {folder / 'record.jsonl'}")
+    (folder / "result.json").write_text(json.dumps(result, indent=2))
+    return result
+
+
+def build(options):
+    case = options.work / options.name
+    project = fresh(case / "builder", HERE / "cases" / options.name / "project")
+    for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "Starting project"]):
+        subprocess.run([*GIT, "-C", str(project), *step], check=True)
+    script = box(project.parent, options.junit)
+    agent(project.parent, prompt("builder", {**sources(options.name), "box": str(script)}), commands=[str(script)])
+    for step in (["add", "-A"], ["commit", "-qm", "Implement the ticket"]):
+        subprocess.run([*GIT, "-C", str(project), *step], check=True)
+    print(project)
+
+
+def observe(options):
+    """Saves MNM's own report, apart from what any agent makes of it."""
+    case = options.work / options.name
+    project = fresh(case / "observe", case / "builder" / "project")
+    ran = subprocess.run([str(options.mnm), "questions", "--changes"], cwd=project, capture_output=True, text=True)
+    (project.parent / "report.json").write_text(ran.stdout)
+    (project.parent / "stderr.txt").write_text(ran.stderr)
+    print(f"mnm exit {ran.returncode}: {project.parent / 'report.json'}")
+
+
+def review(options):
+    case = options.work / options.name
+    project = fresh(case / f"{options.arm}{options.run}", case / "builder" / "project")
+    script = box(project.parent, options.junit)
+    values = {**sources(options.name), "box": str(script)}
+    text = prompt("review", values)
+    commands = [str(script), "git log", "git diff", "git show"]
+    if options.arm == "B":
+        if not options.mnm:
+            sys.exit("B needs --mnm")
+        text += "\n\n" + prompt("with MNM", {"mnm": str(options.mnm)})
+        commands.append(f"{options.mnm} questions")
+    agent(project.parent, text, schema=ITEMS, commands=commands)
+    print(project.parent / "result.json")
+
+
+def key_section(key, name):
+    """The part of the key under the heading of one case, heading included."""
+    found = re.search(rf"^## [^\n]*: {re.escape(name)}\b.*?(?=^## |\Z)", key, re.MULTILINE | re.DOTALL)
+    if not found:
+        sys.exit(f"the key has no section for {name}")
+    return found.group(0)
+
+
+def judge(options):
+    case = options.work / options.name
+    runs = sorted(path for path in case.iterdir() if path.name[:1] in "AB" and (path / "result.json").exists())
+    if len(runs) != 6 and not options.partial:
+        sys.exit(f"{len(runs)} of 6 runs finished. Use --partial only for a rehearsal.")
+    letters = random.SystemRandom().sample(string.ascii_uppercase, len(runs))
+    findings, origin = [], {}
+    for letter, path in zip(letters, runs):
+        result = json.loads((path / "result.json").read_text())
+        for item in (result.get("structured_output") or {}).get("items", []):
+            findings.append({"run": letter, **item})
+    random.SystemRandom().shuffle(findings)
+    names = dict(zip(letters, (path.name for path in runs)))
+    for number, item in enumerate(findings, 1):
+        item["id"] = number
+        origin[number] = names[item["run"]]
+    case_key = key_section(options.key.read_text(), options.name)
+    project = fresh(case / "judge", case / "builder" / "project")
+    (project.parent / "findings.json").write_text(json.dumps(findings, indent=2))
+    text = prompt("judge", {**sources(options.name), "key": case_key.strip(),
+                            "findings": json.dumps(findings, indent=2)})
+    agent(project.parent, text, schema=VERDICTS, tools="Read,Glob,Grep")
+    (case / "origin.json").write_text(json.dumps(origin, indent=2))
+    print(project.parent / "result.json")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    steps = parser.add_subparsers(dest="step", required=True)
+    for step in (build, observe, review, judge):
+        one = steps.add_parser(step.__name__)
+        one.set_defaults(step_function=step)
+        one.add_argument("name")
+        if step is review:
+            one.add_argument("arm", choices=["A", "B"])
+            one.add_argument("run", type=int, choices=[1, 2, 3])
+        one.add_argument("--work", type=pathlib.Path, required=True)
+        if step in (build, review):
+            one.add_argument("--junit", type=pathlib.Path, required=True)
+        if step in (observe, review):
+            one.add_argument("--mnm", type=pathlib.Path, required=step is observe)
+        if step is judge:
+            one.add_argument("--key", type=pathlib.Path, required=True)
+            one.add_argument("--partial", action="store_true")
+    options = parser.parse_args()
+    options.work = options.work.expanduser().resolve()
+    if options.work.is_relative_to(pathlib.Path.home() / "DEV"):
+        sys.exit("--work must lie outside ~/DEV, which the agents cannot read")
+    for name in ("junit", "mnm", "key"):
+        if getattr(options, name, None):
+            setattr(options, name, getattr(options, name).expanduser().resolve())
+    options.step_function(options)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,6 @@
 # Question study protocol
 
-**Status.** Written on 2026-12-22 before any case exists. Nothing has run. Tasks 2.8 and 2.9 in the [work plan](../../docs/work-plan.md#28-write-the-study-cases) carry it out.
+**Status.** Written on 2026-12-22. The [cases](cases.json) are written and no scored case has run. Tasks 2.8 and 2.9 in the [work plan](../../docs/work-plan.md#28-write-the-study-cases) carry it out. Three points were settled with the user after the cases were written and before any run: each case has a starting project, when the judge gets the key, and what counts as a repeat.
 
 **Question.** When an AI writes a change, do MNM's questions find gaps that matter and that an agent does not find when simply asked to look for them?
 
@@ -12,7 +12,7 @@ The [first run of the loop](../loop/brigadier/README.md) could not answer this. 
 
 ## Cases
 
-Ten changes to small plain Java projects, each built from a ticket.
+Ten changes to small plain Java projects, each built from a ticket. Each case has a small starting project, written with the ticket, so that the change is made to code that already exists.
 
 - **Eight tickets with gaps.** Each leaves out at least one thing a user would care about, the way real tickets do. The ticket never hints that something is missing.
 - **Two complete tickets.** These are controls. A question about them is probably noise.
@@ -30,8 +30,9 @@ For each case the key lists every known gap: the behavior, an input that shows i
 
 1. The agent that writes the tickets writes the key.
 2. The user approves the tickets and the key, and corrects what they would have wanted. This is the only time the user is needed before the results.
-3. Keep the key outside this repository and out of reach of every other agent in the study. Commit only its SHA-256, in `cases.json`.
-4. Publish the key with the results.
+3. Keep the key outside this repository and out of reach of the builder, A and B. Commit only its SHA-256, in `cases.json`.
+4. The judge needs the key. Give it only to a new judge, and only after every run of A and B is finished.
+5. Publish the key with the results.
 
 ## Running
 
@@ -63,6 +64,8 @@ Rewrite each reported item in one plain format, remove the mention of MNM and sh
 
 The user judges items that are not in the key, still without knowing where they came from. Count a gap once however many items describe it. Real gaps and contradictions are both **useful**. The other two verdicts are **noise** for the threshold below, and are reported apart.
 
+An item is “repeated” only when the same run reports it twice. The same finding in another of the three runs is not noise. B's share of noise is counted over the items of all its runs.
+
 ## What the result decides
 
 Set before any case was written. “B only” means useful items that B found and A did not, over all ten cases. Noise is the share of B's items that are noise. Read the table from the top and use the first row that fits.
@@ -82,8 +85,9 @@ Ten cases show whether to go on. They do not show how well MNM works in general.
 | File | Content |
 |---|---|
 | `cases.json` | One entry per case with the ticket's path and the commits, and the hash of the key. Which cases are controls stays in the key until the results are published. |
-| `cases/` | Tickets and documents |
+| `cases/` | Tickets, documents and starting projects |
 | `prompts.md` | Exact prompts, model and settings |
+| `run.py` | Runs each role with those prompts |
 | `results.json` | Every item with its case, arm, run and verdict, and whether MNM observed the code |
 | `summary.md` | The totals, the row of the table that applies, every missed gap and what surprised you |
 
