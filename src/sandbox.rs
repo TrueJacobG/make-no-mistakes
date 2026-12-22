@@ -93,14 +93,17 @@ for run in 1 2; do
 done
 "#;
 pub fn image() -> Result<String> {
+    local(IMAGE).ok_or_else(|| "isolation unavailable: pull the required Gradle image first".into())
+}
+
+/// The ID of an image that is already on this machine.
+pub fn local(tag: &str) -> Option<String> {
     let output = Command::new("docker")
-        .args(["image", "inspect", "--format", "{{.Id}}", IMAGE])
-        .output()?;
-    let id = String::from_utf8(output.stdout)?.trim().to_owned();
-    if !output.status.success() || !id.starts_with("sha256:") {
-        return Err("isolation unavailable: pull the required Gradle image first".into());
-    }
-    Ok(id)
+        .args(["image", "inspect", "--format", "{{.Id}}", tag])
+        .output()
+        .ok()?;
+    let id = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+    (output.status.success() && id.starts_with("sha256:")).then_some(id)
 }
 
 pub fn execute(dir: &Path, target: &Target, inputs: &[i64], image: &str) -> Result<Vec<Value>> {
