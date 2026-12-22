@@ -34,6 +34,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
 | [3.x Normal Java code](#step-3-normal-java-code) | waiting | 1.3 sets the order |
+| [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
 
 ## Step 1: measure
@@ -199,6 +200,19 @@ These are not split into tasks yet. Split each one here before starting it, usin
 | 5. RabbitMQ | How to tell that a consumer has finished | One consumer. Deliver a message twice and ask about the second result. |
 | 6. Failures | Which failures can be injected repeatably | A database error after a message was sent |
 | 7. Final check | The projects, the planted bugs and the passing score, agreed with the user before running | A written protocol |
+
+## Estimate an audit
+
+**Problem.** Nobody can tell how long an audit will take before starting it.
+
+**Build.** `mnm estimate-audit`. Count the lines and methods an audit would cover and print a rough time range, such as “about 5–15 min”, for a full audit and for an incremental one. For each, give the time MNM's commands take and the time an agent needs to read the findings and settle open questions (Q70). Build it when the whole audit exists. Until then the agent's part could only be a guess.
+
+**Done when**
+
+- It runs no project code and finishes much faster than the audit it estimates.
+- The full estimate counts the whole repository. The incremental one counts what the branch changes against its target.
+- The ranges come from recorded runs, and the output says how many. Parts it cannot estimate are listed.
+- A recorded run that falls outside its range is kept as evidence for the next version.
 
 ## Decisions only the user can make
 
