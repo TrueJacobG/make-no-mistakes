@@ -1,6 +1,6 @@
 # Roadmap and handoff
 
-**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [reach count](../benchmarks/reach/summary.md) has run, so step 1 is done. The [question loop](question-loop.md) is partly built: `mnm explore` and `mnm questions` work and answers are saved and rechecked, a linked test can be checked, and a branch can be asked about alone. The loop is not yet proven end to end. No other study has run.
+**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [reach count](../benchmarks/reach/summary.md) has run, so step 1 is done. The [question loop](question-loop.md) is partly built: `mnm explore` and `mnm questions` work and answers are saved and rechecked, a linked test can be checked, and a branch can be asked about alone. It has [run on one library](../benchmarks/loop/brigadier/README.md), where 25 of 200 questions are still open, so step 2 is not done. No other study has run.
 
 The [work plan](work-plan.md) splits the steps into tasks and shows what is ready to start.
 

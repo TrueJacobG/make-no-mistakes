@@ -25,7 +25,18 @@ Move reliable repeatable reasoning into MNM when feasible. Agents should cite su
 7. Within the authorized delivery boundary, add missing meaningful protection, reproduce the issue, apply the correction and verify the result. Preserve evidence of the original distinguishing case. Do not weaken tests to make the run pass.
 8. Compare against the original baseline. Summarize new findings, unresolved assumptions, older debt, acknowledged risks and remaining opportunities separately. Update approved knowledge stores without publishing private content.
 
-For steps 4 and 5, two commands are implemented today. [`mnm review`](test-auditing.md#review-against-documentation) lists assertion locations and citable documentation lines, then checks the structure of the agent's verdicts and questions. `mnm questions --answer` saves what the user or a source decided about observed behavior, in the [answer format](question-records.md#answer). Only send `"kind": "user"` for something the user actually answered.
+For steps 4 and 5, two commands are implemented today. [`mnm review`](test-auditing.md#review-against-documentation) lists assertion locations and citable documentation lines, then checks the structure of the agent's verdicts and questions. `mnm questions` asks about observed behavior, and `--answer` saves what the user or a source decided, in the [answer format](question-records.md#answer). Only send `"kind": "user"` for something the user actually answered.
+
+The loop for a repository:
+
+```sh
+mnm questions path/to/repo
+mnm questions path/to/repo --answer < answers.json
+mnm questions path/to/repo --changes
+mnm questions path/to/repo --protection
+```
+
+The first command asks about everything MNM can run. Answer from the sources you collected, then ask the user about the rest. After a change, `--changes` asks only about what differs. `--protection` checks the tests that decisions name, and works only where they need no outside libraries. The [run on brigadier](../benchmarks/loop/brigadier/README.md) shows what this looks like on a real library, including what it could not check.
 
 ## Example decision request
 
