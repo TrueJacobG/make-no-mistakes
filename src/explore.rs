@@ -256,6 +256,9 @@ fn record(key: &str, observed: &Observed) -> Value {
         {
             out["not_run"] = json!("constructor threw on all sampled inputs");
         }
+        Ok(_) if observed.constant => {
+            out["not_run"] = json!("runs on an enum constant, which an answer cannot state yet");
+        }
         // A saved answer holds plain values only, so it can neither give an object nor expect one.
         Ok(_)
             if cases

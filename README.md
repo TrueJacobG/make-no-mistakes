@@ -23,7 +23,7 @@ where it's going: ai writes the code and the tests, everything is green, and you
 ### what works (and what doesn't)
 
 - works: small gradle java libraries, single or multi-module. outside libraries need `--fetch`
-- it checks public static methods (1 to 4 params), public constructors (1 to 4 params, including Java records), and public instance methods on public concrete classes with a supported public constructor (0 to 4 params, including `void`, preferring the simplest constructor). supported params: the 8 primitives and their boxed types, `String`, enums, `byte[]`, `ByteBuffer` and [objects mnm can build](#built-objects) from those. what a call writes into a `byte[]`, `ByteBuffer` or built object is compared too. a method may also [return an object](#returned-objects) of your code or a library
+- it checks public static methods (1 to 4 params), public constructors (1 to 4 params, including Java records), public instance methods on public concrete classes with a supported public constructor (0 to 4 params, including `void`, preferring the simplest constructor), and public methods of public enums, [called on each constant](#enum-methods). supported params: the 8 primitives and their boxed types, `String`, enums, `byte[]`, `ByteBuffer` and [objects mnm can build](#built-objects) from those. what a call writes into a `byte[]`, `ByteBuffer` or built object is compared too. a method may also [return an object](#returned-objects) of your code or a library
 - doesn't (yet): spring, databases, collections, objects made out of other objects, all of that
 - without `--fetch`, a module that needs an outside library is skipped and listed
 - if you changed a method, a field or a class and mnm couldn't verify it, the result is never "no difference". usually it's `inconclusive`, and you get the list in `unverified_changes`. comments and formatting don't count. after each instance-method call mnm hashes each receiver field (never printing raw field values). if a field is unreadable or the field set changed, equal outputs don't cover the change, and methods left out by the run budget appear in `not_run`
@@ -187,7 +187,7 @@ a skipped member lists every reason that applies:
 | `not_public` | the method or constructor isn't public |
 | `owner_not_public` | its class or an enclosing class isn't public |
 | `owner_abstract` | needs an object of an abstract class or interface |
-| `enum_receiver` | needs an enum constant |
+| `enum_receiver` | an enum's constructor, or a method inside one constant's body that the enum doesn't declare |
 | `no_supported_constructor` | no public constructor takes only supported types |
 | `constructor_without_parameters` | a constructor with nothing to vary |
 | `too_many_parameters` | more than four |
@@ -208,6 +208,10 @@ when a method returns an object of a class from your code or a library, mnm comp
 ### built objects
 
 when a method or constructor takes an object of a class from your code or a library, mnm makes one with its simplest public constructor that takes only primitives, boxed types, `String` or enums, up to four of them. null is tried too. objects inside objects aren't built. if a call changes the object, `argument_differences` says which one. the method is `inconclusive` when no compared call got a real object, for example because the constructor refused every value, when the object can't be read afterwards, or when both versions change it and its class declares other fields than before. `explore` and `questions` leave these methods out, because an answer can't state an object yet.
+
+### enum methods
+
+an instance method of a public enum is called on every constant, and a report names the constant in `constructor_input`. the constants are shared by all calls to that method, so when a call changes a field of any constant, the method is `inconclusive`. `explore` and `questions` leave enum methods out, because an answer can't state a constant yet.
 
 ### license
 

@@ -2734,7 +2734,7 @@ public class Box {
         "demo.Box.spread(String[]) skipped parameter_type:java.lang.String[]",
         "demo.Broken.f(int) not_compiled",
         "demo.Mode.<init>() skipped not_public enum_receiver constructor_without_parameters",
-        "demo.Mode.rank(int) skipped enum_receiver no_supported_constructor",
+        "demo.Mode.rank(int) compared",
         "demo.Shape.sides(int) skipped owner_abstract",
     ];
     expected.sort();
@@ -3835,4 +3835,138 @@ fn a_changed_overload_that_cannot_be_run_is_never_green() {
         serde_json::json!(["demo.Checks.map(Status)"]),
         "{report}"
     );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn methods_of_an_enum_run_on_each_constant() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Level.java",
+            "package demo; public enum Level { LOW, HIGH; \
+             public int over(int n) { return n > 10 ? 1 : 0; } }",
+        ),
+        (
+            "src/main/java/demo/Op.java",
+            "package demo; public enum Op { \
+             ADD { public int apply(int a) { return a + 1; } }, \
+             SUB { public int apply(int a) { return a - 1; } }; \
+             public abstract int apply(int a); }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Level.java"),
+        "> 10",
+        ">= 10",
+    );
+    replace_in(
+        dir.path().join("src/main/java/demo/Op.java"),
+        "a + 1",
+        "a + 2",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    let method = |name: &str| {
+        let all = report["methods"].as_array().unwrap();
+        let found = all.iter().find(|r| r["method"] == name);
+        found.unwrap_or_else(|| panic!("{report}")).clone()
+    };
+    let over = method("demo.Level.over(int)");
+    assert_eq!(over["status"], "difference_observed", "{report}");
+    assert_eq!(over["receiver"], "enum constant", "{report}");
+    let witness = &over["smallest_observed"];
+    assert_eq!(witness["constructor_input"], "LOW", "{report}");
+    assert_eq!(witness["input"], 10, "{report}");
+    let apply = method("demo.Op.apply(int)");
+    assert_eq!(apply["status"], "difference_observed", "{report}");
+    assert_eq!(
+        apply["smallest_observed"]["constructor_input"], "ADD",
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_enum_method_that_keeps_state_is_never_green() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Tally.java",
+        "package demo; public enum Tally { ONE; private int n; \
+         public int next(int k) { int v = 1; n += 1; return n; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Tally.java"),
+        "v = 1",
+        "v = 2",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_ne!(report["status"], "no_difference_observed", "{report}");
+    let changed = report["changed_members"].as_array().unwrap();
+    assert!(
+        changed.iter().all(|m| m["result"] != "compared"),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_leaves_out_what_runs_on_an_enum_constant() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Level.java",
+        "package demo; public enum Level { LOW; public int over(int n) { return n; } }",
+    )]);
+    let report = explore_in(dir.path()).1;
+    let left = report["not_run"].as_array().unwrap();
+    assert_eq!(left.len(), 1, "{report}");
+    assert_eq!(
+        left[0]["reason"], "runs on an enum constant, which an answer cannot state yet",
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_call_that_changes_an_enum_constant_is_never_green() {
+    // The field ends up the same after every call, so both orders agree.
+    let dir = committed_project(&[(
+        "src/main/java/demo/Seen.java",
+        "package demo; public enum Seen { ONE; private boolean seen; \
+         public int mark(int k) { int v = 1; seen = true; return k; } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Seen.java"),
+        "v = 1",
+        "v = 2",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    let found = &report["methods"][0];
+    assert_eq!(found["method"], "demo.Seen.mark(int)", "{report}");
+    assert_eq!(
+        found["reason"], "a call changed an enum constant, which later calls share",
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn listing_an_enum_does_not_run_its_initializer() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Config.java",
+            "package demo; public enum Config { A; \
+             static { if (A != null) throw new IllegalStateException(); } \
+             public int get(int n) { return n; } }",
+        ),
+        (
+            "src/main/java/demo/Twice.java",
+            "package demo; public class Twice { private Twice() {} \
+             public static int of(int n) { return 2 * n; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Twice.java"),
+        "2 * n",
+        "3 * n",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
 }
