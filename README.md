@@ -255,7 +255,7 @@ MNM should identify 100, find callers that can supply it, audit the unchanged te
 | Building the next steps | [Question records](docs/question-records.md) · [First version](docs/mvp-architecture.md) · [Decision register Q1–Q70](docs/decisions/index.md) · [Requirements](docs/product-requirements.md) · [Persistent knowledge](docs/knowledge-and-persistence.md) · [Acceptance matrix](docs/acceptance.md) |
 | Determining whether to trust a change | [Verification](docs/verification-model.md) · [Test auditing](docs/test-auditing.md) · [Incremental analysis](docs/incremental-analysis.md) |
 | Using MNM from an agent | [Agent workflow](docs/agent-integration.md) · [FF integration](docs/ff-integration.md) · [CLI and configuration](docs/configuration.md) |
-| Measuring MNM on real projects | [Reach count protocol](benchmarks/reach/README.md) · [Question study](docs/experiments.md#question-study) · [Open source contributions](docs/open-source.md) |
+| Measuring MNM on real projects | [Reach count results](benchmarks/reach/summary.md) · [Reach count protocol](benchmarks/reach/README.md) · [Question study](docs/experiments.md#question-study) · [Open source contributions](docs/open-source.md) |
 | Checking terminology | [Glossary](docs/glossary.md) · [Worked example](docs/reference-scenario.md) |
 | Later, not needed to finish Java | [Architecture](docs/architecture.md) · [Behavior analysis](docs/behavioral-analysis.md) · [Application models](docs/application-models.md) · [Simplification](docs/simplification.md) · [Technical research](docs/technical-research.md) |
 
@@ -282,4 +282,4 @@ Do not vendor a JDK or prebuilt application binaries. Document exact supported v
 
 ### Next milestone
 
-Run the [reach count](benchmarks/reach/README.md) on small open source projects to learn how much ordinary code MNM can compare. Then build the [question loop](docs/question-loop.md) for plain methods. The [work plan](docs/work-plan.md) splits this into tasks, and the [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.
+The [reach count](benchmarks/reach/summary.md) showed that MNM reaches little of ordinary code yet, mostly because projects do not build. Next, finish the [question loop](docs/question-loop.md) for plain methods: `mnm questions` asks, and saving answers is the next task. The [work plan](docs/work-plan.md) splits this into tasks, and the [roadmap](docs/roadmap.md) lists every step until Java is finished. The earlier 0A study was [replaced](docs/decisions/index.md) before it ran.

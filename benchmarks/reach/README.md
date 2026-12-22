@@ -1,6 +1,6 @@
 # Reach count protocol
 
-**Status.** Written before any run. The commits are recorded from Git history. No project here has been built or measured. Tasks 1.1 to 1.3 in the [work plan](../../docs/work-plan.md) carry it out.
+**Status.** Written before any run. The commits are recorded from Git history. Both runs have since happened, and [summary.md](summary.md) reports them. Tasks 1.1 to 1.3 in the [work plan](../../docs/work-plan.md) carry it out.
 
 **Question.** On ordinary code, how many changed methods can MNM compare, and what stops it on the rest?
 

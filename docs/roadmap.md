@@ -1,6 +1,6 @@
 # Roadmap and handoff
 
-**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [question loop](question-loop.md) is not built. No study has run.
+**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [reach count](../benchmarks/reach/summary.md) has run, so step 1 is done. The [question loop](question-loop.md) is partly built: `mnm explore` and `mnm questions` work, and no answer is saved yet. No other study has run.
 
 The [work plan](work-plan.md) splits the steps into tasks and shows what is ready to start.
 
@@ -12,7 +12,7 @@ Java comes first and gets finished before another language starts (Q66). Until t
 |---|---|---|
 | 1. Measure | The [reach count](experiments.md#reach-count) on small open source projects | We know how many changed methods MNM can compare and what blocks the rest |
 | 2. Question loop | Find undecided behavior, look up or ask for an answer, save it and check the test that protects it. Whole repository and branch, plain methods only. | A small library reaches zero open questions, and a later change that breaks a decision is reported |
-| 3. Normal Java code | Collections, `BigDecimal`, dates, nested objects, and running tests that use outside libraries or several modules | The main blockers from step 1 are gone |
+| 3. Normal Java code | In the order the reach count gave: building real projects, objects, files and paths, collections, then `BigDecimal`, dates and tests that use outside libraries or several modules | The main blockers from step 1 are gone |
 | 4. Spring, Postgres, Liquibase | Start the application against a disposable database. Send requests and check responses and stored rows. | A small Spring application reaches zero open questions for its HTTP and database behavior |
 | 5. RabbitMQ | Send messages, including duplicates and redelivery. Check consumers and published messages. | The same, for its messaging behavior |
 | 6. Failures | Timeouts, partial success, rollback after an external effect, and two requests at once | Each supported failure is either decided and tested or listed as open |

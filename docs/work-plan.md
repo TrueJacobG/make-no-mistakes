@@ -25,7 +25,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 |---|---|---|
 | [1.1 Say why a method was skipped](#11-say-why-a-method-was-skipped) | done | Nothing |
 | [1.2 Reach counter](#12-reach-counter) | done | 1.1 set the report fields |
-| [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | ready | 1.2 |
+| [1.3 Run and publish the reach count](#13-run-and-publish-the-reach-count) | done | 1.2 |
 | [2.1 Run a whole repository without a reference](#21-run-a-whole-repository-without-a-reference) | done | 1.1 |
 | [2.2 Turn observations into questions](#22-turn-observations-into-questions) | done | 2.1 |
 | [2.3 Save answers](#23-save-answers) | ready | 2.2 |
@@ -33,7 +33,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | waiting | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | waiting | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.5, 2.6 |
-| [3.x Normal Java code](#step-3-normal-java-code) | waiting | 1.3 sets the order |
+| [3.x Normal Java code](#step-3-normal-java-code) | ready, in the order given there | 1.3 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
 
@@ -92,6 +92,8 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 - Results for all five projects are in `benchmarks/reach/`, including those where nothing worked.
 - A summary ranks the reasons by how many changed methods each one blocks.
 - [Step 3](#step-3-normal-java-code) is reordered to match, and the roadmap status is updated.
+
+**Built.** The [summary](../benchmarks/reach/summary.md) and both results files.
 
 ## Step 2: question loop
 
@@ -183,18 +185,20 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ## Step 3: normal Java code
 
-Task 1.3 decides the order. These are the known gaps in the current code.
+The [reach count](../benchmarks/reach/summary.md) sets this order. Take the gaps from the top. "Members" counts the skipped members each one blocked, out of 86 in two projects, and they overlap.
 
-| Gap | Where it stops today |
-|---|---|
-| Lists, sets, maps, `Optional`, and arrays other than `byte[]` | `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs` |
-| `BigDecimal`, `BigInteger`, `UUID`, dates and times | The same places |
-| Objects as parameters, and constructors that need them | `supportedConstructor`, `simplestConstructor` |
-| Objects as results | `returns` in `java/Probe.java`. Receiver state and byte arguments are already digested, which may be reusable. |
-| Methods on enum constants | `simplestConstructor` returns nothing for an enum |
-| Code written by annotation processors, such as Lombok | `java/Build.java` compiles with `-proc:none` on purpose. A processor is untrusted code, so this needs a design that keeps [isolation](execution-isolation.md). |
-| Tests with outside libraries or several modules | `run` in `src/junit.rs` refuses them |
-| Resources and generated sources | Never staged |
+| Order | Gap | Members | Where it stops today |
+|---|---|---|---|
+| 1 | Building the project. Report why a fetch failed, keep what compiles without it, and fetch with a Gradle that fits the project. | Not counted: 3 of 5 projects gave no member list | `SCRIPT` in `src/fetch.rs` drops Gradle's output and runs the image's Gradle |
+| 2 | Objects as parameters and results, constructors that need them, and methods on enum constants | 42, and 17 need nothing else | `supportedConstructor`, `simplestConstructor` and `returns` in `java/Probe.java`. `simplestConstructor` returns nothing for an enum. Receiver state and byte arguments are already digested, which may be reusable. |
+| 3 | Files, paths and streams, with `void` methods that only write them | 48, and 8 need nothing but files and `void` | New. `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs`. What was written must be compared. |
+| 4 | Lists, sets, maps, `Optional`, and arrays other than `byte[]` | 12 | The same places |
+| 5 | `BigDecimal`, `BigInteger`, `UUID`, dates and times | None in this count | The same places |
+| 6 | Code written by annotation processors, such as Lombok | None in this count | `java/Build.java` compiles with `-proc:none` on purpose. A processor is untrusted code, so this needs a design that keeps [isolation](execution-isolation.md). |
+| 7 | Tests with outside libraries or several modules | Not counted | `run` in `src/junit.rs` refuses them |
+| 8 | Resources and generated sources | Not counted | Never staged |
+
+41 members were also blocked because they are not public. That waits for a [decision](#decisions-only-the-user-can-make).
 
 For each new type decide how it is built, compared, shown and shortened, and add it to [input generation](input-generation.md) and [comparison](comparison.md). A type is supported only when results that differ are reported as different and equal ones are not.
 
@@ -228,6 +232,7 @@ These are not split into tasks yet. Split each one here before starting it, usin
 
 | Decision | Needed by | Until then |
 |---|---|---|
+| Whether MNM calls methods that are not public | Step 3 | It calls public ones and reaches the others only through them |
 | The passing score for the final check | Step 7 | Do not run it |
 
 Ask these in plain words with an example. Record the answer in the [decision register](decisions/index.md).
