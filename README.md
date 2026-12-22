@@ -93,6 +93,15 @@ mnm audit --junit4 --mutate 3 path/to/repo
 
 Both commands run trusted project code. `--assertions` counts how often individual assertion statements complete in disposable test copies. `--mutate 3` also tries up to three one-operator production changes. Either option works with either runner. The [experiment report](docs/test-auditing.md#assertion-tracing-and-mutation) links failed assertions to source lines without printing expected or actual values. A surviving mutation deserves investigation. A passing assertion can still encode the wrong rule.
 
+### is the expected value even right?
+
+```sh
+mnm review path/to/repo
+mnm review path/to/repo --assess < assessment.json
+```
+
+mnm lists every assertion it recognizes and the doc lines your agent can cite. your agent reads them, says `supported`, `conflict` or `unclear`, and mnm checks the citations point at real lines. it can't check the agent read them right, and it never authorizes a test change. [the format](docs/test-auditing.md#review-against-documentation).
+
 ### reading the result
 
 you get json. look at:

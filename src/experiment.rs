@@ -16,7 +16,7 @@ pub fn clean(summary: &Value) -> bool {
             .all(|k| summary.get(*k).is_none_or(|v| v == 0))
 }
 
-fn walk(
+pub(crate) fn walk(
     n: Node<'_>,
     depth: usize,
     visit: &mut impl FnMut(Node<'_>) -> Outcome<bool>,
@@ -33,7 +33,7 @@ fn walk(
     Ok(())
 }
 
-fn statement<'a>(n: Node<'_>, src: &'a str) -> Option<&'a str> {
+pub(crate) fn statement<'a>(n: Node<'_>, src: &'a str) -> Option<(&'a str, usize)> {
     if n.kind() != "expression_statement" {
         return None;
     }
@@ -41,7 +41,7 @@ fn statement<'a>(n: Node<'_>, src: &'a str) -> Option<&'a str> {
     while expr.kind() == "method_invocation" {
         let name = &src[expr.child_by_field_name("name")?.byte_range()];
         if test_signals::recognized(name) && name != "fail" {
-            return Some(name);
+            return Some((name, expr.id()));
         }
         expr = expr.child_by_field_name("object")?;
     }
@@ -60,7 +60,7 @@ fn instrument(parser: &mut Parser, tests: &mut Snapshot) -> Outcome<Vec<Value>> 
         let mut edited = String::new();
         let mut start = 0;
         walk(tree.root_node(), 0, &mut |node| {
-            let Some(name) = statement(node, src) else {
+            let Some((name, _)) = statement(node, src) else {
                 return Ok(true);
             };
             let id = sites.len();

@@ -1894,3 +1894,211 @@ fn failed_cross_run_preserves_candidate_traces() {
     assert_eq!(r["status"], "inconclusive");
     assert_eq!(r["experiment"]["assertions"][0]["completed"], 1, "{r}");
 }
+
+fn semantic_review(
+    repo: &std::path::Path,
+    assessment: Option<&serde_json::Value>,
+) -> serde_json::Value {
+    use std::io::Write;
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_mnm"));
+    cmd.current_dir(repo)
+        .arg("review")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped());
+    if assessment.is_some() {
+        cmd.arg("--assess");
+    }
+    let mut child = cmd.spawn().unwrap();
+    if let Some(data) = assessment {
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.to_string().as_bytes())
+            .unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn semantic_review_checks_citations_and_rejects_stale_docs() {
+    use serde_json::json;
+    let repo = committed_project(&[
+        (
+            "src/main/java/L.java",
+            "class L {\n/** Inclusive boundary. */\nstatic int age(){return 18;} }",
+        ),
+        (
+            "src/test/java/T.java",
+            r#"class T { @Test void age(){ assertEquals(18,L.age()); assertTrue(x); assertEquals("synthetic-private",msg); } }"#,
+        ),
+        (
+            "docs/age.md",
+            "Private fixture.\nMinimum age is inclusive.\n",
+        ),
+    ]);
+    let packet = semantic_review(repo.path(), None);
+    assert_eq!(packet["status"], "review_required", "{packet}");
+    assert_eq!(packet["assertions"].as_array().unwrap().len(), 3);
+    assert!(!packet.to_string().contains("synthetic-private"));
+    assert!(!packet.to_string().contains("Private fixture"));
+    let mut input = json!({"snapshot":packet["snapshot"],"groups":[
+        {"sites":[0],"verdict":"supported","reason":"The policy includes the minimum.",
+         "citations":[{"path":"docs/age.md","line":2}]},
+        {"sites":[1,2],"verdict":"unclear","citations":[],"reason":"The policy omits these outcomes.","question":"Should both outcomes be required?"}
+    ]});
+    let reviewed = semantic_review(repo.path(), Some(&input));
+    assert_eq!(reviewed["status"], "needs_user", "{reviewed}");
+    assert_eq!(reviewed["questions"].as_array().unwrap().len(), 1);
+    assert_eq!(reviewed["expectations_verified"], false);
+    assert_eq!(reviewed["test_changes_authorized"], false);
+    for citation in [
+        json!({"path":"src/main/java/L.java","line":3}),
+        json!({"path":"src/test/java/T.java","line":1}),
+        json!({"path":"docs/age.md","line":3}),
+    ] {
+        let mut bad = input.clone();
+        bad["groups"][0]["citations"][0] = citation;
+        assert_eq!(
+            semantic_review(repo.path(), Some(&bad))["status"],
+            "inconclusive"
+        );
+    }
+    input["groups"][0]["citations"][0] = json!({"path":"src/main/java/L.java","line":2});
+    assert_eq!(
+        semantic_review(repo.path(), Some(&input))["status"],
+        "needs_user"
+    );
+    std::fs::write(repo.path().join("docs/age.md"), "Policy changed").unwrap();
+    assert_eq!(
+        semantic_review(repo.path(), Some(&input))["status"],
+        "inconclusive"
+    );
+}
+
+#[test]
+fn semantic_review_keeps_open_and_settled_questions_apart() {
+    use serde_json::json;
+    let repo = committed_project(&[
+        (
+            "src/test/java/T.java",
+            r#"class T { @Test void age(){ assertEquals(18,L.age()); assertThat(L.age()).isEqualTo(18); assertThrows(E.class, () -> { assertTrue(x); }); } }"#,
+        ),
+        ("README.md", "Minimum age is 18.\n"),
+    ]);
+    let packet = semantic_review(repo.path(), None);
+    let traceable: Vec<_> = packet["assertions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["call"].as_str().unwrap(), a["traceable"] == true))
+        .collect();
+    assert_eq!(
+        traceable,
+        [
+            ("assertEquals", true),
+            ("assertThat", true),
+            ("assertThrows", true),
+            ("assertTrue", false)
+        ]
+    );
+    let supported = |sites| {
+        json!({"sites":sites,"verdict":"supported","reason":"The policy states it.",
+            "citations":[{"path":"README.md","line":1}]})
+    };
+    let open = json!({"sites":[1,2,3],"verdict":"unclear","citations":[],
+        "reason":"The policy omits these.","question":"Should they stay?"});
+    let assess = |groups| {
+        semantic_review(
+            repo.path(),
+            Some(&json!({"snapshot":packet["snapshot"],"groups":groups})),
+        )
+    };
+
+    let partial = assess(json!([supported(json!([0]))]));
+    assert_eq!(partial["status"], "review_required", "{partial}");
+    assert_eq!(partial["unreviewed"], 3);
+    assert_eq!(partial["unresolved"], 3);
+    assert_eq!(partial["document_supported"], 1);
+    let all = assess(json!([supported(json!([0, 1, 2, 3]))]));
+    assert_eq!(all["status"], "documented_inference", "{all}");
+    assert_eq!(all["expectations_verified"], false);
+
+    let mut maintainer = open.clone();
+    maintainer["ask"] = json!("maintainer");
+    let deferred = assess(json!([supported(json!([0])), maintainer]));
+    assert_eq!(deferred["status"], "deferred", "{deferred}");
+    assert_eq!(deferred["questions"][0]["ask"], "maintainer");
+    assert_eq!(deferred["unresolved"], 3);
+
+    let mut kept = open.clone();
+    kept["compatibility"] = json!({"scope":"Version 1 callers","reference":"Issue 7"});
+    let settled = assess(json!([supported(json!([0])), kept]));
+    assert_eq!(settled["status"], "scoped_compatibility", "{settled}");
+    assert_eq!(settled["reported_compatibility"], 3);
+    assert_eq!(settled["questions"], json!([]));
+    assert_eq!(
+        settled["groups"][1]["reported_compatibility"]["authenticated"],
+        false
+    );
+    assert_eq!(settled["test_changes_authorized"], false);
+
+    let mut rejected = Vec::new();
+    for verdict in ["supported", "conflict"] {
+        let mut group = kept.clone();
+        group["verdict"] = json!(verdict);
+        group["citations"] = json!([{"path":"README.md","line":1}]);
+        rejected.push(json!([group]));
+    }
+    for (field, value) in [
+        ("ask", json!("user")),
+        ("question", json!("")),
+        ("compatibility", json!({"scope":"Version 1 callers"})),
+    ] {
+        let mut group = kept.clone();
+        group[field] = value;
+        rejected.push(json!([group]));
+    }
+    let mut stranger = open.clone();
+    stranger["ask"] = json!("bot");
+    rejected.push(json!([stranger]));
+    let mut asked = supported(json!([0]));
+    asked["question"] = json!("Sure?");
+    rejected.push(json!([asked]));
+    let mut uncited = supported(json!([0]));
+    uncited["citations"] = json!([]);
+    rejected.push(json!([uncited]));
+    rejected.push(json!([supported(json!([0])), supported(json!([0]))]));
+    rejected.push(json!([supported(json!([4]))]));
+    for groups in rejected {
+        let report = assess(groups.clone());
+        assert_eq!(report["status"], "inconclusive", "{groups} {report}");
+    }
+}
+
+#[test]
+fn semantic_review_says_why_it_has_nothing_to_review() {
+    let repo = committed_project(&[("src/main/java/L.java", "class L {}")]);
+    let packet = semantic_review(repo.path(), None);
+    assert_eq!(packet["status"], "inconclusive", "{packet}");
+    assert!(packet["reason"].is_string(), "{packet}");
+}
+
+#[test]
+fn semantic_review_skips_production_files_it_cannot_walk() {
+    let deep = format!(
+        "class Deep {{ /** Text. */ String s = \"\"{}; }}",
+        "+\"a\"".repeat(200)
+    );
+    let repo = committed_project(&[
+        ("src/main/java/Deep.java", &deep),
+        (
+            "src/test/java/T.java",
+            "class T { @Test void t(){ assertTrue(x); } }",
+        ),
+    ]);
+    let packet = semantic_review(repo.path(), None);
+    assert_eq!(packet["status"], "review_required", "{packet}");
+    assert_eq!(packet["documents"], serde_json::json!({}));
+}

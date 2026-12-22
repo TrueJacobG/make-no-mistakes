@@ -5,6 +5,7 @@ mod fetch;
 mod inputs;
 mod junit;
 mod outline;
+mod review;
 mod sandbox;
 mod snapshot;
 mod test_methods;
@@ -24,6 +25,7 @@ const AUDIT_USAGE: &str =
 const COMMANDS: &[&str] = &[
     CHECK_USAGE,
     AUDIT_USAGE,
+    review::USAGE,
     "mnm compare REPO BEFORE AFTER CLASS METHOD int|long [STRATEGY]",
     "mnm demo REPO [STRATEGY]",
     "mnm plan [INTEGER ...]",
@@ -57,6 +59,7 @@ fn run() -> Result<Value> {
         [cmd, flag] if cmd == "check" && matches!(flag.as_str(), "-h" | "--help") => {
             return Ok(help(false));
         }
+        [cmd, rest @ ..] if cmd == "review" => return review::run(rest),
         [cmd, rest @ ..] if cmd == "check" => return check::check(rest, false),
         [cmd, flag] if cmd == "audit" && matches!(flag.as_str(), "-h" | "--help") => {
             return Ok(json!({
