@@ -2492,6 +2492,37 @@ public class Store {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn a_static_method_with_unmatched_inputs_is_not_compared() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Tier.java",
+            "package demo; public enum Tier { BASIC }",
+        ),
+        (
+            "src/main/java/demo/Fee.java",
+            "package demo; public class Fee { public static int fee(Tier t) { return 1; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Tier.java"),
+        "BASIC",
+        "BASIC, GOLD",
+    );
+    replace_in(
+        dir.path().join("src/main/java/demo/Fee.java"),
+        "return 1;",
+        "return 0 + 1;",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["changed_members"][0]["result"], "failed", "{report}");
+    assert!(
+        report["unverified_changes"].to_string().contains("fee"),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn every_changed_member_gets_one_result_and_reason() {
     // `v = 1` marks the body of each member, and is what the change edits.
     let dir = committed_project(&[

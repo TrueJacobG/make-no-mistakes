@@ -119,7 +119,7 @@ exit code `0` means it ran, **even if it found a difference**. `2` means it coul
 
 ### changed members
 
-each entry is `{"member": "demo.Box.add(int)", "result": ...}`, with one result per method or constructor:
+each entry is `{"module": ".", "member": "demo.Box.add(int)", "result": ...}`, with one result per method or constructor:
 
 | `result` | meaning |
 |---|---|
@@ -129,7 +129,7 @@ each entry is `{"member": "demo.Box.add(int)", "result": ...}`, with one result 
 | `failed` | ran, but with an error or an unstable or incomplete result |
 | `not_run` | left out by a run limit |
 | `skipped` | mnm can't run it. `reasons` says why, and `access` is `public`, `protected`, `package` or `private` |
-| `not_compiled` | its module didn't build |
+| `not_compiled` | its module didn't build, or a file needed to tell couldn't be read |
 
 a skipped member lists every reason that applies:
 
@@ -148,7 +148,9 @@ a skipped member lists every reason that applies:
 | `unsafe_name` | its name can't be passed to the runner |
 | `ambiguous_overload` | overloads that mnm can't tell apart by their simple type names. no `access` |
 
-only changes to methods and constructors are listed. changed fields and other declarations are in `unverified_changes`, and so is every member here that isn't `compared`. without a reference the list is empty, and when a run fails there is no list.
+`reasons_from: "before"` means the reasons describe the old version: the new one has none, but there was nothing to compare it with.
+
+only changes to methods and constructors are listed. changed fields and other declarations are in `unverified_changes`, and so is every member here that isn't `compared`. methods inside an enum constant's body or an anonymous class count as part of their class's declarations. without a reference the list is empty, and when a run fails there is no list.
 
 ### license
 

@@ -324,8 +324,13 @@ fn changed_members(
         .map(|key| {
             let (module, class, signature) = key;
             let (old, new) = (before.outline.count(key), after.outline.count(key));
-            let skip = after.reasons.get(key).or_else(|| before.reasons.get(key));
-            let result = if new == 0 {
+            let now = after.reasons.get(key);
+            let skip = now.or_else(|| before.reasons.get(key));
+            let result = if new == 0 && after.outline.unread(module)
+                || old == 0 && before.outline.unread(module)
+            {
+                "not_compiled"
+            } else if new == 0 {
                 "removed"
             } else if after.uncompiled.contains(module)
                 || old > 0 && before.uncompiled.contains(module)
@@ -344,7 +349,8 @@ fn changed_members(
             } else {
                 "failed"
             };
-            let mut entry = json!({"member":format!("{class}.{signature}"),"result":result});
+            let mut entry = json!({"module":snapshot::display(module),
+                "member":format!("{class}.{signature}"),"result":result});
             if result == "skipped" {
                 if old > 1 || new > 1 {
                     entry["reasons"] = json!(["ambiguous_overload"]);
@@ -352,6 +358,9 @@ fn changed_members(
                     entry["reasons"] =
                         json!(skip.reasons.iter().map(|(_, r)| r).collect::<Vec<_>>());
                     entry["access"] = json!(skip.access);
+                    if now.is_none() {
+                        entry["reasons_from"] = json!("before");
+                    }
                 }
             }
             entry
@@ -1041,7 +1050,8 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 if count > 0
                     || (!unobserved
                         && !no_constructed
-                        && (!with_state || (unmatched == 0 && cmp.state_complete)))
+                        && unmatched == 0
+                        && (!with_state || cmp.state_complete))
                 {
                     compared_members.insert((
                         operation.module.clone(),
@@ -1413,11 +1423,38 @@ mod tests {
         assert_eq!(
             results,
             [
-                json!({"member":"p.A.f()","result":"skipped","reasons":["ambiguous_overload"]}),
-                json!({"member":"p.A.g()","result":"not_run"}),
-                json!({"member":"p.A.h()","result":"failed"}),
+                json!({"module":".","member":"p.A.f()","result":"skipped","reasons":["ambiguous_overload"]}),
+                json!({"module":".","member":"p.A.g()","result":"not_run"}),
+                json!({"module":".","member":"p.A.h()","result":"failed"}),
             ]
         );
+    }
+
+    #[test]
+    fn an_unread_file_and_old_reasons_are_not_passed_off() {
+        let empty = BTreeSet::new();
+        let results = |before: &Inventory, after: &Inventory| {
+            changed_members(before, after, &empty, &empty, &empty)
+        };
+        let listing = |members: &[&str]| Inventory {
+            outline: Outline::listing(members),
+            ..Inventory::default()
+        };
+        let mut unread = listing(&[]);
+        unread.outline.leave_unread("p/A.java");
+        // A file the helper could not parse lists nothing, on either side.
+        for (before, after) in [
+            (&listing(&["p.A f() 1"]), &unread),
+            (&unread, &listing(&["p.A f() 1"])),
+        ] {
+            assert_eq!(results(before, after)[0]["result"], "not_compiled");
+        }
+        let (key, skip) = skip_line("", "p.A f() private not_public").unwrap();
+        let mut before = listing(&["p.A f() 1"]);
+        before.reasons.insert(key, skip);
+        let entry = &results(&before, &listing(&["p.A f() 2"]))[0];
+        assert_eq!(entry["result"], "skipped");
+        assert_eq!(entry["reasons_from"], "before", "{entry}");
     }
 
     #[test]
