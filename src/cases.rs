@@ -237,10 +237,35 @@ fn domain(
     }
 }
 
-/// The parameter types of a method, without the constants of its enums.
+/// The inputs for an object, from `class(types;of;its;constructor)`, and whether some were left out.
+fn objects(
+    spec: &str,
+    ints: &[i64],
+    longs: &[i64],
+    lengths: &[i64],
+    decimals: &[f64],
+) -> Result<(Vec<Value>, bool)> {
+    let invalid = "unsupported parameter";
+    let parts = spec.strip_suffix(')').and_then(|s| s.split_once('('));
+    let (class, inner) = parts.ok_or(invalid)?;
+    // Its constructor takes plain values only.
+    if class.is_empty() || inner.contains(['(', ')', ',']) {
+        return Err(invalid.into());
+    }
+    let built = Cases::plan(&inner.replace(';', ","), ints, longs, lengths, decimals)?;
+    let mut values = built
+        .rows
+        .into_iter()
+        .map(|row| json!({"object":class,"arguments":row}))
+        .collect::<Vec<_>>();
+    values.insert(1.min(values.len()), Value::Null);
+    Ok((values, built.truncated))
+}
+
+/// The parameter types of a method, without the constants of its enums or what builds its objects.
 pub fn signature(spec: &str) -> String {
     spec.split(',')
-        .map(|p| p.split('=').next().unwrap_or_default())
+        .map(|p| p.split(['=', '(']).next().unwrap_or_default())
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -257,6 +282,42 @@ fn signed(bytes: &[Value]) -> impl Iterator<Item = u8> {
     bytes.iter().filter_map(Value::as_i64).map(|n| n as u8)
 }
 
+/// One value as the helper reads it.
+fn encode(data: &mut String, value: &Value) {
+    match value {
+        Value::Null => data.push('~'),
+        Value::String(s) => {
+            data.push('x');
+            hex(data, s.bytes());
+        }
+        Value::Array(bytes) => {
+            data.push('b');
+            hex(data, signed(bytes));
+        }
+        // "o" and the constructor arguments.
+        Value::Object(built) if built.contains_key("object") => {
+            data.push('o');
+            let arguments = built["arguments"].as_array().map(Vec::as_slice);
+            for (i, argument) in arguments.unwrap_or_default().iter().enumerate() {
+                if i > 0 {
+                    data.push(';');
+                }
+                encode(data, argument);
+            }
+        }
+        Value::Object(buffer) => {
+            data.push('b');
+            let bytes = buffer["bytes"].as_array().map(Vec::as_slice);
+            hex(data, signed(bytes.unwrap_or_default()));
+            data.push('@');
+            data.push_str(&buffer["position"].to_string());
+            data.push('/');
+            data.push_str(&buffer["limit"].to_string());
+        }
+        _ => data.push_str(&value.to_string()),
+    }
+}
+
 impl Cases {
     pub fn plan(
         spec: &str,
@@ -265,7 +326,11 @@ impl Cases {
         lengths: &[i64],
         decimals: &[f64],
     ) -> Result<Self> {
-        if spec.len() > 8192 || spec.split(['=', ',', '|']).any(|token| token.len() > 256) {
+        if spec.len() > 8192
+            || spec
+                .split(['=', ',', '|', '(', ';', ')'])
+                .any(|t| t.len() > 256)
+        {
             return Err("method descriptor exceeds typed pilot limits".into());
         }
         // No parameters leaves one empty row, so the method still runs once.
@@ -278,9 +343,18 @@ impl Cases {
             return Err("unsupported arity".into());
         }
         let signature = signature(spec);
+        // Whether an object has more inputs than were planned for it.
+        let mut cut = false;
         let domains = params
             .iter()
-            .map(|p| domain(p, ints, longs, lengths, decimals))
+            .map(|p| {
+                if !p.contains('(') {
+                    return domain(p, ints, longs, lengths, decimals);
+                }
+                let (values, left_out) = objects(p, ints, longs, lengths, decimals)?;
+                cut |= left_out;
+                Ok(values)
+            })
             .collect::<Result<Vec<_>>>()?;
         let sizes = domains.iter().map(Vec::len).collect::<Vec<_>>();
         if sizes.contains(&0) {
@@ -378,7 +452,7 @@ impl Cases {
                 }
             }
         }
-        let truncated = selected.len() < total;
+        let truncated = cut || selected.len() < total;
         let rows = selected
             .into_iter()
             .map(|idx| {
@@ -419,27 +493,7 @@ impl Cases {
                 if i > 0 {
                     data.push(',')
                 }
-                match v {
-                    Value::Null => data.push('~'),
-                    Value::String(s) => {
-                        data.push('x');
-                        hex(&mut data, s.bytes());
-                    }
-                    Value::Array(bytes) => {
-                        data.push('b');
-                        hex(&mut data, signed(bytes));
-                    }
-                    Value::Object(buffer) => {
-                        data.push('b');
-                        let bytes = buffer["bytes"].as_array().map(Vec::as_slice);
-                        hex(&mut data, signed(bytes.unwrap_or_default()));
-                        data.push('@');
-                        data.push_str(&buffer["position"].to_string());
-                        data.push('/');
-                        data.push_str(&buffer["limit"].to_string());
-                    }
-                    _ => data.push_str(&v.to_string()),
-                }
+                encode(&mut data, v);
             }
             data.push('\n');
         }
@@ -449,6 +503,31 @@ impl Cases {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_object_input_is_built_from_its_constructor_arguments() {
+        let spec = "demo.Money(int;java.lang.String),boolean";
+        assert_eq!(signature(spec), "demo.Money,boolean");
+        let cases = Cases::plan(spec, &[0, 1], &[], &[], &[]).unwrap();
+        let built = |row: &Vec<Value>| row[0]["object"] == "demo.Money";
+        assert!(cases.rows.iter().any(built));
+        assert!(cases.rows.iter().any(|row| row[0].is_null()));
+        let pair = json!({"object":"demo.Money","arguments":[1, "A"]});
+        assert!(cases.rows.iter().any(|row| row[0] == pair));
+        let line = |row: &[Value]| {
+            let one = Cases {
+                rows: vec![row.to_vec()],
+                truncated: false,
+                signature: String::new(),
+            };
+            one.wire()
+        };
+        assert_eq!(line(&[pair, json!(true)]), "o1;x41,true\n");
+        assert_eq!(line(&[Value::Null, json!(false)]), "~,false\n");
+        let empty = json!({"object":"demo.Tag","arguments":[]});
+        assert_eq!(line(&[empty]), "o\n");
+        assert!(Cases::plan("demo.A(demo.B(int))", &[0], &[], &[], &[]).is_err());
+    }
+
     #[test]
     fn typed_wire_and_cartesian() {
         let cases = Cases::plan("Tier=BASIC|VIP,boolean,int", &[0, 1], &[], &[], &[]).unwrap();

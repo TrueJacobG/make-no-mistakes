@@ -13,6 +13,8 @@ Keep the original permitted observation, the comparison policy and the business 
 
 A method returning nothing may still mutate an input. An exception can occur after partial mutation. Compare supported state on exceptional exits where possible. Record unavailable channels. Output streams, timing and dependency interaction traces are outside the default equality decision. A helper crash is not a domain exception.
 
+Today `check` compares a returned object, and a built object passed as an argument, by a digest of all its instance fields, private ones included, without calling its methods. Equal digests mean equal field contents. An object whose fields cannot all be read, or whose classes declare other fields than before, is not compared, and the method is `inconclusive`.
+
 ## Comparison rules
 
 | Observation | Default question |

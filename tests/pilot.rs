@@ -340,7 +340,13 @@ fn hidden_changes_are_never_green() {
             to,
         );
         let report = check_in(dir.path(), &[]).1;
-        assert_eq!(report["status"], "inconclusive", "{to}: {report}");
+        // MNM can build this record, so it runs the overload and sees the difference.
+        let status = if change == "demo.Checks.map(Status)" {
+            "difference_observed"
+        } else {
+            "inconclusive"
+        };
+        assert_eq!(report["status"], status, "{to}: {report}");
         assert_eq!(
             report["unverified_changes"],
             serde_json::json!([change]),
@@ -3644,4 +3650,189 @@ fn explore_leaves_out_what_returns_an_object() {
         "{report}"
     );
     assert_eq!(report["partial"], true, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn methods_that_take_objects_are_run_with_built_ones() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Money.java",
+            "package demo; public final class Money { private final int cents; \
+             public Money(int cents) { this.cents = cents; } public int cents() { return cents; } }",
+        ),
+        (
+            "src/main/java/demo/Counter.java",
+            "package demo; public class Counter { private int value; public Counter() {} \
+             public void add(int n) { value += n; } }",
+        ),
+        (
+            "src/main/java/demo/Cart.java",
+            "package demo; public class Cart { private final Money first; \
+             public Cart(Money first) { this.first = first; } \
+             public int total(int n) { return first == null ? n : first.cents() + n; } }",
+        ),
+        (
+            "src/main/java/demo/Shop.java",
+            "package demo; public class Shop { \
+             public static int due(Money m) { return m == null ? 0 : m.cents() > 100 ? 1 : 2; } \
+             public static void bump(Counter c) { if (c != null) c.add(1); } }",
+        ),
+    ]);
+    let shop = dir.path().join("src/main/java/demo/Shop.java");
+    replace_in(shop.clone(), "> 100", ">= 100");
+    replace_in(shop, "c.add(1)", "c.add(2)");
+    replace_in(
+        dir.path().join("src/main/java/demo/Cart.java"),
+        "first.cents() + n",
+        "first.cents() - n",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    let method = |name: &str| {
+        let all = report["methods"].as_array().unwrap();
+        let found = all.iter().find(|r| r["method"] == name);
+        found.unwrap_or_else(|| panic!("{report}")).clone()
+    };
+    let due = method("demo.Shop.due(demo.Money)");
+    assert_eq!(due["status"], "difference_observed", "{report}");
+    assert_eq!(
+        due["smallest_observed"]["input"],
+        serde_json::json!({"object":"demo.Money","arguments":[100]}),
+        "{report}"
+    );
+    let bump = method("demo.Shop.bump(demo.Counter)");
+    assert_eq!(bump["status"], "difference_observed", "{report}");
+    assert_eq!(
+        bump["smallest_observed"]["argument_differences"],
+        serde_json::json!([0]),
+        "{report}"
+    );
+    let total = method("demo.Cart.total(int)");
+    assert_eq!(total["status"], "difference_observed", "{report}");
+    assert_eq!(total["constructor"], "demo.Money", "{report}");
+    assert_eq!(total["receiver"], "new object per call", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_input_object_that_cannot_be_built_or_read_is_never_green() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Refuses.java",
+            "package demo; public final class Refuses { \
+             public Refuses(int n) { throw new IllegalStateException(); } }",
+        ),
+        (
+            "src/main/java/demo/Holder.java",
+            "package demo; public final class Holder { private final java.io.File file; \
+             public Holder(int n) { file = new java.io.File(\"a\"); } }",
+        ),
+        (
+            "src/main/java/demo/Grows.java",
+            "package demo; public final class Grows { private int v; public Grows() {} \
+             public void bump() { v++; } }",
+        ),
+        (
+            "src/main/java/demo/Uses.java",
+            "package demo; public class Uses { \
+             public static int refused(Refuses r) { int v = 1; return 0; } \
+             public static int held(Holder h) { int v = 1; return 0; } \
+             public static void grown(Grows g) { if (g != null) g.bump(); } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Grows.java"),
+        "private int v;",
+        "private int v; private int extra;",
+    );
+    replace_in(
+        dir.path().join("src/main/java/demo/Uses.java"),
+        "v = 1",
+        "v = 2",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    let results = report["methods"].as_array().unwrap();
+    for (name, reason) in [
+        (
+            "demo.Uses.refused(demo.Refuses)",
+            "no compared call received a built object",
+        ),
+        (
+            "demo.Uses.held(demo.Holder)",
+            "an input object could not be read",
+        ),
+        (
+            "demo.Uses.grown(demo.Grows)",
+            "the fields of a changed input object changed",
+        ),
+    ] {
+        let found = results.iter().find(|r| r["method"] == name);
+        let found = found.unwrap_or_else(|| panic!("{report}"));
+        assert_eq!(found["status"], "inconclusive", "{report}");
+        assert_eq!(found["reason"], reason, "{report}");
+    }
+    let changed = report["changed_members"].as_array().unwrap();
+    assert!(
+        changed.iter().all(|m| m["result"] != "compared"),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn explore_leaves_out_what_takes_an_object() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Money.java",
+            "package demo; public final class Money { public Money(int cents) {} }",
+        ),
+        (
+            "src/main/java/demo/Shop.java",
+            "package demo; public class Shop { \
+             public static int due(Money m) { return 1; } }",
+        ),
+    ]);
+    let report = explore_in(dir.path()).1;
+    let left = report["not_run"].as_array().unwrap();
+    assert_eq!(left.len(), 1, "{report}");
+    assert_eq!(left[0]["method"], "demo.Shop.due(demo.Money)", "{report}");
+    assert_eq!(
+        left[0]["reason"], "takes an object, which an answer cannot state yet",
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_changed_overload_that_cannot_be_run_is_never_green() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Checks.java",
+            "package demo; public class Checks { private Checks() {} \
+             public static int twice(int n) { return 2 * n; } \
+             public static int map(Status s) { return 1; } \
+             public static int map(demo.api.Status s) { return 1; } }",
+        ),
+        (
+            "src/main/java/demo/Status.java",
+            "package demo; public enum Status { ON }",
+        ),
+        (
+            "src/main/java/demo/api/Status.java",
+            "package demo.api; public interface Status {}",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Checks.java"),
+        "map(demo.api.Status s) { return 1; }",
+        "map(demo.api.Status s) { return 2; }",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(
+        report["unverified_changes"],
+        serde_json::json!(["demo.Checks.map(Status)"]),
+        "{report}"
+    );
 }
