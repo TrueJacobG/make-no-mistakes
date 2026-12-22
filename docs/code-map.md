@@ -48,7 +48,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 - A failure must never look like “no difference”. When adding a case that cannot be compared, make sure `behavior` in `check.rs` reports it as `inconclusive` or lists it.
 - Temporary folders are created in the current directory, because Docker has to mount them. They are ignored by Git.
 - The Java files are built into the binary with `include_str!`. Rebuild after editing them.
-- String results are hidden in reports, except in the pinned demo.
+- String results are hidden in reports, except in the pinned demo. The planned `mnm questions` will show them (Q69).
 - A static method with only the older parameter types (`int`, `long`, `boolean`, `String`, enums) always runs. Everything else competes for the remaining slots, and what does not fit is listed in `not_run`.
 
 ## Adding a parameter type
