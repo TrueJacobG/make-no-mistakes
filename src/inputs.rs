@@ -89,14 +89,19 @@ pub fn numbers(s: &str) -> Vec<i64> {
                 .find(|c: char| !c.is_ascii_hexdigit() && c != '_')
                 .unwrap_or(hex.len());
             let suffix = hex[len..].chars().next();
-            if !suffix.is_some_and(|c| c.is_alphanumeric() && !matches!(c, 'l' | 'L'))
+            let long = matches!(suffix, Some('l' | 'L'));
+            if (long || !suffix.is_some_and(char::is_alphanumeric))
                 && let Ok(bits) = u64::from_str_radix(&hex[..len].replace('_', ""), 16)
             {
-                let value = bits as i64;
-                out.push(if prev == Some('-') {
-                    value.wrapping_neg()
-                } else {
-                    value
+                let negated = prev == Some('-');
+                // As in Java, a literal without `L` that fills 32 bits is a negative `int`.
+                out.push(match u32::try_from(bits) {
+                    Ok(bits) if !long => {
+                        let value = bits as i32;
+                        i64::from(if negated { value.wrapping_neg() } else { value })
+                    }
+                    _ if negated => (bits as i64).wrapping_neg(),
+                    _ => bits as i64,
                 });
             }
             continue;
@@ -149,6 +154,14 @@ fn reads_hex_literals() {
     assert_eq!(
         numbers("b == 0x42 || b == (byte) 0XaaL || n > -0x1_0 || v0x5 == 0xg"),
         [66, 170, -16]
+    );
+}
+
+#[test]
+fn hex_int_literals_keep_their_java_sign() {
+    assert_eq!(
+        numbers("a == 0xCAFEBABE || b == 0x80000000 || c == 0xFFFFFFFFL || d == -0x80000000"),
+        [-889275714, -2147483648, 4294967295, -2147483648]
     );
 }
 

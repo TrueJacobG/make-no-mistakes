@@ -2418,6 +2418,31 @@ fn a_static_void_method_nobody_can_observe_is_not_covered() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn a_throw_on_both_sides_does_not_show_what_a_void_method_does() {
+    // Null and empty arguments throw on both sides, and the real effect is out of sight.
+    for (body, from, to) in [
+        (
+            "static int total; public static void add(byte[] d) { total += d.length; }",
+            "d.length",
+            "2 * d.length",
+        ),
+        (
+            "static int total; public void add(byte[] d) { total += d[0]; }",
+            "total += d[0]",
+            "total -= d[0]",
+        ),
+    ] {
+        let report = check_box(body, from, to);
+        assert_eq!(report["status"], "inconclusive", "{to}: {report}");
+        assert!(
+            report["unverified_changes"].to_string().contains("add"),
+            "{to}: {report}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn kept_arguments_buffer_limits_and_marks_are_compared() {
     let dir = committed_project(&[(
         "src/main/java/demo/Store.java",

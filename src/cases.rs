@@ -125,14 +125,17 @@ fn buffers(hints: &[i64], positions: bool) -> Vec<Value> {
                 windows.push(json!({"position": position, "limit": limit, "bytes": bytes}));
             }
         }
+        let long = &contents[10];
+        windows.push(json!({"position": 1, "limit": long.len() - 1, "bytes": long}));
     }
-    for &n in hints.iter().filter(|n| (-128..=1024).contains(*n)).take(16) {
-        if n <= 255 {
-            // Alone, and repeated for checks that need a longer input.
-            let byte = n as u8 as i8;
-            contents.push(vec![byte]);
-            contents.push(vec![byte; 8]);
-        }
+    let fitting = || hints.iter().filter(|n| (-128..=1024).contains(*n));
+    // Alone, and repeated for checks that need a longer input. Short, so many hints fit.
+    for &n in fitting().filter(|n| **n <= 255).take(64) {
+        let byte = n as u8 as i8;
+        contents.push(vec![byte]);
+        contents.push(vec![byte; 8]);
+    }
+    for &n in fitting().take(16) {
         for length in [n - 1, n, n + 1] {
             if (0..=1025).contains(&length) {
                 contents.push((0..length).map(|i| i as i8).collect());
@@ -520,6 +523,20 @@ mod tests {
         for wanted in ["baa", "b4242424242424242", "baaaaaaaaaaaaaaaa"] {
             assert!(wire.lines().any(|l| l == wanted), "{wanted}");
         }
+    }
+    #[test]
+    fn byte_hints_past_the_sixteenth_and_limits_on_long_buffers_are_sampled() {
+        let hints = (0..20).chain([126]).collect::<Vec<_>>();
+        let wire = Cases::plan("byte[]", &[], &[], &hints, &[]).unwrap().wire();
+        for wanted in ["b7e", "b7e7e7e7e7e7e7e7e"] {
+            assert!(wire.lines().any(|l| l == wanted), "{wanted}");
+        }
+        let buffers = Cases::plan("java.nio.ByteBuffer", &[], &[], &[], &[]).unwrap();
+        let wire = buffers.wire();
+        assert!(
+            wire.lines().any(|l| l.len() > 512 && l.ends_with("@1/255")),
+            "no window on the long buffer"
+        );
     }
     #[test]
     fn large_product_is_bounded() {
