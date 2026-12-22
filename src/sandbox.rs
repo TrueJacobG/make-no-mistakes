@@ -416,8 +416,15 @@ pub fn parse_observations(
                 .step_by(4)
                 .map(|i| u16::from_str_radix(&raw[i..i + 4], 16))
                 .collect::<std::result::Result<Vec<_>, _>>()?;
+            let result = match String::from_utf16(&units) {
+                Ok(text) => json!({"type":kind,"value":text}),
+                // Half of a character pair is not text. The units keep two such results apart.
+                Err(_) => {
+                    json!({"type":kind,"value":String::from_utf16_lossy(&units),"utf16":raw})
+                }
+            };
             pass.push(Observation {
-                result: json!({"type":kind,"value":String::from_utf16(&units)?}),
+                result,
                 state,
                 arguments,
             });
@@ -442,6 +449,21 @@ fn rejects_partial_or_unstable() {
     assert!(parse("1:int:0031\n1:int:0032\n", &[1]).is_err());
     assert!(parse("1:int:0031\n1:int:0031\n", &[1]).is_ok());
     assert!(parse("0:void:\n0:void:\n", &[0]).is_ok());
+}
+
+#[test]
+fn keeps_half_a_character_apart_from_every_text() {
+    let value = |hex: &str| {
+        let line = format!("0:char:{hex}\n");
+        parse(&format!("{line}{line}"), &[0]).unwrap()[0].clone()
+    };
+    assert_eq!(
+        value("d800"),
+        json!({"type":"char","value":"\u{fffd}","utf16":"d800"})
+    );
+    // Neither another half nor the sign that stands in for it may look the same.
+    assert_ne!(value("d800"), value("d801"));
+    assert_eq!(value("fffd"), json!({"type":"char","value":"\u{fffd}"}));
 }
 
 #[test]

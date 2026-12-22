@@ -610,6 +610,9 @@ public final class Probe {
                 tag(name);
                 return hashUnordered(map.size(), map.entrySet(), true, depth);
             }
+            // A lambda's class name changes between runs, and without it two lambdas look alike.
+            // So its field is not compared.
+            if (cls.isHidden()) return false;
             if (!cls.getModule().isNamed() && !Proxy.isProxyClass(cls)) {
                 tag("obj");
                 tag(name);
