@@ -143,13 +143,15 @@ fn hex(id: &Value) -> Result<&str, String> {
 /// Runs one commit. Every failure becomes part of the entry, so no commit is dropped.
 fn run(mnm: &Path, clone: &Path, commit: &str, parent: &str, fetch: bool) -> (Value, Totals) {
     let started = std::time::Instant::now();
-    let checkout = Command::new("git")
-        .args(["-c", "core.hooksPath=/dev/null", "-C"])
-        .arg(clone)
-        .args(["checkout", "--quiet", "--detach", commit])
-        .output();
+    let git = |args: &[&str]| {
+        let out = Command::new("git").arg("-C").arg(clone).args(args).output();
+        out.is_ok_and(|o| o.status.success())
+    };
     let (mut report, mut exit, mut error) = (None, None, None);
-    if !checkout.is_ok_and(|o| o.status.success()) {
+    // A redirected hooks path could run a hook that the checked out commit brings.
+    if git(&["config", "--get", "core.hooksPath"]) {
+        error = Some("the clone sets core.hooksPath".to_owned());
+    } else if !git(&["checkout", "--quiet", "--detach", commit]) {
         error = Some("cannot check out the commit".to_owned());
     } else {
         let mut command = Command::new(mnm);
@@ -393,6 +395,10 @@ mod tests {
         assert_eq!(entry["error"], Value::Null, "{entry}");
         assert_eq!(totals.headline(), (2, 5));
         assert!(clone.join(format!(".git/mnm-reach-{head}.json")).is_file());
+        // A relative hooks path would let a checked out commit bring its own hook.
+        git(&["config", "core.hooksPath", "hooks"]);
+        let (entry, _) = run(&mnm, &clone, &head, &head, false);
+        assert_eq!(entry["error"], "the clone sets core.hooksPath");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
