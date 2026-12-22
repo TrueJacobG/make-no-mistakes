@@ -506,6 +506,8 @@ struct Comparison {
     matched: usize,
     state_compared: usize,
     changes: usize,
+    /// The changes where what the call returned or threw differs, not only the object's state.
+    result_changes: usize,
     unmatched: usize,
     ctor_throw_asymmetry: usize,
     witness: Value,
@@ -530,6 +532,7 @@ fn compare_rows(
     let mut matched = 0;
     let mut state_compared = 0;
     let mut changes = 0;
+    let mut result_changes = 0;
     let mut missing = 0;
     let mut ctor_throw_asymmetry = 0;
     let mut best = None;
@@ -590,7 +593,8 @@ fn compare_rows(
             continue;
         }
         changes += 1;
-        let rank: Vec<u64> = row
+        result_changes += usize::from(result_differs);
+        let size: Vec<u64> = row
             .iter()
             .map(|v| match v {
                 Value::String(s) => s.chars().count() as u64,
@@ -599,6 +603,8 @@ fn compare_rows(
                 _ => u64::MAX,
             })
             .collect();
+        // A differing result says more than a state-only difference, so it ranks first.
+        let rank = (!result_differs, size);
         if best.as_ref().is_none_or(|b| &rank < b) {
             best = Some(rank);
             let mut item = if ctor_arity > 0 {
@@ -627,6 +633,7 @@ fn compare_rows(
         matched,
         state_compared,
         changes,
+        result_changes,
         unmatched: missing + prior.len() + ctor_throw_asymmetry,
         ctor_throw_asymmetry,
         witness,
@@ -837,6 +844,7 @@ fn behavior(a: Option<&Snapshot>, b: &Snapshot, fetch_from: Option<&str>) -> Res
                 let unmatched = cmp.unmatched;
                 record["unmatched_cases"] = json!(unmatched);
                 record["difference_count"] = json!(count);
+                record["result_difference_count"] = json!(cmp.result_changes);
                 record["smallest_observed"] = cmp.witness;
                 if with_state {
                     record["state"] = json!(if cmp.state_compared == 0 {
@@ -994,6 +1002,24 @@ mod tests {
         assert_eq!(cmp.unmatched, new.rows.len() - old.rows.len());
         assert_eq!(cmp.witness["input"], json!(["BASIC", ""]));
         assert!(Cases::plan(&format!("Tier={}", "A".repeat(257)), &[], &[], &[], &[]).is_err());
+    }
+    #[test]
+    fn a_differing_result_is_counted_and_shown_before_a_state_only_row() {
+        let cases = Cases::plan("boolean", &[], &[], &[], &[]).unwrap();
+        let obs = |result: &str, state: &str| Observation {
+            result: json!({"type":"int","value":result}),
+            state: Some([("count".to_owned(), Some(state.to_owned()))].into()),
+        };
+        let cmp = compare_rows(
+            &cases,
+            &[obs("1", "a"), obs("1", "a")],
+            &cases,
+            &[obs("1", "b"), obs("2", "a")],
+            0,
+        );
+        assert_eq!(cmp.changes, 2);
+        assert_eq!(cmp.result_changes, 1);
+        assert_eq!(cmp.witness["input"], json!(true));
     }
     #[test]
     fn compare_rows_tracks_state_diffs_unreadable_and_schema_changes() {
