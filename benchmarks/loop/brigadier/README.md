@@ -1,6 +1,6 @@
 # The question loop on brigadier
 
-The first run of the [question loop](../../../docs/question-loop.md) on a real library, for [task 2.7](../../../docs/work-plan.md#27-prove-the-loop-end-to-end). It did not reach zero open questions: 25 are still open.
+The first run of the [question loop](../../../docs/question-loop.md) on a real library, for [task 2.7](../../../docs/work-plan.md#27-prove-the-loop-end-to-end). It did not reach zero open questions: 33 are still open.
 
 `Mojang/brigadier` at `9ba4f13c0fe82b07c08c2dc2d8043f075ffd0d98`, run on 2026-12-22 on macOS arm64 with MNM `9a4e6c4`.
 
@@ -21,11 +21,11 @@ jq -n --slurpfile r report.json --slurpfile a answers.json '{snapshot: $r[0].sna
 |---|---|
 | Asked | 200, about plain methods of six classes |
 | Settled by the project's tests | 50 |
-| Answered by the user | 125 |
-| Still open | 25 |
+| Answered by the user | 117 |
+| Still open | 33 |
 | Contradicted by the code | 0 |
 
-The answers made 107 decisions.
+The answers made 99 decisions.
 
 ## Where the answers came from
 
@@ -35,12 +35,14 @@ The answers made 107 decisions.
 
 | Group | Questions | Answer |
 |---|---|---|
-| `null` in place of a text | 35 | intended |
+| `null` in place of a text | 28 | intended |
 | Reading or pointing outside the text is refused | 24 | intended |
-| Results for everyday input | 66 | intended |
+| Results for everyday input | 65 | intended |
 | Nonsense numbers are accepted | 25 | left open |
 
-The open ones are in [open.json](open.json): a text range may end before it starts, `canRead` accepts a negative length, and the cursor can be set before the start or far past the end. The user called none of them intended.
+Eight more are open. They were first saved as the user's answers, but the question put to the user did not describe them: seven calls that work after `null` was accepted, and `skip()` on an empty text. A second check took them back.
+
+The open ones are in [open.json](open.json). In the 25 the user left, a text range may end before it starts, `canRead` accepts a negative length, and the cursor can be set before the start or far past the end. The user called none of them intended. No test or document says they should be refused, so they were not recorded as errors either.
 
 ## A change that breaks a decision
 
