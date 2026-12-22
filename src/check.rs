@@ -5,7 +5,7 @@ use crate::{
     inputs,
     outline::{self, Member, Outline},
     sandbox::{self, Observation},
-    snapshot::{self, git},
+    snapshot::{self, Scope, git},
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,14 +14,14 @@ fn revisions(
     repo: &str,
     base: Option<&str>,
     fetching: bool,
-    audit: bool,
+    scope: Scope,
 ) -> Result<(Option<Snapshot>, Snapshot, String)> {
     let root = git(repo, &["rev-parse", "--show-toplevel"])?;
     let repo = root.trim_end_matches('\n');
     let head = git(repo, &["rev-parse", "--verify", "HEAD"])?;
     let head = head.trim();
-    let mut candidate = Snapshot::working(repo, head, audit)?;
-    let current = Snapshot::optional(repo, head, audit)?;
+    let mut candidate = Snapshot::working(repo, head, scope)?;
+    let current = Snapshot::optional(repo, head, scope)?;
     // A fetching build can read any file, so then every local edit counts.
     let mut edited = current
         .as_ref()
@@ -46,7 +46,7 @@ fn revisions(
             .map_err(|_| "missing merge base; select --base REF or fetch history")?;
         if base.is_some() || merge.trim() != head {
             return Ok((
-                Snapshot::optional(repo, merge.trim(), audit)?,
+                Snapshot::optional(repo, merge.trim(), scope)?,
                 candidate,
                 format!("merge-base with {name}"),
             ));
@@ -58,7 +58,7 @@ fn revisions(
     let parents = git(repo, &["rev-list", "--parents", "-1", head])?;
     if let Some(parent) = parents.split_whitespace().nth(1) {
         return Ok((
-            Snapshot::optional(repo, parent, audit)?,
+            Snapshot::optional(repo, parent, scope)?,
             candidate,
             "last commit vs first parent".into(),
         ));
@@ -631,6 +631,8 @@ fn names(modules: &BTreeSet<String>) -> Vec<&str> {
 }
 
 pub fn check(args: &[String], audit: bool) -> Result<Value> {
+    let execute = audit && args.first().is_some_and(|s| s == "--junit4");
+    let args = if execute { &args[1..] } else { args };
     let fetching = args.iter().any(|a| a == "--fetch");
     if audit && fetching {
         return Err("audit never fetches dependencies".into());
@@ -645,10 +647,17 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
         [repo] if !repo.starts_with('-') => (repo.as_str(), None),
         [flag, name] if flag == "--base" => (".", Some(name.as_str())),
         [repo, flag, name] if flag == "--base" => (repo.as_str(), Some(name.as_str())),
-        _ if audit => return Err("usage: mnm audit [repo] [--base REF]".into()),
+        _ if audit => return Err(format!("usage: {}", crate::AUDIT_USAGE).into()),
         _ => return Err(format!("usage: {}", crate::CHECK_USAGE).into()),
     };
-    let (a, b, selection) = revisions(repo, base, fetching, audit)?;
+    let scope = if execute {
+        Scope::TestExecution
+    } else if audit {
+        Scope::TestSources
+    } else {
+        Scope::Check
+    };
+    let (a, b, selection) = revisions(repo, base, fetching, scope)?;
     let test_changes = if let Some(old) = &a {
         old.tests
             .keys()
@@ -658,7 +667,7 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
     } else {
         BTreeSet::new()
     };
-    let review = crate::test_signals::review(a.as_ref(), &b);
+    let mut review = crate::test_signals::review(a.as_ref(), &b);
     let mut report = if audit {
         let incomplete = review["incomplete_files"] != 0 || review["method_entries"] == 0;
         let status = if incomplete {
@@ -674,11 +683,18 @@ pub fn check(args: &[String], audit: bool) -> Result<Value> {
             |e| json!({"status":"inconclusive","reason":e.to_string(),"partial":true}),
         )
     };
+    if execute {
+        crate::junit4::attach(&mut report, a.as_ref(), &b, &mut review);
+    }
     report["selection"] = json!(selection);
     report["reference"] = json!(a.as_ref().map(|s| &s.rev));
     report["candidate"] = json!(b.rev);
     report["changed_tests"] = json!(test_changes);
-    report["test_review"] = json!("source hints only; project tests not executed");
+    report["test_review"] = if execute {
+        json!("see junit4 for execution evidence and missing runs")
+    } else {
+        json!("source hints only; project tests not executed")
+    };
     report["test_signals"] = review;
     report["intent"] = json!("unresolved");
     Ok(report)

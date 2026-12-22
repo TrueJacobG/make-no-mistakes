@@ -25,7 +25,7 @@ it's an early pilot written in rust. it works, but on small stuff.
 - doesn't (yet): spring, databases, complex object/collection constructor arguments, all of that
 - without `--fetch`, a module that needs an outside library is skipped and listed
 - if you changed a method, a field or a class and mnm couldn't verify it, the result is never "no difference". usually it's `inconclusive`, and you get the list in `unverified_changes`. comments and formatting don't count. after each instance-method call mnm hashes each receiver field (never printing raw field values). if a field is unreadable or the field set changed, equal outputs don't cover the change, and methods left out by the run budget appear in `not_run`
-- your project's tests are never run. the test warnings come from reading the source
+- `mnm check` and plain `mnm audit` read test sources. only `mnm audit --junit4` runs project tests
 - "no difference found" doesn't mean it's safe. it means these inputs didn't find one
 
 ### run it
@@ -71,6 +71,16 @@ mnm audit path/to/repo --base main
 This reads Java tests in every supported module, including files you didn't edit. It works without Docker and never runs the build. Open `test_signals.files[].methods` to see which tests changed, lost assertions or might be skipped. Each entry has source lines and an unverified expectation. The same [source review](docs/test-auditing.md#current-pilot) runs during `mnm check`.
 
 A completed audit returns `review_required` or `no_signals_observed`. Missing or incomplete method inventory returns `inconclusive` and exit code 2. A clean scan cannot tell you whether the expected values are correct.
+
+### run the tests too
+
+For a trusted single-module project using plain JUnit 4, run this from a Docker-mountable directory.
+
+```sh
+mnm audit --junit4 path/to/repo --base main
+```
+
+This executes code from **both revisions** in separate offline containers. MNM runs the current tests against both versions of production code. If the tests changed, it also runs the previous tests against both versions. Look at [the four results](docs/test-auditing.md#optional-junit-4-execution) together. If the old test fails only on new code while the new test passes everywhere, check whether the requirement changed before accepting the new expectation.
 
 ### reading the result
 
@@ -141,7 +151,7 @@ Use `mnm --help` for JSON command discovery or `mnm check --help` for comparison
 - `mnm demo REPO [STRATEGY]` uses the pinned Java-era ByteUnits commit and injects one boundary change in memory.
 - `mnm plan 47329` previews combined probes around numeric constants without Docker. `mnm doctor` checks local image availability only.
 - Strategies are `random`, `boundary`, `changed` and default `combined`. JSON goes to stdout. Exit 0 means the comparison ran, including when a difference was found. Exit 2 means inconclusive or invalid invocation.
-- Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small Gradle source trees with standard Java layout and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface and take no external libraries. It compiles with `javac` inside the container. Without `--fetch` it does not execute the project's own Gradle logic or resolve dependencies. It never runs project tests or proves correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
+- Only use public or explicitly approved synthetic source in trusted local clones. The pilot supports small Gradle source trees with standard Java layout and the supported signatures described above. Manual `compare` and `demo` retain the single int or long interface and take no external libraries. It compiles with `javac` inside the container. Without `--fetch` it does not execute the project's own Gradle logic or resolve dependencies. Project tests run only with `mnm audit --junit4`. No mode proves correctness. Run the [pilot checks](benchmarks/0a/README.md) before relying on a new environment.
 
 ### A change that passes every test
 

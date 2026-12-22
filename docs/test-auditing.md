@@ -4,7 +4,7 @@ Every check audits tests. Initial adoption treats each existing expectation as a
 
 ## Current pilot
 
-The source check ships in both `mnm check` and `mnm audit [repo] [--base REF]`. The remaining sections describe the intended audit. After Git snapshots load, `test_signals.files` lists the union of Java files under every module's `src/test/java` in path order, including unchanged helpers. A missing side has null counts. `has_reference` distinguishes a missing baseline from a file addition. `flagged_files` counts paths with one or more signals. The report remains available if Docker or production compilation fails. `executed` is always false for project tests.
+The source check ships in both `mnm check` and `mnm audit [repo] [--base REF]`. The optional execution mode is described below. Sections from “Find the tests” onward describe the intended audit. After Git snapshots load, `test_signals.files` lists the union of Java files under every module's `src/test/java` in path order, including unchanged helpers. A missing side has null counts. `has_reference` distinguishes a missing baseline from a file addition. `flagged_files` counts paths with one or more signals. The report remains available if Docker or production compilation fails. `executed` stays false in source-only mode.
 
 | Signal | Reason to investigate |
 |---|---|
@@ -31,9 +31,26 @@ The scanner compares tokens in memory, ignoring comments and whitespace outside 
 
 `method_entries` counts the union across snapshots. `flagged_files` includes method findings. A syntax error, duplicate test name in the same class, unsupported nesting or a file larger than 1 MB can make a file incomplete. In that case the file counters remain available and `method_scan_complete` is false. Read `incomplete_files` separately from findings. An audit with incomplete files or zero recognized entries exits 2. All audit results are partial. No expectation has been verified by execution.
 
-The standalone command reads only test sources in a Gradle Git checkout, including test-only projects. It uses the same revision rules as check, except that local production edits alone do not select HEAD. Use `--base HEAD` to compare explicitly with the current commit. It rejects `--fetch`. No project code runs. Changes to tests must still be confirmed individually.
+Plain `mnm audit` reads only test sources in a Gradle Git checkout, including test-only projects. It uses the same revision rules as check, except that local production edits alone do not select HEAD. Use `--base HEAD` to compare explicitly with the current commit. It rejects `--fetch`. No project code runs. Changes to tests must still be confirmed individually.
 
 `changed_tests` and `test_signals` cover Java files under `src/test/java` directories only. Review changes to test resources and other source sets in the Git diff. Review every `changed_tests` entry even if there are no signals. Neither a flag nor its absence settles whether an expectation is correct. Never change an existing expectation without confirmation.
+
+## Optional JUnit 4 execution
+
+Run `mnm audit --junit4 [repo] [--base REF]` only when both the reference and current code and tests are trusted. Put the flag immediately after `audit`. Local production changes also affect automatic reference selection in this mode. MNM never downloads libraries or invokes project build scripts here. It uses the [offline sandbox](execution-isolation.md), Java 21, the Gradle image’s JUnit 4.13.2 and Hamcrest Core 1.3. Only a single root module with ordinary Java sources and these libraries is supported. No project resources, annotation processing, additional dependencies, JUnit 5 or Gradle-specific configuration are supplied.
+
+Each available combination gets its own disposable container. Read these fields under `junit4`.
+
+| Tests | Production | Result path |
+|---|---|---|
+| Current | Current | `candidate_tests.candidate` |
+| Current | Reference | `candidate_tests.reference` |
+| Reference | Current | `reference_tests.candidate` |
+| Reference | Reference | `reference_tests.reference` |
+
+Identical suites run once per production version. Without a reference only the candidate pair runs. Each summary contains the JUnit run, failure, ignored and failed-assumption counts. The helper discovers classes declaring JUnit 4 test methods, suppresses messages and stack traces, and returns counts only. Matching totals cannot prove which methods ran. Parameterized invocations may hide missing tests. A single run cannot rule out flakiness.
+
+`test_signals.executed` means at least one test run was reported. Check each cell separately. Missing Docker, unsupported layouts, compilation or execution errors, zero tests and mismatched marker totals make the result inconclusive. Failed assertions, assumptions or ignored tests require review when the matrix is otherwise complete. Source findings survive a blocked run. Counts are observations, never verified expectations. No existing test is edited.
 
 ## Find the tests
 

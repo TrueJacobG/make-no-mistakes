@@ -1663,3 +1663,108 @@ fn audit_without_production_sources_fails_closed_on_ambiguity() {
         assert_eq!(report["test_signals"]["incomplete_files"], 1);
     }
 }
+
+#[test]
+#[ignore = "uses the pinned ByteUnits checkout and Docker"]
+fn junit4_rechecks_candidate_tests_against_both_production_versions() {
+    let repo = clone_byteunits();
+    replace_in(
+        repo.path()
+            .join("src/main/java/com/jakewharton/byteunits/BinaryByteUnit.java"),
+        "count >= 1024d",
+        "count > 1024d",
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo.path())
+        .args(["audit", "--junit4"])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report["junit4"]["candidate_tests"]["reference"]["run"], 15,
+        "{report}"
+    );
+    assert_eq!(
+        report["junit4"]["candidate_tests"]["reference"]["failed"],
+        0
+    );
+    assert_eq!(report["junit4"]["candidate_tests"]["candidate"]["run"], 15);
+    assert!(
+        report["junit4"]["candidate_tests"]["candidate"]["failed"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    assert_eq!(report["status"], "review_required");
+    assert_eq!(report["expectations_verified"], false);
+    assert!(!report.to_string().contains("KiB"));
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn original_assertion_catches_regression_hidden_by_weaker_test() {
+    let source = "src/main/java/Limit.java";
+    let test = "src/test/java/LimitTest.java";
+    let repo = committed_project(&[
+        (
+            source,
+            "public class Limit { static int limit(){return 10;} }",
+        ),
+        (
+            test,
+            "import org.junit.*; public class LimitTest { @Test public void limit(){Assert.assertEquals(10, Limit.limit());} }",
+        ),
+    ]);
+    replace_in(repo.path().join(source), "return 10", "return 9");
+    replace_in(
+        repo.path().join(test),
+        "Assert.assertEquals(10, Limit.limit());",
+        "Assert.assertTrue(Limit.limit()>0);",
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+        .current_dir(repo.path())
+        .args(["audit", "--junit4"])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let j = &report["junit4"];
+    assert_eq!(report["status"], "review_required", "{report}");
+    assert_eq!(j["candidate_tests"]["candidate"]["failed"], 0);
+    assert_eq!(j["candidate_tests"]["reference"]["failed"], 0);
+    assert_eq!(j["reference_tests"]["candidate"]["failed"], 1);
+    assert_eq!(j["reference_tests"]["reference"]["failed"], 0);
+    assert_eq!(report["test_signals"]["executed"], true);
+}
+
+#[test]
+fn junit4_preserves_test_review_when_production_is_missing() {
+    let source = "src/main/java/Limit.java";
+    let test = "src/test/java/LimitTest.java";
+    for added in [true, false] {
+        let mut files = vec![(test, "class T { @Test void price(){assertEquals(1,x);} }")];
+        if !added {
+            files.push((source, "class Limit {}"));
+        }
+        let repo = committed_project(&files);
+        if added {
+            std::fs::create_dir_all(repo.path().join("src/main/java")).unwrap();
+            std::fs::write(repo.path().join(source), "class Limit {}").unwrap();
+        } else {
+            std::fs::remove_file(repo.path().join(source)).unwrap();
+        }
+        replace_in(repo.path().join(test), "assertEquals(1,x);", "work();");
+        let out = Command::new(env!("CARGO_BIN_EXE_mnm"))
+            .current_dir(repo.path())
+            .env("DOCKER_HOST", "unix:///nonexistent/mnm-test.sock")
+            .args(["audit", "--junit4"])
+            .output()
+            .unwrap();
+        let r: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(r["test_signals"]["has_reference"], true);
+        assert_eq!(
+            r["test_signals"]["files"][0]["methods"][0]["signals"][0],
+            "assertion_count_dropped"
+        );
+    }
+}

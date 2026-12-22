@@ -81,3 +81,9 @@ Run `mnm audit benchmarks/0a/check-byteunits` on the clean pinned checkout. The 
 The [test-only report](test-only-edit.json) uses another disposable copy of the clean pinned Java checkout. In BinaryByteUnitTest.java, prefix the first `@Test` with `@org.junit.Ignore` and comment out the first `assertEquals` call. Leave production sources untouched and run `mnm check`.
 
 The expected result is unchanged sampled production behavior, one changed test path, and both `assertion_count_dropped` and `disable_marker_added` on that path. The integration test checks that MNM leaves the edited source intact. No project tests run. This synthetic control is separate from the historical study and does not establish assertion correctness.
+
+## Executable test control
+
+Run `mnm audit --junit4` in a disposable copy of the clean pinned checkout after replacing the single `count >= 1024d` with `count > 1024d` in BinaryByteUnit.java. The [JUnit report](junit4-edit.json) records 15 tests executed against each revision, zero failures on the reference and two failures after the synthetic edit. The tests were unchanged. This demonstrates that the existing suite already catches this change. The image provides JUnit 4.13.2 while the upstream build requests 4.13.1. This isolated subset cannot substitute for workflow A in the historical protocol.
+
+The separate `original_assertion_catches_regression_hidden_by_weaker_test` fixture starts with a method returning 10, changes the result to 9 and replaces exact equality with positivity in its temporary checkout. The original test fails only against the new implementation. The edited test passes against both implementations. This is a review signal. Intent still needs independent evidence.

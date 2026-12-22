@@ -22,6 +22,17 @@ mkdir buildrun tool work harness
 javac -proc:none -d tool /snapshot/Build.java || exit 32
 cd buildrun
 java -Xmx256m -cp /tmp/tool Build /snapshot /tmp/buildrun/classes || exit 31
+if [[ "$1" == "@junit4" ]]; then
+  junit=/opt/gradle/lib/junit-4.13.2.jar
+  hamcrest=/opt/gradle/lib/hamcrest-core-1.3.jar
+  [[ -f "$junit" && -f "$hamcrest" ]] || exit 35
+  cp="$junit:$hamcrest"
+  javac -proc:none -cp "$cp" -d /tmp/tool /snapshot/TestRun.java || exit 32
+  mapfile -d '' tests < <(find /snapshot/src/test/java -type f -name '*.java' -print0)
+  javac -proc:none -cp "$cp:classes/0" -d tests "${tests[@]}" || exit 36
+  java -Xmx256m -Duser.language=en -Duser.country=US -Duser.timezone=UTC -cp "/tmp/tool:$cp:classes/0:tests" TestRun tests || exit 37
+  exit 0
+fi
 javac -proc:none /snapshot/Probe.java -d . || exit 32
 cp=".:$(cat classpath)"
 if [[ "$1" == "@inventory" ]]; then
