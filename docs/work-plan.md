@@ -35,7 +35,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
 | [2.8 Write the study cases](#28-write-the-study-cases) | done | Nothing |
-| [2.9 Run the question study](#29-run-the-question-study) | waiting | 2.8, and the object and list inputs merged (Q75) |
+| [2.9 Run the question study](#29-run-the-question-study) | ready | 2.8 |
 | [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | done | Nothing |
 | [2.11 One answer for a whole project](#211-one-answer-for-a-whole-project) | waiting | 2.9 |
 | [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
@@ -214,7 +214,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.9 Run the question study
 
-**Before the first scored case.** Merge the work that passes objects, objects made of other objects, lists and sets. Then stop adding input types and record MNM's revision (Q75).
+**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75). Add no more input types, and record MNM's revision.
 
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
 
@@ -263,9 +263,9 @@ The [reach count](../benchmarks/reach/summary.md) sets this order. Take the gaps
 | Order | Gap | Members | Where it stops today |
 |---|---|---|---|
 | 1 | Building the project. Report why a fetch failed, keep what compiles without it, and fetch with a Gradle that fits the project. | Not counted: 47 of 80 commits gave no member list in the [repeat](../benchmarks/reach/summary.md#repeat-after-the-first-fetch-fixes), down from 60 | A failed fetch now reports Gradle's error, and is retried with the Gradle the project pins, 4.9 to 8.x, when that image is pulled. After a failed fetch `check` compares what compiles without libraries; `explore` and `questions` still stop. |
-| 2 | Objects as parameters and results, constructors that need them, and methods on enum constants | 42, and 17 need nothing else | Started: `check` compares a returned object of the project or a library by a digest of its fields, builds an object argument with a public constructor that takes up to eight plain values, one level deep, and runs an enum's instance methods on each constant. `explore` and `questions` leave all three kinds of method out. The [repeat](../benchmarks/reach/summary.md#repeat-after-objects-and-enum-methods) on the same commits reached no more members: two moved from skipped to inconclusive, and the rest still need an object MNM cannot make. Objects made of other objects (`builder` in `java/Probe.java`) are not built yet. |
+| 2 | Objects as parameters and results, constructors that need them, and methods on enum constants | 42, and 17 need nothing else | Started: `check` compares a returned object of the project or a library by a digest of its fields, builds an object argument with a public constructor that takes up to eight plain values or other such objects, three deep, and runs an enum's instance methods on each constant. `explore` and `questions` ask about methods that take such an object, and leave out those that return one or run on an enum constant. The [repeat](../benchmarks/reach/summary.md#repeat-after-objects-and-enum-methods) on the same commits reached no more members: two moved from skipped to inconclusive, and the rest still need an object MNM cannot make. Objects made of other objects came with the question study's blockers. |
 | 3 | Files, paths and streams, with `void` methods that only write them | 48, and 8 need nothing but files and `void` | New. `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs`. What was written must be compared. |
-| 4 | Lists, sets, maps, `Optional`, and arrays other than `byte[]` | 12 | Started: `check` compares a returned `List`, `Set`, `Map`, `Collection` or `Optional` by what it holds and by the kind of container. None of them, and no array, can be passed in yet. |
+| 4 | Lists, sets, maps, `Optional`, and arrays other than `byte[]` | 12 | Started: `check` compares a returned `List`, `Set`, `Map`, `Collection` or `Optional` by what it holds and by the kind of container. A `List`, `Set` or `Collection` of values or objects can be passed in, which came with the question study's blockers. Maps and arrays cannot. |
 | 5 | `BigDecimal`, `BigInteger`, `UUID`, dates and times | None in this count | Started for the question study: `BigDecimal`, `LocalDate`, `LocalDateTime`, `Instant` and `YearMonth` are passed in and compared. `BigInteger`, `UUID` and the other time types are not. |
 | 6 | Code written by annotation processors, such as Lombok | None in this count | `java/Build.java` compiles with `-proc:none` on purpose. A processor is untrusted code, so this needs a design that keeps [isolation](execution-isolation.md). |
 | 7 | Tests with outside libraries or several modules | Not counted | `run` in `src/junit.rs` refuses them |

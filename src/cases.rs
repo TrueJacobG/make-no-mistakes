@@ -420,11 +420,9 @@ fn objects(
     let invalid = "unsupported parameter";
     let parts = spec.strip_suffix(')').and_then(|s| s.split_once('('));
     let (class, inner) = parts.ok_or(invalid)?;
-    // Its constructor takes plain values only.
-    if class.is_empty() || inner.contains(['(', ')', ',']) {
-        return Err(invalid.into());
-    }
-    let built = Cases::plan(&inner.replace(';', ","), ints, longs, lengths, decimals)?;
+    let types = constructor_types(inner).filter(|_| !class.is_empty() && !inner.contains(','));
+    let types = types.ok_or(invalid)?.join(",");
+    let built = Cases::plan(&types, ints, longs, lengths, decimals)?;
     let mut values = built
         .rows
         .into_iter()
@@ -437,6 +435,12 @@ fn objects(
 /// The places in these rows that hold a built object: the positions leading to it.
 pub fn object_places<'a>(rows: impl IntoIterator<Item = &'a Vec<Value>>) -> BTreeSet<Vec<usize>> {
     fn add(value: &Value, at: &mut Vec<usize>, found: &mut BTreeSet<Vec<usize>>) {
+        // Every value of a list counts as one place.
+        for element in value["list"].as_array().into_iter().flatten() {
+            at.push(usize::MAX);
+            add(element, at, found);
+            at.pop();
+        }
         if value.get("object").is_none() {
             return;
         }
@@ -461,10 +465,89 @@ pub fn object_places<'a>(rows: impl IntoIterator<Item = &'a Vec<Value>>) -> BTre
     found
 }
 
+/// How many objects deep an input may be.
+const DEPTH: usize = 3;
+
+/// What an object's constructor takes: the types between the `;` that are not inside another
+/// object's brackets. None when the brackets do not match or nest too deep.
+fn constructor_types(inner: &str) -> Option<Vec<&str>> {
+    let mut types = Vec::new();
+    let (mut depth, mut start) = (0usize, 0);
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.checked_sub(1)?,
+            ';' if depth == 0 => {
+                types.push(&inner[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+        if depth >= DEPTH {
+            return None;
+        }
+    }
+    if !inner.is_empty() {
+        types.push(&inner[start..]);
+    }
+    (depth == 0).then_some(types)
+}
+
+/// The inputs for a list or set, from `class<type;of;its;values>` , and whether some were left out,
+/// which is always so: none, one value, the same one twice, two and three, and lengths around the
+/// numbers in the code. A list itself may be null, but nothing in it is.
+fn lists(
+    spec: &str,
+    ints: &[i64],
+    longs: &[i64],
+    lengths: &[i64],
+    decimals: &[f64],
+) -> Result<Vec<Value>> {
+    let invalid = "unsupported parameter";
+    let element = spec.strip_suffix('>').and_then(|s| s.split_once('<'));
+    let element = element.ok_or(invalid)?.1;
+    if element.contains(['<', '>']) {
+        return Err(invalid.into());
+    }
+    let values = if element.contains('(') {
+        objects(element, ints, longs, lengths, decimals)?.0
+    } else {
+        domain(element, ints, longs, lengths, decimals)?
+    };
+    let values: Vec<Value> = values.into_iter().filter(|v| !v.is_null()).collect();
+    // Up to 24 of the values, spread over the whole range.
+    let step = values.len().div_ceil(24).max(1);
+    let some: Vec<Value> = values.into_iter().step_by(step).collect();
+    let of = |picked: &[usize]| {
+        let values = picked
+            .iter()
+            .filter_map(|&i| some.get(i % some.len().max(1)));
+        json!({"list": values.cloned().collect::<Vec<_>>()})
+    };
+    let mut all = vec![of(&[]), Value::Null];
+    all.extend((0..some.len()).map(|i| of(&[i])));
+    for i in 0..some.len().min(6) {
+        all.extend([of(&[i, i]), of(&[i, i + 1])]);
+    }
+    all.extend([of(&[0, 1, 2]), of(&[2, 1, 0])]);
+    let counts = lengths.iter().filter(|&&n| (2..=8).contains(&n));
+    for n in counts.flat_map(|&n| [n - 1, n, n + 1]) {
+        all.push(of(&(0..n as usize).collect::<Vec<_>>()));
+    }
+    let mut seen = Vec::new();
+    all.retain(|v| {
+        !seen.contains(v) && {
+            seen.push(v.clone());
+            true
+        }
+    });
+    Ok(all)
+}
+
 /// The parameter types of a method, without the constants of its enums or what builds its objects.
 pub fn signature(spec: &str) -> String {
     spec.split(',')
-        .map(|p| p.split(['=', '(']).next().unwrap_or_default())
+        .map(|p| p.split(['=', '(', '<']).next().unwrap_or_default())
         .map(|p| p.trim_start_matches('!'))
         .collect::<Vec<_>>()
         .join(",")
@@ -482,8 +565,8 @@ fn signed(bytes: &[Value]) -> impl Iterator<Item = u8> {
     bytes.iter().filter_map(Value::as_i64).map(|n| n as u8)
 }
 
-/// One value as the helper reads it.
-fn encode(data: &mut String, value: &Value) {
+/// One value as the helper reads it. `inside` says that it is part of another object.
+fn encode(data: &mut String, value: &Value, inside: bool) {
     match value {
         Value::Null => data.push('~'),
         Value::String(s) => {
@@ -494,15 +577,37 @@ fn encode(data: &mut String, value: &Value) {
             data.push('b');
             hex(data, signed(bytes));
         }
-        // "o" and the constructor arguments.
+        // "l", then the values in brackets.
+        Value::Object(list) if list.contains_key("list") => {
+            data.push_str("l[");
+            let values = list["list"].as_array().map(Vec::as_slice);
+            for (i, value) in values.unwrap_or_default().iter().enumerate() {
+                if i > 0 {
+                    data.push(';');
+                }
+                encode(data, value, true);
+            }
+            data.push(']');
+        }
+        // "o" and the constructor's arguments. Inside another object it names its class too:
+        // "n", the class, then the arguments in brackets.
         Value::Object(built) if built.contains_key("object") => {
-            data.push('o');
+            if inside {
+                data.push('n');
+                data.push_str(built["object"].as_str().unwrap_or_default());
+                data.push('[');
+            } else {
+                data.push('o');
+            }
             let arguments = built["arguments"].as_array().map(Vec::as_slice);
             for (i, argument) in arguments.unwrap_or_default().iter().enumerate() {
                 if i > 0 {
                     data.push(';');
                 }
-                encode(data, argument);
+                encode(data, argument, true);
+            }
+            if inside {
+                data.push(']');
             }
         }
         Value::Object(buffer) => {
@@ -528,7 +633,7 @@ impl Cases {
     ) -> Result<Self> {
         if spec.len() > 8192
             || spec
-                .split(['=', ',', '|', '(', ';', ')'])
+                .split(['=', ',', '|', '(', ';', ')', '<', '>'])
                 .any(|t| t.len() > 256)
         {
             return Err("method descriptor exceeds typed pilot limits".into());
@@ -549,6 +654,13 @@ impl Cases {
         let domains = params
             .iter()
             .map(|p| {
+                // A list's brackets come before those of the objects in it.
+                if p.find('<')
+                    .is_some_and(|at| p.find('(').is_none_or(|object| at < object))
+                {
+                    cut = true;
+                    return lists(p, ints, longs, lengths, decimals);
+                }
                 if !p.contains('(') {
                     return domain(p, ints, longs, lengths, decimals);
                 }
@@ -694,7 +806,7 @@ impl Cases {
                 if i > 0 {
                     data.push(',')
                 }
-                encode(&mut data, v);
+                encode(&mut data, v, false);
             }
             data.push('\n');
         }
@@ -726,7 +838,9 @@ mod tests {
         assert_eq!(line(&[Value::Null, json!(false)]), "~,false\n");
         let empty = json!({"object":"demo.Tag","arguments":[]});
         assert_eq!(line(&[empty]), "o\n");
-        assert!(Cases::plan("demo.A(demo.B(int))", &[0], &[], &[], &[]).is_err());
+        assert!(Cases::plan("demo.A(demo.B(int))", &[0], &[], &[], &[]).is_ok());
+        let deep = "demo.A(demo.B(demo.C(demo.D(int))))";
+        assert!(Cases::plan(deep, &[0], &[], &[], &[]).is_err());
     }
 
     #[test]

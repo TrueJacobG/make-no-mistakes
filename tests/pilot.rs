@@ -2726,7 +2726,7 @@ public class Box {
         "demo.Box.gone(int) removed",
         "demo.Box.hidden(int) skipped not_public",
         "demo.Box.kept(int) compared",
-        "demo.Box.list(List) skipped parameter_type:java.util.List",
+        "demo.Box.list(List) compared",
         "demo.Box.log(int) skipped return_type:void",
         "demo.Box.many(int,int,int,int,int) skipped too_many_parameters",
         "demo.Box.none() skipped static_without_parameters",
@@ -3079,10 +3079,7 @@ fn questions_ask_about_the_shipping_fixture() {
         "{report}"
     );
     assert!(
-        report["not_checked"].as_array().unwrap().iter().any(|n| {
-            n["method"] == "demo.Money.hidden(List)"
-                && n["reasons"][0] == "parameter_type:java.util.List"
-        }),
+        !ids("demo.Money.hidden(java.util.List)").is_empty(),
         "{report}"
     );
     // The numbers next to a limit survive being saved, so a later run asks the same.
@@ -4153,6 +4150,130 @@ fn a_changed_constructor_with_more_than_four_values_is_run() {
         .find(|method| method["kind"] == "constructor")
         .unwrap_or_else(|| panic!("{report}"));
     assert_eq!(constructor["status"], "difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn an_object_made_of_objects_is_built() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Book.java",
+            "package demo; public record Book(String title, boolean isNew) {}",
+        ),
+        (
+            "src/main/java/demo/Loan.java",
+            "package demo; public record Loan(Book book, int days) {}",
+        ),
+        (
+            "src/main/java/demo/Desk.java",
+            "package demo; public class Desk { public static int fee(Loan loan) { \
+             return loan.book().isNew() && loan.days() > 7 ? 1 : 0; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Desk.java"),
+        "> 7",
+        ">= 7",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let fee = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|method| method["method"] == "demo.Desk.fee(demo.Loan)")
+        .unwrap_or_else(|| panic!("{report}"));
+    // One parameter is reported as the value itself.
+    let witness = &fee["smallest_observed"]["input"];
+    assert_eq!(witness["object"], "demo.Loan", "{report}");
+    assert_eq!(witness["arguments"][0]["object"], "demo.Book", "{report}");
+    assert_eq!(witness["arguments"][1], 7, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn lists_and_sets_are_passed_in() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Item.java",
+            "package demo; public record Item(String name, int cents) {}",
+        ),
+        (
+            "src/main/java/demo/Cart.java",
+            "package demo; public record Cart(java.util.List<Item> items) {}",
+        ),
+        (
+            "src/main/java/demo/Shop.java",
+            "package demo; import java.util.*; public class Shop { \
+             public static int size(Cart cart) { return cart.items().size() > 2 ? 1 : 0; } \
+             public static boolean editor(Set<String> editors) { return editors.contains(\"A\"); } \
+             public static void add(List<String> names) { names.add(\"x\"); } }",
+        ),
+    ]);
+    let shop = dir.path().join("src/main/java/demo/Shop.java");
+    replace_in(shop.clone(), "> 2", ">= 2");
+    replace_in(shop.clone(), "contains(\"A\")", "contains(\"a\")");
+    // Only what it writes into the list differs.
+    replace_in(shop, "add(\"x\")", "add(\"y\")");
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let mut differing: Vec<_> = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|method| method["status"] == "difference_observed")
+        .map(|method| method["method"].as_str().unwrap().to_owned())
+        .collect();
+    differing.sort();
+    assert_eq!(
+        differing,
+        [
+            "demo.Shop.add(java.util.List)",
+            "demo.Shop.editor(java.util.Set)",
+            "demo.Shop.size(demo.Cart)"
+        ],
+        "{report}"
+    );
+    assert_eq!(report["failed"], 0, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_list_input_is_answered_and_checked_again() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Shop.java",
+        "package demo; public class Shop { \
+         public static int fee(java.util.List<String> names) { return names.size() > 2 ? 0 : 5; } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let questions = report["questions"].as_array().unwrap();
+    let (question, example) = questions
+        .iter()
+        .find_map(|q| {
+            let examples = q["examples"].as_array()?;
+            let example = examples.iter().find(|e| e["input"][0]["list"].is_array())?;
+            Some((q, example))
+        })
+        .unwrap_or_else(|| panic!("{report}"));
+    let names = example["input"][0]["list"].as_array().unwrap().len();
+    let fee = if names > 2 { "0" } else { "5" };
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"questions":[question["id"]],"rule":"Three names or more are free.",
+             "expected":[{"input":example["input"],"returns":{"type":"int","value":fee}}],
+             "origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001"]),
+        "{answered}"
+    );
+    let shop = dir.path().join("src/main/java/demo/Shop.java");
+    replace_in(shop, "? 0 : 5", "? 1 : 6");
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
 }
 
 #[test]

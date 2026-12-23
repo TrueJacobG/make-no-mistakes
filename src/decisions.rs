@@ -92,6 +92,30 @@ fn bytes(value: &Value) -> Option<&Vec<Value>> {
     bytes.iter().all(signed).then_some(bytes)
 }
 
+/// The values of a list or set as an answer states it. The run checks their types.
+fn listed(value: &Value, depth: usize) -> bool {
+    let list = value.as_object().filter(|o| o.len() == 1);
+    let values = list.and_then(|o| o.get("list")).and_then(Value::as_array);
+    values.is_some_and(|values| {
+        let known =
+            |v: &Value| !v.is_array() && (!v.is_object() || built_class(v, depth).is_some());
+        values.len() <= 64 && values.iter().all(known)
+    })
+}
+
+/// The class of an object as an answer states it: the class and its constructor's arguments, which
+/// may be lists and objects too, down to `depth` objects.
+fn built_class(value: &Value, depth: usize) -> Option<&str> {
+    let object = value.as_object().filter(|o| o.len() == 2)?;
+    let arguments = object.get("arguments")?.as_array()?;
+    let inner = depth.saturating_sub(1);
+    let known = |a: &Value| {
+        !a.is_object() || listed(a, inner) || inner > 0 && built_class(a, inner).is_some()
+    };
+    let class = object.get("object")?.as_str()?;
+    (arguments.len() <= 8 && arguments.iter().all(known)).then_some(class)
+}
+
 /// The value in the one shape that can be compared and run again, if it is of this type.
 fn typed(spec: &str, value: &Value) -> Option<Value> {
     if value.is_null() {
@@ -164,12 +188,10 @@ fn typed(spec: &str, value: &Value) -> Option<Value> {
         }
         // An object is its class and what its constructor was given. The types of those are not
         // recorded, so they are compared as written.
-        _ if value.is_object() => {
-            let built = value.as_object().filter(|o| o.len() == 2)?;
-            let arguments = built.get("arguments")?.as_array()?;
-            let plain = arguments.len() <= 8 && arguments.iter().all(|a| !a.is_object());
-            (built.get("object")? == spec && plain).then(|| value.clone())
+        "java.util.List" | "java.util.Set" | "java.util.Collection" => {
+            listed(value, 3).then(|| value.clone())
         }
+        _ if value.is_object() => (built_class(value, 3)? == spec).then(|| value.clone()),
         // Anything else MNM can build is an enum, written as the name of a constant.
         _ => {
             let constant = value.as_str().filter(|s| s.len() <= 200 && identifier(s))?;

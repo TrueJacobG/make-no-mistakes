@@ -932,6 +932,10 @@ fn magnitude(value: &Value) -> u64 {
             let arguments = built["arguments"].as_array().into_iter().flatten();
             arguments.map(magnitude).fold(1, u64::saturating_add)
         }
+        Value::Object(list) if list.contains_key("list") => {
+            let values = list["list"].as_array().into_iter().flatten();
+            values.map(magnitude).fold(1, u64::saturating_add)
+        }
         Value::Object(buffer) => buffer["bytes"].as_array().map_or(0, Vec::len) as u64 + 1,
         _ => u64::MAX,
     }
