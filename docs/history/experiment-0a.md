@@ -1,8 +1,8 @@
 # Experiment 0A — missed regressions
 
-**Replaced by Q67 before it ran.** See the [reach count and question study](experiments.md). The text below is kept as a record.
+**Replaced by Q67 before it ran.** See the [reach count and question study](../experiments.md). The text below is kept as a record.
 
-**Decision.** Is differential execution worth advancing as an early product capability? Follow the [shared protocol](benchmark-methodology.md). The [protocol](../benchmarks/0a/protocol.md) and [smoke results](../benchmarks/0a/README.md) are available. No scored study has run.
+**Decision.** Is differential execution worth advancing as an early product capability? Follow the [shared protocol](../benchmark-methodology.md). The [protocol](../../benchmarks/0a/protocol.md) and [smoke results](../../benchmarks/0a/README.md) are available. No scored study has run.
 
 ## Dataset
 

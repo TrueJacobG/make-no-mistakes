@@ -1,6 +1,6 @@
 # Agent integration
 
-MNM should supply deterministic evidence without requiring an AI provider. Agents add interpretation and engineering judgment. People decide unresolved business intent and approve changes to existing test expectations. This document describes the proposed guidance for consuming projects. The [root instructions](../AGENTS.md) address MNM contributors.
+MNM should supply deterministic evidence without requiring an AI provider. Agents add interpretation and engineering judgment. People decide unresolved business intent and approve changes to existing test expectations. This page is guidance for projects that use MNM. The commands under [the loop](#recommended-workflow-in-an-adopting-repository) work today; steps that name baselines, contracts or acknowledged risks describe later capabilities. The [root instructions](../AGENTS.md) address MNM contributors.
 
 ## Division of work
 
@@ -56,7 +56,7 @@ If the user says this flow is an exception, record its boundary and protect it. 
 | Review | Behavioral differences, evidence lost and residual risk |
 | Verification | Current compilation, successful evidence and explicit omissions |
 
-This table describes available evidence, not mandatory FF invocations. Q48 selects one [FF-owned skill](ff-integration.md) immediately after ff-review in applicable projects. No pre-edit hook is required.
+This table describes available evidence, not mandatory FF invocations. Q48 selects one [FF-owned skill](later/ff-integration.md) immediately after ff-review in applicable projects. No pre-edit hook is required.
 
 An FF agent can retrieve authorized vault knowledge and translate it into structured contract candidates. Keep the approved source identity and revision. Standalone users can keep the same information in the repository. Neither path requires exposing private notes to an external service.
 

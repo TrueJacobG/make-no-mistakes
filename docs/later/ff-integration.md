@@ -17,7 +17,7 @@ FF already gathers evidence at intake from tickets, epics, linked specifications
 4. If two sources disagree, pass both. MNM turns that into a question.
 5. If a source could not be opened, say so. A missing source must not look like a missing rule.
 
-MNM checks each observed behavior against these rules and the saved decisions. The user is asked about the rest. Answers taken from a source are listed with their reference so the user can overrule them. `mnm questions --answer` takes them in the [answer format](question-records.md#answer). Without FF, any agent can supply the same information.
+MNM checks each observed behavior against these rules and the saved decisions. The user is asked about the rest. Answers taken from a source are listed with their reference so the user can overrule them. `mnm questions --answer` takes them in the [answer format](../question-records.md#answer). Without FF, any agent can supply the same information.
 
 ## Proposed workflow after review
 
@@ -29,4 +29,4 @@ MNM checks each observed behavior against these rules and the saved decisions. T
 6. If code or tests change, rerun affected project verification and review, then invoke ff-mnm again on the updated snapshot. If only a decision changes, reassess affected findings. Avoid repeating a loop without new evidence.
 7. Report unresolved and acknowledged risks separately, save approved knowledge and return control to the existing FF workflow. A successful check grants no staging, commit, push or release permission.
 
-The general [agent guide](agent-integration.md) lists other ways consumers can query MNM. Those are optional uses, not additional FF hooks. Standalone use must remain possible without a vault, FF or AI provider.
+The general [agent guide](../agent-integration.md) lists other ways consumers can query MNM. Those are optional uses, not additional FF hooks. Standalone use must remain possible without a vault, FF or AI provider.

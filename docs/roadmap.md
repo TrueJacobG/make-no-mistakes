@@ -1,8 +1,8 @@
 # Roadmap and handoff
 
-**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [reach count](../benchmarks/reach/summary.md) has run, so step 1 is done. The [question loop](question-loop.md) is partly built: `mnm explore` and `mnm questions` work and answers are saved and rechecked, a linked test can be checked, and a branch can be asked about alone. It has [run on one library](../benchmarks/loop/brigadier/README.md), where 33 of 200 questions are still open, so step 2 is not done. No other study has run.
+**Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [reach count](../benchmarks/reach/summary.md) has run, so step 1 is done. The [question loop](question-loop.md) is partly built: `mnm explore` and `mnm questions` work and answers are saved and rechecked, a linked test can be checked, and a branch can be asked about alone. It has [run on one library](../benchmarks/loop/brigadier/README.md), where 33 of 200 questions are still open, so step 2 is not done. The [application count](../benchmarks/application/summary.md) has run too: plain code is 17.6% of the changed units in real Spring applications.
 
-**Next.** The [question study](../benchmarks/questions/README.md) finds out whether the questions are worth answering. Step 3 is paused until it has a result (Q71).
+**Next.** The [question study](../benchmarks/questions/README.md) finds out whether the questions are worth answering. It runs once the object, list and set inputs are merged, and no other type is added before it (Q75). Step 3 is paused until it has a result (Q71).
 
 The [work plan](work-plan.md) splits the steps into tasks and shows what is ready to start.
 
@@ -22,9 +22,9 @@ Java comes first and gets finished before another language starts (Q66). Until t
 
 Java is finished when step 7 passes. Set the projects, the planted bugs and the passing score before running it.
 
-Step 2 comes before Spring because it is the main idea and is cheaper to get right on simple code. The study in step 2 can change the order inside step 3, and the application count can move a small part of step 4 ahead of it. Every step keeps [isolation](execution-isolation.md), deterministic replay, structured output and an honest list of what was not checked.
+Step 2 comes before Spring because it is the main idea and is cheaper to get right on simple code. The study in step 2 can change the order inside step 3. Spring stays after step 3 (Q76). Every step keeps [isolation](execution-isolation.md), deterministic replay, structured output and an honest list of what was not checked.
 
-Steps 2 to 7 also have to preserve finding identity across edits, reopen answers when their basis changes and recover from interruption. See [persistence](knowledge-and-persistence.md) and [incremental analysis](incremental-analysis.md).
+Steps 2 to 7 also have to preserve finding identity across edits, reopen answers when their basis changes and recover from interruption. See [persistence](later/knowledge-and-persistence.md) and [incremental analysis](later/incremental-analysis.md).
 
 ## After Java
 
@@ -37,18 +37,18 @@ Each language gets its own frontend and semantics. Share only what the Java work
 
 These stay in the design and do not block finishing Java. Move one forward only if a step above cannot meet its goal without it.
 
-- [Static reasoning and proofs](behavioral-analysis.md), solvers and the [full architecture](architecture.md)
-- [Simplification](simplification.md)
-- Performance and resource advice, opaque database procedures and systematic concurrency analysis from [application models](application-models.md)
+- [Static reasoning and proofs](later/behavioral-analysis.md), solvers and the [full architecture](later/architecture.md)
+- [Simplification](later/simplification.md)
+- Performance and resource advice, opaque database procedures and systematic concurrency analysis from [application models](later/application-models.md)
 - Optional observation of a running application
 
-The [countA fixture](reference-scenario.md) stays a useful worked example for steps 2 and 4.
+The [countA fixture](later/reference-scenario.md) stays a useful worked example for steps 2 and 4.
 
 ## Open choices
 
 - Exact Gradle and JDK versions, custom source sets and generated code.
 - How Postgres and RabbitMQ containers are provisioned and pinned.
 - Record formats, stable report schemas, exit codes and command names.
-- What counts as one question. See the [open design points](question-loop.md#still-to-design).
+- What counts as one question. See the [open design points](question-loop.md#still-open).
 
 Resolve a choice when its step needs it. Preserve [confirmed decisions](decisions/index.md) unless a user explicitly revises them.

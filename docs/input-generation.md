@@ -59,4 +59,4 @@ For a type whose constructor enforces age 0–120, try −1 and 121 at construct
 
 ## Replay data
 
-Capture generator revision, seed, case ordinal, deterministic ordering, strategy, source predicate, type and scale, fixture identity, mutation steps, applicable constraints and snapshot. For adaptive cases retain the realized synthetic input or recipe and relevant prior decisions. A seed alone cannot reconstruct a changed fixture or runtime. See [shrinking](shrinking.md).
+Capture generator revision, seed, case ordinal, deterministic ordering, strategy, source predicate, type and scale, fixture identity, mutation steps, applicable constraints and snapshot. For adaptive cases retain the realized synthetic input or recipe and relevant prior decisions. A seed alone cannot reconstruct a changed fixture or runtime. See [shrinking](later/shrinking.md).

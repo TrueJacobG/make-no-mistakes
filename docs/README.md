@@ -36,13 +36,13 @@ New here? Read the [question loop](question-loop.md), then the [roadmap](roadmap
 
 ## Design for later
 
-Most of this is not built. Read a page when a task links to it.
+The pages in `later/` are mostly not built. Read one when a task links to it.
 
-- **Product:** [vision](vision.md), [requirements](product-requirements.md), [acceptance checks](acceptance.md), [glossary](glossary.md), [worked example](reference-scenario.md)
-- **First version:** [overview](mvp-architecture.md), [comparing two versions](differential-execution.md), [exploring new code](behavioral-exploration.md), [shrinking examples](shrinking.md)
-- **Saving and reusing results:** [knowledge](knowledge-and-persistence.md), [incremental analysis](incremental-analysis.md), [verification model](verification-model.md), [proposed CLI](configuration.md), [FF integration](ff-integration.md)
-- **Much later:** [architecture](architecture.md), [static analysis](behavioral-analysis.md), [application models](application-models.md), [simplification](simplification.md), [technical research](technical-research.md)
+- **Product:** [vision](vision.md), [requirements](product-requirements.md), [acceptance checks](acceptance.md), [glossary](glossary.md), [worked example](later/reference-scenario.md)
+- **First version:** [overview](mvp-architecture.md), [comparing two versions](later/differential-execution.md), [exploring new code](later/behavioral-exploration.md), [shrinking examples](later/shrinking.md)
+- **Saving and reusing results:** [knowledge](later/knowledge-and-persistence.md), [incremental analysis](later/incremental-analysis.md), [verification model](later/verification-model.md), [proposed CLI](later/configuration.md), [FF integration](later/ff-integration.md)
+- **Much later:** [architecture](later/architecture.md), [static analysis](later/behavioral-analysis.md), [application models](later/application-models.md), [simplification](later/simplification.md), [technical research](later/technical-research.md)
 
 ## Kept as a record
 
-The 0A study was replaced before it ran: [plan](experiment-0a.md), [protocol](../benchmarks/0a/protocol.md), [scoring](../benchmarks/0a/scoring.md), [pilot results](../benchmarks/0a/README.md). [0B](experiment-0b.md) and [0C](experiment-0c.md) are not scheduled. The [benchmark methodology](benchmark-methodology.md) still applies to blinding and records. The [audit controls](../benchmarks/audit/README.md) are small public examples.
+Replaced or unscheduled plans are in `history/`. The 0A study was replaced before it ran: [plan](history/experiment-0a.md), [protocol](../benchmarks/0a/protocol.md), [scoring](../benchmarks/0a/scoring.md), [pilot results](../benchmarks/0a/README.md). [0B](history/experiment-0b.md) and [0C](history/experiment-0c.md) are not scheduled. The [benchmark methodology](benchmark-methodology.md) still applies to blinding and records. The [audit controls](../benchmarks/audit/README.md) are small public examples.

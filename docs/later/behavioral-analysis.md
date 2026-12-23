@@ -1,6 +1,6 @@
 # Behavioral analysis
 
-This chapter describes the later static engine. The first release uses [generated inputs](input-generation.md) and [observations](comparison.md). Extracting a literal to test a boundary does not prove that the branch is reachable in production.
+This chapter describes the later static engine. The first release uses [generated inputs](../input-generation.md) and [observations](../comparison.md). Extracting a literal to test a boundary does not prove that the branch is reachable in production.
 
 For each unit, answer what values can enter, how they change, what can leave, who relies on the outcome and which state or external effects change. Hold these answers separately from what people intend.
 

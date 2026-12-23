@@ -44,7 +44,7 @@ The two positive runs found 1024. Reference “1 KiB” became “1,024 B”. Th
 
 ## Automatic discovery
 
-The [automatic control](automatic-control.json) runs the installed `mnm check` inside the clean pinned checkout from the root README. The [local change](automatic-local-edit.json) runs the identical command inside a separate disposable clone with only the inclusive 1024 comparison changed to strict. Neither run specifies a method, input type or comparison revision. Both are unscored. The integration suite also introduces a new untracked class with int and long overloads in a disposable copy.
+The [automatic control](automatic-control.json) runs the installed `mnm check` inside the clean pinned checkout from the pilot setup. The [local change](automatic-local-edit.json) runs the identical command inside a separate disposable clone with only the inclusive 1024 comparison changed to strict. Neither run specifies a method, input type or comparison revision. Both are unscored. The integration suite also introduces a new untracked class with int and long overloads in a disposable copy.
 
 ## Boundaries
 
@@ -56,7 +56,7 @@ The [automatic control](automatic-control.json) runs the installed `mnm check` i
 
 ## Next step
 
-Run the [reach count](../reach/README.md). It needs no model and is separate from this smoke test.
+None here. The [reach count](../reach/summary.md) followed this pilot, and the [question study](../questions/README.md) is next.
 
 ## Typed method pilot
 

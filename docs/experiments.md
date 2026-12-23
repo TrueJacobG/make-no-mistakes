@@ -28,7 +28,7 @@ Use small projects and changes with known outcomes, including changes with nothi
 
 The [protocol](../benchmarks/questions/README.md) sets the sample, the scoring rules and the threshold. It was written before any case. Every open question is still shown to the user. Reduce noise by improving questions and lookup, never by hiding questions.
 
-This replaces [0A](experiment-0a.md) (Q67). [0B](experiment-0b.md) asks a similar question about new code from public history and is not scheduled. [0C](experiment-0c.md) stays a separate proposal about test quality. The [benchmark methodology](benchmark-methodology.md) still applies to blinding, records and noise.
+This replaces [0A](history/experiment-0a.md) (Q67). [0B](history/experiment-0b.md) asks a similar question about new code from public history and is not scheduled. [0C](history/experiment-0c.md) stays a separate proposal about test quality. The [benchmark methodology](benchmark-methodology.md) still applies to blinding, records and noise.
 
 ## 1. Link source to compiler evidence
 
@@ -54,7 +54,7 @@ Compare a simple recomputation baseline with dependency tracking and persistent 
 
 ## 4. Behavioral reasoning
 
-Exercise [countA](reference-scenario.md), checked and unchecked integer doubling, correlated values summing to 100, a zero guard, overflow near a signed boundary, an unsupported loop and an unknown dependency. Compare intervals alone with intervals plus relational solving. For small finite domains cross-check by exhaustive execution. For large domains replay selected synthetic witnesses.
+Exercise [countA](later/reference-scenario.md), checked and unchecked integer doubling, correlated values summing to 100, a zero guard, overflow near a signed boundary, an unsupported loop and an unknown dependency. Compare intervals alone with intervals plus relational solving. For small finite domains cross-check by exhaustive execution. For large domains replay selected synthetic witnesses.
 
 **Pass condition.** No known reachable counterexample is labeled proven safe. Demonstrate at least one safe range, one feasible defect, one relational improvement and one honest unknown. Record supported Java semantics and solver limits. Refuse conclusions that depend on a mathematical model different from the executed operation.
 

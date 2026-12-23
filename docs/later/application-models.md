@@ -1,6 +1,6 @@
 # Application models
 
-[Roadmap](roadmap.md) steps 4–6 run the real application (Q64) and observe responses, rows and messages. The models below describe later static analysis and list what those runs should exercise. Until step 4, MNM can only inspect source and invoke [supported methods](mvp-architecture.md) in Spring repositories. Treat annotations as candidate evidence until enforcement is established.
+[Roadmap](../roadmap.md) steps 4–6 run the real application (Q64) and observe responses, rows and messages. The models below describe later static analysis and list what those runs should exercise. Until step 4, MNM can only inspect source and invoke [supported methods](../mvp-architecture.md) in Spring repositories. Treat annotations as candidate evidence until enforcement is established.
 
 These are intended model capabilities. Each implementation must declare supported versions, operations and assumptions. Start with common, documented operations. An unknown library result or possible effect should propagate into dependent claims. Inspect dependency implementations selectively when evidence is available.
 

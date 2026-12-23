@@ -1,8 +1,8 @@
 # Architecture proposal
 
-This is the long-term design. Start with the [MVP architecture](mvp-architecture.md) for executable observations and the thin Java helper. The full graph, IR, solver and compiler indexing stack are candidates for later stages.
+This is the long-term design. Start with the [MVP architecture](../mvp-architecture.md) for executable observations and the thin Java helper. The full graph, IR, solver and compiler indexing stack are candidates for later stages.
 
-Keep first-party implementation in Rust, apart from a thin Java helper that runs application methods and reports results ([Q34](decisions/index.md)). Reuse existing compilers, build tools, native libraries and test infrastructure. Maintain one behavioral model for both human explanations and machine consumers. No library choice has been validated yet. See [research](technical-research.md) and [experiments](experiments.md).
+Keep first-party implementation in Rust, apart from a thin Java helper that runs application methods and reports results ([Q34](../decisions/index.md)). Reuse existing compilers, build tools, native libraries and test infrastructure. Maintain one behavioral model for both human explanations and machine consumers. No library choice has been validated yet. See [research](technical-research.md) and [experiments](../experiments.md).
 
 ## Data flow
 

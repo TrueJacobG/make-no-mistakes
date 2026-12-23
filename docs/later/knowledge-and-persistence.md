@@ -15,7 +15,7 @@ A useful record lets another agent reconstruct why a claim was accepted, who est
 | `.mnm/baseline/` | Portable comparison manifest and input identities | Share deliberately selected baselines |
 | `.mnm/.local/` | Proposed SQLite index, graphs, raw tool artifacts, generated reports and caches | Local, excluded from version control |
 
-Support keeping all portable verification knowledge in the repository. Storage policy can route approved knowledge categories to an external vault through an agent. Never require committing transient results. MNM creates only the decisions so far, one file each, in the [record format](question-records.md#saved-decision).
+Support keeping all portable verification knowledge in the repository. Storage policy can route approved knowledge categories to an external vault through an agent. Never require committing transient results. MNM creates only the decisions so far, one file each, in the [record format](../question-records.md#saved-decision).
 
 ## Record design
 
@@ -57,4 +57,4 @@ Keep approved, reviewable synthetic examples under a proposed `.mnm/examples/` l
 
 Store the logical recipe, minimized input, provenance, applicable context, observation signature, independent expectation when available, comparison policy revision and related permanent test. Separate historical observations from current expectations. A fixture change or new constructor restriction can block replay. Keep the record and explain why it needs review. Stored examples complement permanent tests and cannot replace them.
 
-Persist explicitly confirmed normalization policies separately from observations. Record scope, affected field, authority and triggers for review. A change to a policy should invalidate normalized comparisons and allow reassessment from preserved safe evidence. Keep raw builds, intermediate generator state and large diagnostic artifacts local. Shared examples and public benchmarks have separate permissions. See [shrinking](shrinking.md) and [comparison](comparison.md).
+Persist explicitly confirmed normalization policies separately from observations. Record scope, affected field, authority and triggers for review. A change to a policy should invalidate normalized comparisons and allow reassessment from preserved safe evidence. Keep raw builds, intermediate generator state and large diagnostic artifacts local. Shared examples and public benchmarks have separate permissions. See [shrinking](shrinking.md) and [comparison](../comparison.md).

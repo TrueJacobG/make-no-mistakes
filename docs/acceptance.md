@@ -1,6 +1,6 @@
 # Acceptance and traceability
 
-These are future checks, not test results. Each row describes a setup and observable requirement. The letters R and Q refer to [requirements](product-requirements.md) and [discovery decisions](decisions/index.md). Use the [reference fixture](reference-scenario.md) and [experiments](experiments.md) for controlled examples.
+These are future checks, not test results. Each row describes a setup and observable requirement. The letters R and Q refer to [requirements](product-requirements.md) and [discovery decisions](decisions/index.md). Use the [reference fixture](later/reference-scenario.md) and [experiments](experiments.md) for controlled examples.
 
 ## Core cases
 
@@ -65,6 +65,9 @@ These cases cover product decisions, process decisions and explicit supersession
 | Q71 | Look at the question study. The meaning of each result was committed before the first case, the hash of the key before the first run, and the judge did not know which items came from MNM. No new input type was added to MNM before the result. |
 | Q72 | Read a published reach count. It gives the number per commit, the total without the largest commit and the commits without a list. |
 | Q73 | Audit somebody else's library. A question only a test speaks to stays open and shows the test. One answer to a group of 28 questions counts as one answer. |
+| Q75 | Read the study's recorded MNM revision. It contains the object, list and set inputs, and no input type was added between it and the result. |
+| Q76 | Review the roadmap. Spring starts after plain Java, and the application count is cited as known when that was chosen. |
+| Q77 | Answer once that null is never allowed. Methods that reject null are settled by that answer and listed under it. A method that accepts null is reported as breaking it. A method MNM could not run is not checked. |
 
 ## Cross-cutting checks
 
