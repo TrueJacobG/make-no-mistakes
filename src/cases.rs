@@ -565,10 +565,31 @@ fn signed(bytes: &[Value]) -> impl Iterator<Item = u8> {
     bytes.iter().filter_map(Value::as_i64).map(|n| n as u8)
 }
 
+/// The values of one call as the helper reads them.
+pub fn wire_row(values: &[Value]) -> String {
+    let mut data = String::new();
+    for (i, value) in values.iter().enumerate() {
+        if i > 0 {
+            data.push(',');
+        }
+        encode(&mut data, value, false);
+    }
+    data
+}
+
 /// One value as the helper reads it. `inside` says that it is part of another object.
 fn encode(data: &mut String, value: &Value, inside: bool) {
     match value {
         Value::Null => data.push('~'),
+        // "r", the number of an earlier call, and after "." a field of what it returned.
+        Value::Object(earlier) if earlier.contains_key("from") => {
+            data.push('r');
+            data.push_str(&earlier["from"].to_string());
+            if let Some(field) = earlier.get("field").and_then(Value::as_str) {
+                data.push('.');
+                data.push_str(field);
+            }
+        }
         Value::String(s) => {
             data.push('x');
             hex(data, s.bytes());
@@ -802,12 +823,7 @@ impl Cases {
     pub fn wire(&self) -> String {
         let mut data = String::new();
         for row in &self.rows {
-            for (i, v) in row.iter().enumerate() {
-                if i > 0 {
-                    data.push(',')
-                }
-                encode(&mut data, v, false);
-            }
+            data.push_str(&wire_row(row));
             data.push('\n');
         }
         data

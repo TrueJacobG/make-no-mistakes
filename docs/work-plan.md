@@ -255,6 +255,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
+**Built.** Step 1: an answer can state earlier calls, and a saved decision runs them again.
+
 **Done when**
 
 - The [acceptance case](acceptance.md) for Q79 passes.

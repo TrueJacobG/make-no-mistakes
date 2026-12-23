@@ -227,9 +227,11 @@ public final class Probe {
         };
     }
 
-    private static Object decode(Type declared, String field) throws Exception {
+    /** One value of a row. {@code earlier} holds what the earlier calls of a scenario returned. */
+    private static Object decode(Type declared, String field, List<Object> earlier) throws Exception {
         if (field.equals("~")) return null;
-        if (!(declared instanceof Class<?> type)) return decodeValues((ParameterizedType) declared, field);
+        if (field.startsWith("r")) return referenced(declared, field, earlier);
+        if (!(declared instanceof Class<?> type)) return decodeValues((ParameterizedType) declared, field, earlier);
         Constructor<?> built = builder(type);
         if (built != null) {
             Type[] params = types(built);
@@ -242,7 +244,7 @@ public final class Probe {
                     named ? field.substring(open.length(), field.length() - 1) : field.substring(1));
             if (parts.size() != params.length) throw new IllegalArgumentException();
             Object[] arguments = new Object[params.length];
-            for (int i = 0; i < params.length; i++) arguments[i] = decode(params[i], parts.get(i));
+            for (int i = 0; i < params.length; i++) arguments[i] = decode(params[i], parts.get(i), earlier);
             return built.newInstance(arguments);
         }
         if (buffer(type)) {
@@ -286,12 +288,104 @@ public final class Probe {
     }
 
     /** "l", then the values in brackets. */
-    private static Object decodeValues(ParameterizedType type, String field) throws Exception {
+    private static Object decodeValues(ParameterizedType type, String field, List<Object> earlier)
+            throws Exception {
         if (!field.startsWith("l[") || !field.endsWith("]")) throw new IllegalArgumentException();
         java.util.Collection<Object> values = type.getRawType() == Set.class
                 ? new java.util.LinkedHashSet<>() : new ArrayList<>();
-        for (String part : parts(field.substring(2, field.length() - 1))) values.add(decode(element(type), part));
+        for (String part : parts(field.substring(2, field.length() - 1))) {
+            values.add(decode(element(type), part, earlier));
+        }
         return values;
+    }
+
+    /** Why a scenario did not get to the call it is about. */
+    private static final class Unreached extends Exception {
+        Unreached(String why) {
+            super(why);
+        }
+    }
+
+    /** "r", the number of an earlier call, and after "." a field of what that call returned. */
+    private static Object referenced(Type declared, String field, List<Object> earlier) throws Exception {
+        int dot = field.indexOf('.');
+        Object value = earlier.get(Integer.parseInt(field.substring(1, dot < 0 ? field.length() : dot)));
+        if (value instanceof Optional<?> optional) value = optional.orElse(null);
+        if (dot >= 0) value = read(value, field.substring(dot + 1));
+        Class<?> type = declared instanceof Class<?> c ? c
+                : (Class<?>) ((ParameterizedType) declared).getRawType();
+        if (value == null ? type.isPrimitive()
+                : !MethodType.methodType(type).wrap().returnType().isInstance(value)) {
+            throw new Unreached("what an earlier call returned is not a " + type.getName());
+        }
+        return value;
+    }
+
+    /** A field of a returned object, read without calling its methods. */
+    private static Object read(Object value, String name) throws Exception {
+        Class<?> c = value == null || value.getClass().getModule().isNamed() ? null : value.getClass();
+        for (; c != null && !c.getModule().isNamed(); c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                if (field.getName().equals(name) && !Modifier.isStatic(field.getModifiers())) {
+                    field.setAccessible(true);
+                    return field.get(value);
+                }
+            }
+        }
+        throw new Unreached("what an earlier call returned has no field " + name);
+    }
+
+    /**
+     * Makes the earlier calls of a scenario, each "on=name=types=arguments", and returns what they
+     * returned. "on" is "-" for the object itself, or the place of a constructor argument. Types of
+     * "?" leave the method to its name and values.
+     */
+    private static List<Object> earlierCalls(String[] calls, int count, Object receiver, Object[] built)
+            throws Exception {
+        List<Object> results = new ArrayList<>();
+        for (int n = 0; n < count; n++) {
+            String[] call = calls[n].split("=", -1);
+            if (call.length != 4) throw new IllegalArgumentException();
+            String name = "earlier call " + (n + 1) + " (" + call[1] + ")";
+            Object target = call[0].equals("-") ? receiver : built[Integer.parseInt(call[0])];
+            if (target == null) throw new Unreached(name + " has no object to go to");
+            String[] values = call[3].isEmpty() ? new String[0] : call[3].split(",", -1);
+            Method found = null;
+            Object[] arguments = null;
+            String refused = "no public method takes these values";
+            for (Method method : target.getClass().getMethods()) {
+                if (!method.getName().equals(call[1]) || method.getParameterCount() != values.length
+                        || method.getDeclaringClass() == Object.class || method.isBridge()
+                        || Modifier.isStatic(method.getModifiers())
+                        || !call[2].equals("?") && !call[2].equals(Arrays.stream(method.getParameterTypes())
+                                .map(Class::getTypeName)
+                                .collect(java.util.stream.Collectors.joining(",")))) {
+                    continue;
+                }
+                Object[] given = new Object[values.length];
+                try {
+                    Type[] declared = types(method);
+                    for (int k = 0; k < values.length; k++) given[k] = decode(declared[k], values[k], results);
+                } catch (Exception e) {
+                    refused = e instanceof Unreached ? e.getMessage() : "an argument could not be built";
+                    continue;
+                }
+                if (found != null) throw new Unreached(name + " fits more than one method, give its types");
+                found = method;
+                arguments = given;
+            }
+            if (found == null) throw new Unreached(name + ": " + refused);
+            found.setAccessible(true);
+            try {
+                results.add(found.invoke(target, arguments));
+            } catch (InvocationTargetException e) {
+                if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
+                    throw e;
+                }
+                throw new Unreached(name + " threw " + e.getCause().getClass().getName());
+            }
+        }
+        return results;
     }
 
     /** The values between the ";" that are not inside brackets. */
@@ -1525,16 +1619,22 @@ public final class Probe {
                 List<Field> statics = staticFields(owner);
                 for (int j = 0; j < rows.length; j++) {
                     int i = reverse ? rows.length - 1 - j : j;
-                    String[] fields = rows[i].split(",", -1);
-                    if (totalParams == 0 ? !rows[i].isEmpty() : fields.length != totalParams) {
+                    // A scenario puts its earlier calls in front, each ended by "|".
+                    String[] segments = rows[i].split("\\|", -1);
+                    int calls = segments.length - 1;
+                    String[] fields = segments[calls].split(",", -1);
+                    if (totalParams == 0 ? !segments[calls].isEmpty() : fields.length != totalParams) {
                         throw new IllegalArgumentException();
                     }
                     Object[] ctorInput = new Object[isCtor ? 0 : ctorParams.length];
                     Object[] methodInput = new Object[methodParams.length];
                     try {
-                        for (int k = 0; k < ctorInput.length; k++) ctorInput[k] = decode(ctorTypes[k], fields[k]);
-                        for (int k = 0; k < methodInput.length; k++) {
-                            methodInput[k] = decode(methodTypes[k], fields[ctorInput.length + k]);
+                        for (int k = 0; k < ctorInput.length; k++) {
+                            ctorInput[k] = decode(ctorTypes[k], fields[k], List.of());
+                        }
+                        // After earlier calls, the call may take what they returned.
+                        for (int k = 0; calls == 0 && k < methodInput.length; k++) {
+                            methodInput[k] = decode(methodTypes[k], fields[ctorInput.length + k], List.of());
                         }
                     } catch (InvocationTargetException e) {
                         if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
@@ -1582,6 +1682,23 @@ public final class Probe {
                             }
                             throw e;
                         }
+                    }
+                    if (calls > 0) {
+                        try {
+                            if (onConstant) throw new Unreached("an enum constant is shared by every call");
+                            List<Object> results = earlierCalls(segments, calls, receiver, ctorInput);
+                            for (int k = 0; k < methodInput.length; k++) {
+                                methodInput[k] = decode(methodTypes[k], fields[ctorInput.length + k], results);
+                            }
+                        } catch (Unreached | InvocationTargetException e) {
+                            if (e.getCause() instanceof LinkageError) throw e;
+                            String why = e instanceof Unreached ? e.getMessage() : "an argument could not be built";
+                            writeLine(report, written, i + ":setup_failed:"
+                                    + encodeText(why.substring(0, Math.min(why.length(), 500))) + ":");
+                            continue;
+                        }
+                        // What the earlier calls wrote is not what this call wrote.
+                        before = argumentDigests(ctorInput, methodInput);
                     }
                     String channel;
                     String value;
@@ -1639,7 +1756,7 @@ public final class Probe {
                     throw new IllegalArgumentException();
                 }
                 Object[] input = new Object[params.length];
-                for (int k = 0; k < input.length; k++) input[k] = decode(params[k], fields[k]);
+                for (int k = 0; k < input.length; k++) input[k] = decode(params[k], fields[k], List.of());
                 String channel;
                 String value;
                 try {

@@ -1,6 +1,6 @@
 # Calls before the question
 
-**Status.** Accepted on 2026-12-23 (Q79). Nothing here is built yet.
+**Status.** Accepted on 2026-12-23 (Q79). [Step 1](#steps) is built: an answer can [state earlier calls](question-records.md#earlier-calls), and a saved decision runs them again. MNM does not generate scenarios or show changed fields yet.
 
 ## The problem
 

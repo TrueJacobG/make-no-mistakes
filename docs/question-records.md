@@ -58,7 +58,7 @@ How the first version applies the rule:
 
 `mnm questions` prints one report. The numbers below are illustrative and only one question is shown. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
 
-`questions` holds the open ones. Settled ones move to `decided_by_user` or `decided_by_source`, each with the IDs in `decisions`, and `decisions` lists every decision in force. Each decision in `decisions` has a `check` with a state, which is `satisfied`, `violated` or `not_checked`. A decision that is overruled is not checked. `violated` lists the decisions the code contradicts, each with its examples: the input, what was expected and what was observed. `decisions_not_checked` lists the ones MNM could not run again, each with a reason: the method was not observed (gone, renamed or not run), it takes other parameter types, or the input was not produced in this run. A question whose decision is in either list is not in `decided_by_user` or `decided_by_source`, because it is not decided. `status` is `violated` if any decision is, otherwise `needs_answers` while a question is open, otherwise `decisions_not_checked` if any could not be run, otherwise `decisions_hold`. A decision is only run on inputs the exploration observed. It does not call the method on other inputs.
+`questions` holds the open ones. Settled ones move to `decided_by_user` or `decided_by_source`, each with the IDs in `decisions`, and `decisions` lists every decision in force. Each decision in `decisions` has a `check` with a state, which is `satisfied`, `violated` or `not_checked`. A decision that is overruled is not checked. `violated` lists the decisions the code contradicts, each with its examples: the input, what was expected and what was observed. `decisions_not_checked` lists the ones MNM could not run again, each with a reason: the method was not observed (gone, renamed or not run), it takes other parameter types, or the input was not produced in this run. A question whose decision is in either list is not in `decided_by_user` or `decided_by_source`, because it is not decided. `status` is `violated` if any decision is, otherwise `needs_answers` while a question is open, otherwise `decisions_not_checked` if any could not be run, otherwise `decisions_hold`. A plain example is only checked on inputs the exploration observed. An example with [earlier calls](#earlier-calls) is run as written.
 
 ```json
 {
@@ -140,6 +140,30 @@ The agent sends answers on standard input to `mnm questions --answer`. One answe
 - A bad answer, an unknown key, or a `snapshot` from before a change to the code or the decisions saves nothing. The reply names the reason.
 - `rule` is a short statement in the agent's words. Never copy private text from a ticket or page. See [FF integration](later/ff-integration.md#before-work-starts).
 
+## Earlier calls
+
+Some behavior needs a few calls first: there is nothing to delete in a new comment thread (Q79). An example can say which.
+
+```json
+{
+  "method": "demo.Comments.delete(demo.Comments$User,java.lang.String)",
+  "rule": "A member deletes only their own comments.",
+  "expected": [{
+    "before": [{"method": "post", "input": [{"object": "demo.Comments$User", "arguments": ["a", "MEMBER"]}, "hi"]}],
+    "input": [{"object": "demo.Comments$User", "arguments": ["b", "MEMBER"]}, {"from": 0, "field": "id"}],
+    "returns": {"type": "enum", "value": "demo.Comments$Answer.FORBIDDEN"}
+  }],
+  "origin": {"kind": "user"}
+}
+```
+
+- The method must be an instance method MNM can call. An enum constant cannot have earlier calls.
+- `before` lists up to 32 public methods, called in order on the same new object. `"on": 0` calls one on the object given as the constructor's first argument instead. A method name is enough unless two methods take the values; then give the types, as in `"add(demo.Dinner)"`.
+- `{"from": 0}` is what the first earlier call returned, and `{"from": 0, "field": "id"}` is a field of it. An `Optional` is opened. Only values after the constructor's can use them.
+- An answer that names no question gives a `method` instead, and every example in it has `before`. An answer to a question can add such examples, and still needs one plain input of each question it names.
+- Each scenario is run twice, in two orders. A new one that cannot be run is refused with the reason, so a mistake is not saved. A saved one that cannot be run any more, for example because an earlier call now throws or it answers differently each time, is listed in `decisions_not_checked`.
+- MNM does not generate scenarios yet, so no question asks about them. `--protection` does not judge a decision with earlier calls.
+
 ## Saved decision
 
 One JSON file per decision under `.mnm/decisions/` in the checked project, meant to be committed. JSON needs no new dependency.
@@ -161,7 +185,7 @@ One JSON file per decision under `.mnm/decisions/` in the checked project, meant
 }
 ```
 
-`decided_on` is the date in UTC. `test` is null until the agent adds one by hand. A decision without a test keeps the work unfinished. A file in the folder that MNM cannot read stops the run, so no decision goes unnoticed. So does an unknown key, or a `replaces` that names no earlier decision or one it may not replace. There is room for 1,024 decisions. A decision that matches no current question is listed as `orphaned`. `--fetch` leaves `.mnm` out of the copy of the project, so saving an answer does not start the exploration again.
+`decided_on` is the date in UTC. `test` is null until the agent adds one by hand. A decision without a test keeps the work unfinished. A file in the folder that MNM cannot read stops the run, so no decision goes unnoticed. So does an unknown key, or a `replaces` that names no earlier decision or one it may not replace. There is room for 1,024 decisions. A decision that matches no current question is listed as `orphaned`, unless it names none. Such a decision has an empty `questions`. `--fetch` leaves `.mnm` out of the copy of the project, so saving an answer does not start the exploration again.
 
 In the example, the saved decision contradicts the code, because `cost(-1)` returns 500. The next run reports it as violated, with 500 as the observed result.
 

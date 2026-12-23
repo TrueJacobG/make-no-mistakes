@@ -8,6 +8,7 @@ use crate::{
     fetch::{self, Libraries},
     outline::{Member, Outline},
     sandbox::{self, Observation},
+    scenario,
     snapshot::{self, Scope, git},
 };
 use serde_json::{Value, json};
@@ -38,6 +39,8 @@ pub(crate) struct Explored {
     pub outline: Outline,
     pub uncompiled: BTreeSet<String>,
     pub libraries: Option<Libraries>,
+    /// The compiled version, for the scenarios of saved decisions.
+    pub project: scenario::Project,
 }
 
 /// What to run: one version, with inputs built around `hints`.
@@ -233,6 +236,11 @@ pub(crate) fn one(run: Run<'_>) -> Result<Explored> {
         outline: inventory.outline,
         uncompiled: inventory.uncompiled,
         libraries,
+        project: scenario::Project {
+            dir: side.dir,
+            listed,
+            image,
+        },
     })
 }
 
