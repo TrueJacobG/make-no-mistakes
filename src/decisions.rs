@@ -135,6 +135,18 @@ pub fn input_key(types: &[String], input: &[Value]) -> Option<String> {
     Some(Value::from(input).to_string())
 }
 
+/// How a scenario a question shows is looked up, when an answer can state it.
+pub fn scenario_key(
+    types: &[String],
+    constructor_parameters: usize,
+    before: &[Value],
+    input: &[Value],
+) -> Option<String> {
+    let before = earlier_calls(&Value::from(before.to_vec()), constructor_parameters).ok()?;
+    let input = canonical(types, input, constructor_parameters, before.len()).ok()?;
+    Some(example_key(&json!({"before":before,"input":input})))
+}
+
 /// The types without the constants of their enums, so that a new constant changes nothing.
 pub fn type_names(types: &[String]) -> String {
     let names = types

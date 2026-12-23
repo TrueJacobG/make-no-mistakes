@@ -4661,3 +4661,94 @@ fn a_decision_states_what_a_call_changes() {
     // A field that cannot be written is named, so that silence about it means nothing.
     assert_eq!(observed["unread"], serde_json::json!(["bell"]), "{broken}");
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_rule_behind_earlier_calls_is_asked_about() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Thread.java",
+        "package demo; public class Thread { \
+         public enum Role { MEMBER, MODERATOR } \
+         public enum Answer { DELETED, NOT_FOUND, FORBIDDEN } \
+         public record User(String id, Role role) {} \
+         public record Comment(String id, String author) {} \
+         private final java.util.List<Comment> all = new java.util.ArrayList<>(); \
+         public Comment post(User user, String text) { \
+           Comment made = new Comment(\"c\" + (all.size() + 1), user.id()); all.add(made); return made; } \
+         public Answer delete(User actor, String id) { \
+           for (Comment c : all) { \
+             if (!c.id().equals(id)) continue; \
+             if (!c.author().equals(actor.id()) && actor.role() == Role.MEMBER) return Answer.FORBIDDEN; \
+             all.remove(c); return Answer.DELETED; } \
+           return Answer.NOT_FOUND; } \
+         public int count() { return all.size(); } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let after = |report: &serde_json::Value| {
+        report["questions"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{report}"))
+            .iter()
+            .filter(|q| q["class"] == "after_calls")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let gives = |value: &str| {
+        let questions = after(&report);
+        let found = questions.iter().find(|q| {
+            q["method"]
+                .as_str()
+                .unwrap()
+                .starts_with("demo.Thread.delete")
+                && q["examples"][0]["returns"]["value"] == value
+        });
+        found.unwrap_or_else(|| panic!("{report}")).clone()
+    };
+    // Neither can be seen on a new, empty thread.
+    let refused = gives("demo.Thread$Answer.FORBIDDEN");
+    let deleted = gives("demo.Thread$Answer.DELETED");
+    let example = &refused["examples"][0];
+    assert_eq!(example["before"].as_array().unwrap().len(), 1, "{refused}");
+    assert_eq!(example["before"][0]["method"], "post", "{refused}");
+    assert_eq!(example["changes"], serde_json::json!([]), "{refused}");
+    assert_eq!(
+        deleted["examples"][0]["changes"][0]["field"], "all",
+        "{deleted}"
+    );
+    assert!(report["scenarios"]["ran"].as_u64().unwrap() > 0, "{report}");
+
+    let expected = |example: &serde_json::Value| {
+        let mut expected = example.clone();
+        expected.as_object_mut().unwrap().remove("unread");
+        expected
+    };
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"questions":[refused["id"]],"rule":"A member cannot delete another member's comment.",
+             "expected":[expected(example)],"origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001"]),
+        "{answered}"
+    );
+    assert_eq!(
+        answered["decisions"][0]["check"]["state"], "satisfied",
+        "{answered}"
+    );
+    assert!(
+        after(&answered).iter().all(|q| q["id"] != refused["id"]),
+        "{answered}"
+    );
+
+    let thread = dir.path().join("src/main/java/demo/Thread.java");
+    replace_in(
+        thread,
+        "&& actor.role() == Role.MEMBER",
+        "&& actor.role() == null",
+    );
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+}

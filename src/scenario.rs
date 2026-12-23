@@ -4,6 +4,8 @@ use crate::{Result, cases, check};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
+pub(crate) mod generate;
+
 /// One compiled version of the project, kept so that more calls can be run on it.
 pub(crate) struct Project {
     pub dir: tempfile::TempDir,
@@ -176,7 +178,14 @@ fn shown(result: Value) -> Ran {
             }
             None => Err("it returns a value that an answer cannot state".to_owned()),
         },
-        _ => Ok(result),
+        _ => {
+            let mut result = result;
+            // Which earlier calls mattered is for making scenarios, not for a decision.
+            if let Some(map) = result.as_object_mut() {
+                map.remove("idle");
+            }
+            Ok(result)
+        }
     }
 }
 

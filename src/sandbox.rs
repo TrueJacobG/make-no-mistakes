@@ -247,9 +247,9 @@ pub struct Observation {
     pub arguments: BTreeMap<usize, String>,
 }
 
-/// Reads the changed fields a scenario wrote: what each held before and after, in hex, and the
-/// names of those that hold something not written.
-fn changes(raw: &str) -> Result<(Vec<Value>, Vec<Value>)> {
+/// Reads the changed fields a scenario wrote, in hex: what each held before and after, the names
+/// of those that hold something not written, and the earlier calls that changed nothing.
+fn changes(raw: &str) -> Result<Altered> {
     let invalid = "invalid observation";
     if !raw.len().is_multiple_of(4) || !raw.is_ascii() {
         return Err(invalid.into());
@@ -259,14 +259,26 @@ fn changes(raw: &str) -> Result<(Vec<Value>, Vec<Value>)> {
         .map(|i| u16::from_str_radix(&raw[i..i + 4], 16))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let written = comparable(serde_json::from_str(&String::from_utf16(&units)?)?);
-    let (Some(before), Some(after), Some(unread)) = (
+    let (Some(before), Some(after), Some(unread), Some(idle)) = (
         written["before"].as_object(),
         written["after"].as_object(),
         written["unread"].as_array(),
+        written["idle"].as_array(),
     ) else {
         return Err(invalid.into());
     };
-    Ok((scenario::differences(before, after), unread.clone()))
+    Ok(Altered {
+        changed: scenario::differences(before, after),
+        unread: unread.clone(),
+        idle: idle.clone(),
+    })
+}
+
+struct Altered {
+    changed: Vec<Value>,
+    unread: Vec<Value>,
+    /// Which earlier calls changed nothing.
+    idle: Vec<Value>,
 }
 
 /// Puts a written value into the one shape that compares: a whole number has no fraction, and
@@ -582,10 +594,13 @@ fn passes(
                 }
             };
             let mut result = result;
-            if let Some((changed, unread)) = altered {
-                result["changes"] = changed.into();
-                if !unread.is_empty() {
-                    result["unread"] = unread.into();
+            if let Some(altered) = altered {
+                result["changes"] = altered.changed.into();
+                if !altered.unread.is_empty() {
+                    result["unread"] = altered.unread.into();
+                }
+                if !altered.idle.is_empty() {
+                    result["idle"] = altered.idle.into();
                 }
             }
             pass.push(Observation {

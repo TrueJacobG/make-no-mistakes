@@ -489,6 +489,23 @@ impl Listed {
         self.kind == Kind::Instance && !self.ctor_spec.starts_with('!')
     }
 
+    /// The class it belongs to, by module and name.
+    pub(crate) fn class(&self) -> (usize, &str) {
+        (self.module, &self.class)
+    }
+
+    pub(crate) fn method(&self) -> &str {
+        &self.method
+    }
+
+    /// What builds its parameters and what builds its constructor's, as the helper listed them.
+    pub(crate) fn specs(&self) -> (Vec<&str>, Vec<&str>) {
+        fn split(specs: &str) -> Vec<&str> {
+            specs.split(',').filter(|s| !s.is_empty()).collect()
+        }
+        (split(&self.spec), split(&self.ctor_spec))
+    }
+
     /// The types of its input, the constructor's first, and how many of them are the constructor's.
     pub(crate) fn input_types(&self) -> (Vec<String>, usize) {
         let (_, built, _, given) = called(self);

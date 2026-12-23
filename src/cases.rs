@@ -12,7 +12,7 @@ pub struct Cases {
 }
 
 /// The primitive a boxed type wraps.
-fn unboxed(spec: &str) -> Option<&'static str> {
+pub(crate) fn unboxed(spec: &str) -> Option<&'static str> {
     Some(match spec {
         "java.lang.Boolean" => "boolean",
         "java.lang.Byte" => "byte",
@@ -409,6 +409,75 @@ fn domain(
     }
 }
 
+/// A few values of a plain type for scenarios, where values have to meet: two ids, close times,
+/// and the numbers in the code.
+pub(crate) fn pool(spec: &str, literals: &[i64], decimals: &[f64]) -> Result<Vec<Value>> {
+    let spec = unboxed(spec).unwrap_or(spec);
+    let noon = BASE_DAY * 86_400 + 12 * 3600;
+    let near = |most: usize| literals.iter().copied().take(most);
+    let numbers = |min: i64, max: i64| {
+        let around = near(4).flat_map(|n| [n.saturating_sub(1), n.saturating_add(1)]);
+        let all = [1, 0, 2, -1].into_iter().chain(near(8)).chain(around);
+        all.filter(|n| (min..=max).contains(n))
+            .map(Value::from)
+            .collect::<Vec<_>>()
+    };
+    let mut values: Vec<Value> = match spec {
+        "boolean" => vec![json!(false), json!(true)],
+        "byte" => numbers(i8::MIN.into(), i8::MAX.into()),
+        "short" => numbers(i16::MIN.into(), i16::MAX.into()),
+        "int" => numbers(i32::MIN.into(), i32::MAX.into()),
+        "long" => numbers(i64::MIN, i64::MAX),
+        "char" | "java.lang.String" => vec![json!("a"), json!("b")],
+        "float" | "double" => {
+            let named = decimals.iter().copied().take(8);
+            let named = named.chain(near(8).map(|n| n as f64));
+            [1.0, 0.0, 2.5]
+                .into_iter()
+                .chain(named)
+                .map(Value::from)
+                .collect()
+        }
+        "java.math.BigDecimal" => {
+            let fixed = ["1", "10", "0", "100"].map(str::to_owned).into_iter();
+            let named = decimals.iter().take(8).map(f64::to_string);
+            let named = named.chain(near(8).map(|n| n.to_string()));
+            fixed.chain(named).map(Value::from).collect()
+        }
+        "java.time.LocalDate" => {
+            let spans = spans(literals, 4).into_iter().flat_map(|n| [n, n + 1]);
+            let days = [0, 1, 8, 31].into_iter().chain(spans);
+            days.map(|n| date(BASE_DAY + n).into()).collect()
+        }
+        "java.time.LocalDateTime" | "java.time.Instant" => {
+            let write = if spec == "java.time.Instant" {
+                instant
+            } else {
+                date_time
+            };
+            let spans = spans(literals, 3);
+            let spans = spans
+                .into_iter()
+                .flat_map(|n| [60, 3600, 86_400].into_iter().map(move |unit| n * unit + 1));
+            let after = [0, 60, 300, 86_400].into_iter().chain(spans);
+            after.map(|n| write(noon + n).into()).collect()
+        }
+        "java.time.YearMonth" => vec![json!("2026-01"), json!("2026-02"), json!("2027-01")],
+        other => {
+            let all = domain(other, &[], &[], literals, decimals)?;
+            all.into_iter().filter(|v| !v.is_null()).take(4).collect()
+        }
+    };
+    let mut seen = Vec::new();
+    values.retain(|v| {
+        !seen.contains(v) && {
+            seen.push(v.clone());
+            true
+        }
+    });
+    Ok(values)
+}
+
 /// The inputs for an object, from `class(types;of;its;constructor)`, and whether some were left out.
 fn objects(
     spec: &str,
@@ -470,7 +539,7 @@ const DEPTH: usize = 3;
 
 /// What an object's constructor takes: the types between the `;` that are not inside another
 /// object's brackets. None when the brackets do not match or nest too deep.
-fn constructor_types(inner: &str) -> Option<Vec<&str>> {
+pub(crate) fn constructor_types(inner: &str) -> Option<Vec<&str>> {
     let mut types = Vec::new();
     let (mut depth, mut start) = (0usize, 0);
     for (i, c) in inner.char_indices() {
