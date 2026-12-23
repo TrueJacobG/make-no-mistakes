@@ -3682,20 +3682,21 @@ fn a_returned_object_that_cannot_be_compared_is_never_green() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
-fn explore_leaves_out_what_returns_an_object() {
+fn explore_leaves_out_what_an_answer_cannot_state() {
     let dir = committed_project(&[(
         "src/main/java/demo/Money.java",
         "package demo; public final class Money { private Money() {} \
          public static Money of(int n) { return new Money(); } \
+         public static java.util.Map<Integer, Integer> by(int n) { return java.util.Map.of(n, n); } \
          public static int twice(int n) { return n * 2; } }",
     )]);
     let report = explore_in(dir.path()).1;
-    assert_eq!(report["ran"], 1, "{report}");
+    assert_eq!(report["ran"], 2, "{report}");
     let left = report["not_run"].as_array().unwrap();
     assert_eq!(left.len(), 1, "{report}");
-    assert_eq!(left[0]["method"], "demo.Money.of(int)", "{report}");
+    assert_eq!(left[0]["method"], "demo.Money.by(int)", "{report}");
     assert_eq!(
-        left[0]["reason"], "returns an object, which an answer cannot state yet",
+        left[0]["reason"], "returns a value that an answer cannot state",
         "{report}"
     );
     assert_eq!(report["partial"], true, "{report}");
