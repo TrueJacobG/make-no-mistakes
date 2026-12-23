@@ -216,7 +216,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). Add no more types, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
 
-**Dry run.** After Q78, `questions` asked about the ticket's method in 9 of the 10 built cases, but in most of them the questions cannot show the rule at work. MNM calls one method on a new object, so a thread, a workspace or a scoreboard is empty. Some inputs that would have to differ, such as two dates, never do. Decide what to do about this before the first scored case.
+**Dry run.** After Q78, `questions` asked about the ticket's method in 9 of the 10 built cases, but in most of them the questions cannot show the rule at work. MNM calls one method on a new object, so a thread, a workspace or a scoreboard is empty. Some inputs that would have to differ, such as two dates, never do. Decide what to do about this before the first scored case. A [design for earlier calls](setup-calls.md) is waiting for the user.
 
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
 
