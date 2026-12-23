@@ -23,7 +23,7 @@ where it's going: ai writes the code and the tests, everything is green, and you
 ### what works (and what doesn't)
 
 - works: small gradle java libraries, single or multi-module. outside libraries need `--fetch`
-- it checks public static methods (1 to 4 params), public constructors (1 to 8 params, including Java records), public instance methods on public concrete classes with a supported public constructor (0 to 8 params, the method itself 0 to 4, including `void`, preferring the simplest constructor), and public methods of public enums, [called on each constant](#enum-methods). supported params: the 8 primitives and their boxed types, `String`, enums, `BigDecimal`, `LocalDate`, `LocalDateTime`, `Instant`, `YearMonth`, `byte[]`, `ByteBuffer` and [objects mnm can build](#built-objects) from those. what a call writes into a `byte[]`, `ByteBuffer` or built object is compared too. a method may also [return an object](#returned-objects) of your code or a library
+- it checks public static methods (1 to 4 params), public constructors (1 to 8 params, including Java records), public instance methods on public concrete classes with a supported public constructor (0 to 8 params, the method itself 0 to 4, including `void`, preferring the simplest constructor), and public methods of public enums, [called on each constant](#enum-methods). "public" here is about the class: in a public class it also runs the protected and package-private methods and constructors, not the private ones. supported params: the 8 primitives and their boxed types, `String`, enums, `BigDecimal`, `LocalDate`, `LocalDateTime`, `Instant`, `YearMonth`, `byte[]`, `ByteBuffer` and [objects mnm can build](#built-objects) from those. what a call writes into a `byte[]`, `ByteBuffer` or built object is compared too. a method may also [return an object](#returned-objects) of your code or a library
 - doesn't (yet): spring, databases, collections, objects made out of other objects, all of that
 - without `--fetch`, a module that needs an outside library is skipped and listed
 - if you changed a method, a field or a class and mnm couldn't verify it, the result is never "no difference". usually it's `inconclusive`, and you get the list in `unverified_changes`. comments and formatting don't count. after each instance-method call mnm hashes each receiver field (never printing raw field values). if a field is unreadable or the field set changed, equal outputs don't cover the change, and methods left out by the run budget appear in `not_run`
@@ -184,11 +184,12 @@ a skipped member lists every reason that applies:
 
 | reason | meaning |
 |---|---|
-| `not_public` | the method or constructor isn't public |
+| `not_public` | the method or constructor is private |
+| `access_narrowed` | it is seen from fewer places than before, so callers can lose it, whatever it returns |
 | `owner_not_public` | its class or an enclosing class isn't public |
 | `owner_abstract` | needs an object of an abstract class or interface |
 | `enum_receiver` | an enum's constructor, or a method inside one constant's body that the enum doesn't declare |
-| `no_supported_constructor` | no public constructor takes only supported types |
+| `no_supported_constructor` | no constructor that isn't private takes only supported types |
 | `constructor_without_parameters` | a constructor with nothing to vary |
 | `too_many_parameters` | more than four for a method, or eight for a constructor |
 | `parameter_type:T` | mnm can't build a `T` |

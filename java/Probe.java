@@ -986,7 +986,9 @@ public final class Probe {
 
     private static boolean supportedConstructor(Constructor<?> c) {
         Class<?>[] params = c.getParameterTypes();
-        return Modifier.isPublic(c.getModifiers()) && params.length <= MAX_BUILT && !needsOuterObject(c)
+        boolean visible = Modifier.isPublic(c.getModifiers()) || !c.isSynthetic()
+                && !Modifier.isPrivate(c.getModifiers()) && publiclyAccessible(c.getDeclaringClass());
+        return visible && params.length <= MAX_BUILT && !needsOuterObject(c)
                 && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
     }
 
@@ -999,10 +1001,12 @@ public final class Probe {
         if (Modifier.isAbstract(owner.getModifiers()) || owner.isEnum() || !publiclyAccessible(owner)) {
             return null;
         }
-        return Arrays.stream(owner.getConstructors())
+        return Arrays.stream(owner.getDeclaredConstructors())
                 .filter(Probe::supportedConstructor)
-                // Types added later only build a receiver when nothing else can.
-                .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
+                // A public constructor comes first. Types added later only build a receiver when
+                // nothing else can.
+                .min(Comparator.<Constructor<?>>comparingInt(c -> Modifier.isPublic(c.getModifiers()) ? 0 : 1)
+                        .thenComparingInt(c -> tier(c.getParameterTypes()))
                         .thenComparingInt(Constructor::getParameterCount)
                         .thenComparing(c -> descriptors(c.getParameterTypes())))
                 .orElse(null);
@@ -1086,7 +1090,8 @@ public final class Probe {
         boolean needsObject = instance && !owner.isEnum() || !method;
         Class<?>[] params = member.getParameterTypes();
         List<String> out = new ArrayList<>();
-        if (!Modifier.isPublic(member.getModifiers())) out.add("not_public");
+        // What another class of the package can call is run. A private member is not.
+        if (Modifier.isPrivate(member.getModifiers())) out.add("not_public");
         if (!publiclyAccessible(owner)) out.add("owner_not_public");
         if (needsObject && Modifier.isAbstract(owner.getModifiers()) && !owner.isEnum()) out.add("owner_abstract");
         // A constant with a body of its own is an unnamed subclass of the enum.
@@ -1094,7 +1099,7 @@ public final class Probe {
             out.add("enum_receiver");
         }
         if (instance && !owner.isEnum()
-                && Arrays.stream(owner.getConstructors()).noneMatch(Probe::supportedConstructor)) {
+                && Arrays.stream(owner.getDeclaredConstructors()).noneMatch(Probe::supportedConstructor)) {
             out.add("no_supported_constructor");
         }
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
@@ -1117,7 +1122,7 @@ public final class Probe {
         return out;
     }
 
-    /** One `why` line for each member of a class that cannot be run. */
+    /** One `why` line for each member of a class that cannot be run, and who sees the others. */
     private static void explain(PrintStream report, Class<?> owner) {
         List<Executable> members = new ArrayList<>(Arrays.asList(owner.getDeclaredConstructors()));
         members.addAll(Arrays.asList(owner.getDeclaredMethods()));
@@ -1126,7 +1131,11 @@ public final class Probe {
             if (member.isSynthetic() || member instanceof Method m && (m.isBridge() || writtenByCompiler(m))) continue;
             List<String> reasons = reasons(member);
             String signature = outlineSignature(member);
-            if (reasons.isEmpty() || !safeName(owner.getName()) || signature.chars().anyMatch(c -> c <= 0x20)) continue;
+            if (!safeName(owner.getName()) || signature.chars().anyMatch(c -> c <= 0x20)) continue;
+            if (!Modifier.isPublic(member.getModifiers())) {
+                report.println("access " + owner.getName() + " " + signature + " " + access(member.getModifiers()));
+            }
+            if (reasons.isEmpty()) continue;
             report.println("why " + owner.getName() + " " + signature + " " + access(member.getModifiers())
                     + " " + String.join(",", reasons));
         }
@@ -1160,7 +1169,8 @@ public final class Probe {
                     for (Constructor<?> ctor : ctors) {
                         if (ctor.isSynthetic()) continue;
                         if (supportedConstructor(ctor) && ctor.getParameterCount() >= 1) {
-                            String mark = "+".repeat(tier(ctor.getParameterTypes()));
+                            String mark = "+".repeat(Math.max(tier(ctor.getParameterTypes()),
+                                    Modifier.isPublic(ctor.getModifiers()) ? 0 : 1));
                             report.println("ctor" + mark + " " + name + " " + descriptors(ctor.getParameterTypes()));
                         } else if (ctor.getParameterCount() >= 1) {
                             report.println("skip " + ctor.toString().replace('\r', ' ').replace('\n', ' '));
@@ -1173,11 +1183,13 @@ public final class Probe {
                     if (method.isSynthetic() || method.isBridge() || writtenByCompiler(method)) continue;
                     Class<?>[] params = method.getParameterTypes();
                     Class<?> result = method.getReturnType();
-                    boolean callable = Modifier.isPublic(method.getModifiers()) && params.length <= 4
+                    boolean callable = !Modifier.isPrivate(method.getModifiers()) && params.length <= 4
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
                     // Each "+" marks a type added later. Such a target may be left out of a full run.
                     int added = Math.max(tier(params), held(result) ? 2 : BOXES.contains(result) ? 1 : 0);
+                    // A method that is not public came later too.
+                    if (!Modifier.isPublic(method.getModifiers())) added = Math.max(added, 1);
                     String mark = "+".repeat(added);
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
                             && publiclyAccessible(owner)
@@ -1262,11 +1274,12 @@ public final class Probe {
                     throw new IllegalArgumentException();
                 }
                 Constructor<?> constructor = onConstant ? null : isCtor
-                        ? owner.getConstructor(methodParams)
-                        : (withState ? owner.getConstructor(ctorParams) : null);
+                        ? owner.getDeclaredConstructor(methodParams)
+                        : (withState ? owner.getDeclaredConstructor(ctorParams) : null);
                 if (constructor != null && !supportedConstructor(constructor)) {
                     throw new IllegalArgumentException();
                 }
+                if (constructor != null) constructor.setAccessible(true);
                 if ((isCtor || isCtorNew && !onConstant) && constructor.getParameterCount() == 0) {
                     throw new IllegalArgumentException();
                 }
@@ -1274,7 +1287,11 @@ public final class Probe {
                         || !Arrays.stream(methodParams).allMatch(t -> supports(t) && safeDescriptor(t))) {
                     throw new IllegalArgumentException();
                 }
-                Method method = isCtor ? null : owner.getMethod(methodName, methodParams);
+                Method method = isCtor ? null : owner.getDeclaredMethod(methodName, methodParams);
+                if (method != null) {
+                    if (Modifier.isPrivate(method.getModifiers())) throw new IllegalArgumentException();
+                    method.setAccessible(true);
+                }
                 Class<?> type = isCtor ? owner : method.getReturnType();
                 if (!isCtor) {
                     boolean isStatic = Modifier.isStatic(method.getModifiers());
@@ -1388,7 +1405,9 @@ public final class Probe {
             boolean reverse = args[3].equals("2");
             Class<?>[] params = parseParams(args[2]);
             Class<?> owner = Class.forName(args[0]);
-            Method method = owner.getMethod(args[1], params);
+            Method method = owner.getDeclaredMethod(args[1], params);
+            if (Modifier.isPrivate(method.getModifiers())) throw new IllegalArgumentException();
+            method.setAccessible(true);
             Class<?> type = method.getReturnType();
             if (!Modifier.isStatic(method.getModifiers()) || !returns(type)) {
                 throw new IllegalArgumentException();

@@ -106,6 +106,8 @@ pub(crate) struct Inventory {
     skipped: Vec<String>,
     /// Why members of changed files, or of every file when asked, cannot be run.
     pub reasons: BTreeMap<Member, Skip>,
+    /// Who can see a member of those files that is not public. Higher is more.
+    access: BTreeMap<Member, u8>,
     pub uncompiled: BTreeSet<String>,
     pub outline: Outline,
     /// Instance methods and constructors that did not fit the run.
@@ -212,6 +214,12 @@ pub(crate) fn list(
             inventory.skipped.push(method.to_owned());
             continue;
         }
+        if let Some(seen) = line.strip_prefix("access ") {
+            let module = current.and_then(|i| modules.get(i));
+            let (key, level) = access_line(module.ok_or("invalid inventory")?, seen)?;
+            inventory.access.insert(key, level);
+            continue;
+        }
         if let Some(why) = line.strip_prefix("why ") {
             let module = current.and_then(|i| modules.get(i));
             let (key, skip) = skip_line(module.ok_or("invalid inventory")?, why)?;
@@ -309,6 +317,31 @@ fn skip_line(module: &str, line: &str) -> Result<(Member, Skip)> {
     ))
 }
 
+/// Who can see a member, from fewest to most.
+const ACCESS: [&str; 4] = ["private", "package", "protected", "public"];
+
+/// Reads `class name(types) access`, which the helper writes for a member that is not public.
+fn access_line(module: &str, line: &str) -> Result<(Member, u8)> {
+    let invalid = "invalid inventory";
+    let [class, signature, access] = line.split(' ').collect::<Vec<_>>()[..] else {
+        return Err(invalid.into());
+    };
+    let level = ACCESS.iter().position(|known| *known == access);
+    if ![class, signature].iter().all(|f| clean_field(f)) {
+        return Err(invalid.into());
+    }
+    let key = (module.to_owned(), class.to_owned(), signature.to_owned());
+    Ok((key, u8::try_from(level.ok_or(invalid)?)?))
+}
+
+/// Whether a member that both sides declare is now seen from fewer places. Its callers can lose it,
+/// whatever it returns.
+fn narrowed(before: &Inventory, after: &Inventory, key: &Member) -> bool {
+    let public = u8::try_from(ACCESS.len() - 1).unwrap_or(u8::MAX);
+    let seen = |side: &Inventory| side.access.get(key).copied().unwrap_or(public);
+    before.outline.count(key) > 0 && after.outline.count(key) > 0 && seen(after) < seen(before)
+}
+
 pub(crate) fn member(side: &ListedSide, listed: &Listed) -> Member {
     (
         side.modules[listed.module].clone(),
@@ -346,9 +379,9 @@ fn changed_members(
                 "not_compiled"
             } else if old > 1 || new > 1 {
                 "skipped"
-            } else if compared.contains(key) {
+            } else if compared.contains(key) && !narrowed(before, after, key) {
                 "compared"
-            } else if skip.is_some() {
+            } else if skip.is_some() || narrowed(before, after, key) {
                 "skipped"
             } else if not_run.contains(key) {
                 "not_run"
@@ -369,6 +402,8 @@ fn changed_members(
                     if now.is_none() {
                         entry["reasons_from"] = json!("before");
                     }
+                } else {
+                    entry["reasons"] = json!(["access_narrowed"]);
                 }
             }
             entry
@@ -1340,6 +1375,7 @@ fn compare(
         &explored,
         &deferred.collect(),
     );
+    compared_members.retain(|key| !narrowed(&before, &after, key));
     // Without a reference nothing was edited, only new.
     let changed_members = Outline::unverified(&before.outline, &after.outline, &compared_members);
     let unverified = match a {

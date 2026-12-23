@@ -51,11 +51,12 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 
 | Reason to report | When the helper skips today |
 |---|---|
-| `not_public` | The method or constructor is not public |
+| `not_public` | The method or constructor is private |
+| `access_narrowed` | It is seen from fewer places than before, so callers can lose it |
 | `owner_not_public` | The class or an enclosing class is not public |
 | `owner_abstract` | Abstract class or interface, for an instance method |
 | `enum_receiver` | Instance method of an enum or of one of its constants |
-| `no_supported_constructor` | No public constructor takes only supported types |
+| `no_supported_constructor` | No constructor that is not private takes only supported types |
 | `too_many_parameters` | More than four for a method, or eight for a constructor |
 | `parameter_type` | A type the helper cannot build. Include the type. |
 | `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
@@ -247,15 +248,15 @@ The [reach count](../benchmarks/reach/summary.md) sets this order. Take the gaps
 | Order | Gap | Members | Where it stops today |
 |---|---|---|---|
 | 1 | Building the project. Report why a fetch failed, keep what compiles without it, and fetch with a Gradle that fits the project. | Not counted: 47 of 80 commits gave no member list in the [repeat](../benchmarks/reach/summary.md#repeat-after-the-first-fetch-fixes), down from 60 | A failed fetch now reports Gradle's error, and is retried with the Gradle the project pins, 4.9 to 8.x, when that image is pulled. After a failed fetch `check` compares what compiles without libraries; `explore` and `questions` still stop. |
-| 2 | Objects as parameters and results, constructors that need them, and methods on enum constants | 42, and 17 need nothing else | Started: `check` compares a returned object of the project or a library by a digest of its fields, builds an object argument with a public constructor that takes plain values, one level deep, and runs an enum's instance methods on each constant. `explore` and `questions` leave all three kinds of method out. The [repeat](../benchmarks/reach/summary.md#repeat-after-objects-and-enum-methods) on the same commits reached no more members: two moved from skipped to inconclusive, and the rest still need an object MNM cannot make. Objects made of other objects (`builder` in `java/Probe.java`) are not built yet. |
+| 2 | Objects as parameters and results, constructors that need them, and methods on enum constants | 42, and 17 need nothing else | Started: `check` compares a returned object of the project or a library by a digest of its fields, builds an object argument with a public constructor that takes up to eight plain values, one level deep, and runs an enum's instance methods on each constant. `explore` and `questions` leave all three kinds of method out. The [repeat](../benchmarks/reach/summary.md#repeat-after-objects-and-enum-methods) on the same commits reached no more members: two moved from skipped to inconclusive, and the rest still need an object MNM cannot make. Objects made of other objects (`builder` in `java/Probe.java`) are not built yet. |
 | 3 | Files, paths and streams, with `void` methods that only write them | 48, and 8 need nothing but files and `void` | New. `supports` and `decode` in `java/Probe.java`, `domain` in `src/cases.rs`. What was written must be compared. |
-| 4 | Lists, sets, maps, `Optional`, and arrays other than `byte[]` | 12 | The same places |
-| 5 | `BigDecimal`, `BigInteger`, `UUID`, dates and times | None in this count | The same places |
+| 4 | Lists, sets, maps, `Optional`, and arrays other than `byte[]` | 12 | Started: `check` compares a returned `List`, `Set`, `Map`, `Collection` or `Optional` by what it holds and by the kind of container. None of them, and no array, can be passed in yet. |
+| 5 | `BigDecimal`, `BigInteger`, `UUID`, dates and times | None in this count | Started for the question study: `BigDecimal`, `LocalDate`, `LocalDateTime`, `Instant` and `YearMonth` are passed in and compared. `BigInteger`, `UUID` and the other time types are not. |
 | 6 | Code written by annotation processors, such as Lombok | None in this count | `java/Build.java` compiles with `-proc:none` on purpose. A processor is untrusted code, so this needs a design that keeps [isolation](execution-isolation.md). |
 | 7 | Tests with outside libraries or several modules | Not counted | `run` in `src/junit.rs` refuses them |
 | 8 | Resources and generated sources | Not counted | Never staged |
 
-41 members were also blocked because they are not public. That waits for a [decision](#decisions-only-the-user-can-make).
+41 members were also blocked because they are not public. Since Q74 MNM runs the protected and package-private members of public classes. Private members and package-private classes are still skipped.
 
 For each new type decide how it is built, compared, shown and shortened, and add it to [input generation](input-generation.md) and [comparison](comparison.md). A type is supported only when results that differ are reported as different and equal ones are not.
 
@@ -289,7 +290,6 @@ These are not split into tasks yet. Split each one here before starting it, usin
 
 | Decision | Needed by | Until then |
 |---|---|---|
-| Whether MNM calls methods that are not public | Step 3 | It calls public ones and reaches the others only through them |
 | The passing score for the final check | Step 7 | Do not run it |
 
 Ask these in plain words with an example. Record the answer in the [decision register](decisions/index.md).
