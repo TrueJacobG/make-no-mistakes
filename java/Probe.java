@@ -75,6 +75,9 @@ public final class Probe {
         return returns(type) || buffer(type) || builder(type) != null;
     }
 
+    /** How many values a constructor may take. A method may take four. */
+    private static final int MAX_BUILT = 8;
+
     /**
      * The constructor that builds an object input. It takes plain values only, so objects are one
      * level deep. Null when there is none, or when the object's fields could not be read afterwards.
@@ -89,7 +92,7 @@ public final class Probe {
                 if (c.getModule().isNamed()) return null;
             }
             return Arrays.stream(type.getConstructors())
-                    .filter(c -> c.getParameterCount() <= 4 && Arrays.stream(c.getParameterTypes())
+                    .filter(c -> c.getParameterCount() <= MAX_BUILT && Arrays.stream(c.getParameterTypes())
                             .allMatch(t -> returns(t) && safeDescriptor(t)))
                     .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
                             .thenComparingInt(Constructor::getParameterCount)
@@ -948,7 +951,7 @@ public final class Probe {
 
     private static boolean supportedConstructor(Constructor<?> c) {
         Class<?>[] params = c.getParameterTypes();
-        return Modifier.isPublic(c.getModifiers()) && params.length <= 4 && !needsOuterObject(c)
+        return Modifier.isPublic(c.getModifiers()) && params.length <= MAX_BUILT && !needsOuterObject(c)
                 && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
     }
 
@@ -1060,7 +1063,7 @@ public final class Probe {
             out.add("no_supported_constructor");
         }
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
-        if (params.length > 4) out.add("too_many_parameters");
+        if (params.length > (method ? 4 : MAX_BUILT)) out.add("too_many_parameters");
         java.util.stream.IntStream.range(0, params.length)
                 .filter(i -> i == 0 && needsOuterObject(member) || !supports(params[i]))
                 .mapToObj(i -> "parameter_type:" + params[i].getTypeName())

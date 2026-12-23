@@ -3973,6 +3973,45 @@ fn listing_an_enum_does_not_run_its_initializer() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn constructors_and_records_with_up_to_eight_values_are_built() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Plan.java",
+            "package demo; public record Plan(String name, int seats, int used, long cents, boolean paused, boolean trial) {\n\
+             public int free() { return paused ? 0 : seats - used; } }",
+        ),
+        (
+            "src/main/java/demo/Billing.java",
+            "package demo; public class Billing { public static int owed(Plan plan) { return plan.seats() > 7 ? 1 : 0; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Plan.java"),
+        "? 0 :",
+        "? 1 :",
+    );
+    replace_in(
+        dir.path().join("src/main/java/demo/Billing.java"),
+        "> 7",
+        ">= 7",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    for member in ["demo.Plan.free()", "demo.Billing.owed(Plan)"] {
+        assert!(
+            report["changed_members"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["member"] == member && entry["result"] == "compared"),
+            "{member}: {report}"
+        );
+    }
+    assert_eq!(report["changed"], 2, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn dates_times_and_amounts_are_run_at_their_boundaries() {
     for (signature, before, after) in [
         (
