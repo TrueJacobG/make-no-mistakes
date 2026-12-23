@@ -56,7 +56,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | `owner_abstract` | Abstract class or interface, for an instance method |
 | `enum_receiver` | Instance method of an enum or of one of its constants |
 | `no_supported_constructor` | No public constructor takes only supported types |
-| `too_many_parameters` | More than four |
+| `too_many_parameters` | More than four for a method, or eight for a constructor |
 | `parameter_type` | A type the helper cannot build. Include the type. |
 | `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
 | `static_without_parameters` | Static method with no parameters |

@@ -15,6 +15,8 @@ A method returning nothing may still mutate an input. An exception can occur aft
 
 Today `check` compares a returned object, and a built object passed as an argument, by a digest of all its instance fields, private ones included, without calling its methods. Equal digests mean equal field contents. An object whose fields cannot all be read, or whose classes declare other fields than before, is not compared, and the method is `inconclusive`.
 
+A returned `List`, `Set`, `Map`, `Collection` or `Optional` is compared the same way, by what it holds and by the kind of container, so a list a caller can no longer add to is a difference. Handing out a collection the object keeps differs from handing out a copy of it. This does not hold for a collection kept in a static field.
+
 `check` also looks at what each call leaves in the static fields of the method's class and its superclasses, constants aside. A write that differs between the versions is a difference, reported as `static_state_differs`. A write that depends on the calls before it, such as adding to a running total, cannot be compared, so the method is `inconclusive`. A final field that cannot be read, such as a compiled pattern, is not observed, and one that is not final is only seen when it is given another object. Static fields of other classes, files and output are not observed, and `mnm questions` does not ask about static fields.
 
 ## Comparison rules

@@ -61,8 +61,23 @@ public final class Probe {
         return !type.isPrimitive() && !type.isArray() && !type.isEnum() && !type.getModule().isNamed();
     }
 
+    /** The JDK containers a method can hand back. */
+    private static final Set<Class<?>> CONTAINERS = Set.of(java.util.Collection.class, List.class, Set.class,
+            Map.class, Optional.class, OptionalInt.class, OptionalLong.class, OptionalDouble.class);
+
+    /** A result that is compared by what it holds. */
+    private static boolean held(Class<?> type) {
+        return object(type) || CONTAINERS.contains(type);
+    }
+
     private static boolean compared(Class<?> type) {
-        return returns(type) || object(type);
+        return returns(type) || held(type);
+    }
+
+    /** Which of two classes List.of and its like return only says how many the container holds. */
+    private static String kind(Class<?> type) {
+        String name = type.getName();
+        return name.startsWith("java.util.ImmutableCollections$") ? name.replaceFirst("(12|1|N)$", "") : name;
     }
 
     /** An argument a call may write into, so it is read again after the call. */
@@ -74,6 +89,9 @@ public final class Probe {
     private static boolean supports(Class<?> type) {
         return returns(type) || buffer(type) || builder(type) != null;
     }
+
+    /** How many values a constructor may take. A method may take four. */
+    private static final int MAX_BUILT = 8;
 
     /**
      * The constructor that builds an object input. It takes plain values only, so objects are one
@@ -89,7 +107,7 @@ public final class Probe {
                 if (c.getModule().isNamed()) return null;
             }
             return Arrays.stream(type.getConstructors())
-                    .filter(c -> c.getParameterCount() <= 4 && Arrays.stream(c.getParameterTypes())
+                    .filter(c -> c.getParameterCount() <= MAX_BUILT && Arrays.stream(c.getParameterTypes())
                             .allMatch(t -> returns(t) && safeDescriptor(t)))
                     .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
                             .thenComparingInt(Constructor::getParameterCount)
@@ -367,6 +385,24 @@ public final class Probe {
         return seen;
     }
 
+    /** Adds the containers the receiver keeps, so that handing one out differs from a copy of it. */
+    private static IdentityHashMap<Object, Long> own(IdentityHashMap<Object, Long> seen, Object receiver,
+            List<FieldSlot> slots) {
+        if (receiver == null) return seen;
+        for (FieldSlot slot : slots) {
+            try {
+                slot.field().setAccessible(true);
+                Object held = slot.field().get(receiver);
+                if (held instanceof java.util.Collection<?> || held instanceof Map<?, ?>) {
+                    seen.putIfAbsent(held, -1000L - Integer.toUnsignedLong(slot.label().hashCode()));
+                }
+            } catch (RuntimeException | IllegalAccessException e) {
+                // A field that cannot be read is reported by the state comparison.
+            }
+        }
+        return seen;
+    }
+
     /**
      * The class of a returned object, a hash of the fields of each class inside it, and a digest of
      * what they hold. A digest of "?" means it could not be read.
@@ -377,14 +413,14 @@ public final class Probe {
         if (cls.isHidden() || Proxy.isProxyClass(cls) || cls.isAnonymousClass() || cls.isLocalClass()) {
             return declared.getName() + " - ?";
         }
-        String unread = cls.getName() + " - ?";
+        String unread = kind(cls) + " - ?";
         try {
             Set<String> layouts = new java.util.TreeSet<>();
             StateHash hasher = new StateHash(0, new int[] {0}, seen, new IdentityHashMap<>(),
                     new int[] {0}, new int[] {0}, null, layouts);
             if (!hasher.value(result, 0)) return unread;
             String layout = layouts.isEmpty() ? "-" : String.join(",", layouts);
-            String text = cls.getName() + " " + layout + " " + HexFormat.of().formatHex(hasher.digest(), 0, 16);
+            String text = kind(cls) + " " + layout + " " + HexFormat.of().formatHex(hasher.digest(), 0, 16);
             // The wire takes at most 512 characters for a result.
             return text.length() <= 512 ? text : unread;
         } catch (RuntimeException | LinkageError e) {
@@ -713,7 +749,7 @@ public final class Probe {
             if (ORDERED_LISTS.contains(name)) {
                 List<?> list = (List<?>) v;
                 if (list.size() > MAX_NODES) return false;
-                tag(name);
+                tag(kind(cls));
                 putInt(list.size());
                 for (Object item : list) {
                     if (!value(item, depth + 1)) return false;
@@ -740,7 +776,7 @@ public final class Probe {
             }
             if (UNORDERED_SETS.contains(name)) {
                 Set<?> set = (Set<?>) v;
-                tag(name);
+                tag(kind(cls));
                 return hashUnordered(set.size(), set, false, depth);
             }
             if (ORDERED_MAPS.contains(name) || name.equals("java.util.TreeMap")
@@ -765,7 +801,7 @@ public final class Probe {
             }
             if (UNORDERED_MAPS.contains(name)) {
                 Map<?, ?> map = (Map<?, ?>) v;
-                tag(name);
+                tag(kind(cls));
                 return hashUnordered(map.size(), map.entrySet(), true, depth);
             }
             // A lambda's class name changes between runs, and without it two lambdas look alike.
@@ -948,7 +984,7 @@ public final class Probe {
 
     private static boolean supportedConstructor(Constructor<?> c) {
         Class<?>[] params = c.getParameterTypes();
-        return Modifier.isPublic(c.getModifiers()) && params.length <= 4 && !needsOuterObject(c)
+        return Modifier.isPublic(c.getModifiers()) && params.length <= MAX_BUILT && !needsOuterObject(c)
                 && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
     }
 
@@ -1060,7 +1096,7 @@ public final class Probe {
             out.add("no_supported_constructor");
         }
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
-        if (params.length > 4) out.add("too_many_parameters");
+        if (params.length > (method ? 4 : MAX_BUILT)) out.add("too_many_parameters");
         java.util.stream.IntStream.range(0, params.length)
                 .filter(i -> i == 0 && needsOuterObject(member) || !supports(params[i]))
                 .mapToObj(i -> "parameter_type:" + params[i].getTypeName())
@@ -1139,7 +1175,7 @@ public final class Probe {
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
                     // Each "+" marks a type added later. Such a target may be left out of a full run.
-                    int added = Math.max(tier(params), object(result) ? 2 : BOXES.contains(result) ? 1 : 0);
+                    int added = Math.max(tier(params), held(result) ? 2 : BOXES.contains(result) ? 1 : 0);
                     String mark = "+".repeat(added);
                     if (callable && Modifier.isStatic(method.getModifiers()) && params.length >= 1
                             && publiclyAccessible(owner)
@@ -1320,9 +1356,10 @@ public final class Probe {
                     try {
                         Object result = method.invoke(receiver, methodInput);
                         channel = type == void.class ? "void" : result == null ? "null"
-                                : object(type) ? "object" : type.isEnum() ? "enum" : type.getName();
+                                : held(type) ? "object" : type.isEnum() ? "enum" : type.getName();
                         value = result == null ? ""
-                                : object(type) ? returned(result, type, known(receiver, ctorInput, methodInput))
+                                : held(type) ? returned(result, type, own(known(receiver, ctorInput, methodInput),
+                                        receiver, slots))
                                 : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
                     } catch (InvocationTargetException e) {
                         if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {

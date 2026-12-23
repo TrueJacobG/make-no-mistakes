@@ -3973,6 +3973,94 @@ fn listing_an_enum_does_not_run_its_initializer() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn returned_lists_and_optionals_are_compared_by_what_they_hold() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Box.java",
+        "package demo; import java.util.*; public class Box {\n\
+         private final List<String> items = new ArrayList<>(List.of(\"a\"));\n\
+         public static List<Integer> upTo(int n) { List<Integer> all = new ArrayList<>(); for (int i = 0; i < n && i < 5; i++) all.add(i); return all; }\n\
+         public static Optional<String> label(int n) { return n > 10 ? Optional.of(\"big\") : Optional.empty(); }\n\
+         public List<String> items() { return new ArrayList<>(items); }\n\
+         public static List<String> one(int n) { return List.of(\"a\"); } }",
+    )]);
+    let source = dir.path().join("src/main/java/demo/Box.java");
+    replace_in(source.clone(), "i < 5", "i <= 5");
+    replace_in(source.clone(), "n > 10", "n >= 10");
+    // Handing out the list itself lets a caller change the box.
+    replace_in(
+        source.clone(),
+        "return new ArrayList<>(items);",
+        "return items;",
+    );
+    // The same list, made another way.
+    replace_in(
+        source,
+        "return List.of(\"a\"); }",
+        "return java.util.stream.Stream.of(\"a\").toList(); }",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let mut differing: Vec<_> = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|method| method["status"] == "difference_observed")
+        .map(|method| method["method"].as_str().unwrap().to_owned())
+        .collect();
+    differing.sort();
+    assert_eq!(
+        differing,
+        [
+            "demo.Box.items()",
+            "demo.Box.label(int)",
+            "demo.Box.upTo(int)"
+        ],
+        "{report}"
+    );
+    assert_eq!(report["failed"], 0, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn constructors_and_records_with_up_to_eight_values_are_built() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Plan.java",
+            "package demo; public record Plan(String name, int seats, int used, long cents, boolean paused, boolean trial) {\n\
+             public int free() { return paused ? 0 : seats - used; } }",
+        ),
+        (
+            "src/main/java/demo/Billing.java",
+            "package demo; public class Billing { public static int owed(Plan plan) { return plan.seats() > 7 ? 1 : 0; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Plan.java"),
+        "? 0 :",
+        "? 1 :",
+    );
+    replace_in(
+        dir.path().join("src/main/java/demo/Billing.java"),
+        "> 7",
+        ">= 7",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    for member in ["demo.Plan.free()", "demo.Billing.owed(Plan)"] {
+        assert!(
+            report["changed_members"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["member"] == member && entry["result"] == "compared"),
+            "{member}: {report}"
+        );
+    }
+    assert_eq!(report["changed"], 2, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn dates_times_and_amounts_are_run_at_their_boundaries() {
     for (signature, before, after) in [
         (
