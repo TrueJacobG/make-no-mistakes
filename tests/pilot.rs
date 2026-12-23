@@ -4061,6 +4061,17 @@ fn constructors_and_records_with_up_to_eight_values_are_built() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn a_month_is_run_at_the_month_the_code_names() {
+    let report = check_box(
+        "public static boolean late(java.time.YearMonth m) { return m.getMonthValue() > 6; }",
+        "> 6",
+        ">= 6",
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn dates_times_and_amounts_are_run_at_their_boundaries() {
     for (signature, before, after) in [
         (

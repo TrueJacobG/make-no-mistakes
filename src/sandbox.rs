@@ -407,6 +407,7 @@ pub fn parse_observations(
                     | "java.time.LocalDate"
                     | "java.time.LocalDateTime"
                     | "java.time.Instant"
+                    | "java.time.YearMonth"
                     | "boolean"
                     | "char"
                     | "int"
