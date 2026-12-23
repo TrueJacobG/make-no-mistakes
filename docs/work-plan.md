@@ -214,9 +214,9 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.9 Run the question study
 
-**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). Add no more types, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
+**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). MNM then gets [earlier calls](#212-calls-before-the-question) (Q79). Add nothing else, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
 
-**Dry run.** After Q78, `questions` asked about the ticket's method in 9 of the 10 built cases, but in most of them the questions cannot show the rule at work. MNM calls one method on a new object, so a thread, a workspace or a scoreboard is empty. Some inputs that would have to differ, such as two dates, never do. Decide what to do about this before the first scored case.
+**Dry run.** After Q78, `questions` asked about the ticket's method in 9 of the 10 built cases, but in most of them the questions cannot show the rule at work. MNM calls one method on a new object, so a thread, a workspace or a scoreboard is empty. Some inputs that would have to differ, such as two dates, never do. Decide what to do about this before the first scored case. The user chose to build [earlier calls](#212-calls-before-the-question) and to write new study cases afterwards (Q79).
 
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
 
@@ -251,9 +251,18 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A method MNM could not run is not checked. It never counts as settled.
 - The number of questions on `brigadier` before and after is recorded.
 
+### 2.12 Calls before the question
+
+**Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
+
+**Done when**
+
+- The [acceptance case](acceptance.md) for Q79 passes.
+- On the ten old study builds, the questions show the ticket's rule at work in at least six, judged without the answer key. If they do not, report that and stop before new cases are written.
+
 ## Step 3: normal Java code
 
-**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs and the returned values the study needs are the last types before it runs (Q75, Q78).
+**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs, the returned values and the earlier calls are the last support added before it runs (Q75, Q78, Q79).
 
 Two things the reach results show beyond their summary:
 
