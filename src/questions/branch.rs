@@ -332,6 +332,7 @@ pub(super) fn asking(args: &[String], base: Option<&str>) -> Result<Asking> {
         seen: results,
         observations: full_methods.values().map(|m| m.rows.len()).sum(),
         change: Some(change),
+        project: full.project,
     })
 }
 

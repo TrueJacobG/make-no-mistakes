@@ -4,7 +4,7 @@ use crate::{
     Result,
     check::Hints,
     decisions::{self, Asked, Seen},
-    explore, protect,
+    explore, protect, scenario,
 };
 use serde_json::{Value, json};
 use std::{
@@ -40,7 +40,7 @@ pub fn run(args: &[String]) -> Result<Value> {
     }
     // Read first, so a broken answer is refused before the long run.
     let answer = answering.then(read_answer).transpose()?;
-    let asking = if changes || base.is_some() {
+    let mut asking = if changes || base.is_some() {
         branch::asking(&rest, base.map(String::as_str))?
     } else {
         asking(explore::explored(&rest, USAGE)?)
@@ -49,9 +49,19 @@ pub fn run(args: &[String]) -> Result<Value> {
     let root = asking.root.clone();
     let mut key = snapshot(&asking.root, &asking.report, &saved)?;
     let mut new = Vec::new();
-    if let Some(answer) = answer {
-        let today = decisions::today()?;
-        let records = decisions::accept(&answer, &key, &asking.asked, &saved, &today)?;
+    let records = match answer {
+        Some(answer) => {
+            let today = decisions::today()?;
+            let methods = callable(&asking.project);
+            let (asked, methods) = (&asking.asked, &methods);
+            decisions::accept(&answer, &key, asked, methods, &saved, &today)?
+        }
+        None => Vec::new(),
+    };
+    // One run for the scenarios of what is saved and of what is about to be.
+    let added = records.iter().map(|(_, record)| record);
+    run_scenarios(&asking.project, saved.values(), added, &mut asking.seen)?;
+    if !records.is_empty() {
         decisions::save(&asking.root, &records)?;
         new = records.iter().map(|(_, r)| r["id"].clone()).collect();
         saved = decisions::load(&asking.root)?;
@@ -121,6 +131,76 @@ impl Class {
             Self::Combined => "combined",
         }
     }
+}
+
+/// What an answer about a method has to match when it names no question.
+fn callable(project: &scenario::Project) -> BTreeMap<String, Asked> {
+    let methods = project.listed.iter();
+    let methods = methods.filter(|(_, listed)| listed.takes_earlier_calls());
+    methods
+        .map(|(key, listed)| {
+            let (types, constructor_parameters) = listed.input_types();
+            let asked = Asked {
+                method: key.clone(),
+                types,
+                constructor_parameters,
+                inputs: BTreeSet::new(),
+            };
+            (key.clone(), asked)
+        })
+        .collect()
+}
+
+/// Runs every scenario the decisions expect something of, and adds what each did to `seen`. A new
+/// one that cannot be run is refused, so that a mistake in it is not saved.
+fn run_scenarios<'a>(
+    project: &scenario::Project,
+    saved: impl Iterator<Item = &'a Value>,
+    added: impl Iterator<Item = &'a Value>,
+    seen: &mut BTreeMap<String, Seen>,
+) -> Result<()> {
+    let records = saved.map(|r| (false, r)).chain(added.map(|r| (true, r)));
+    let mut wanted = Vec::new();
+    for (new, record) in records {
+        let method = record["method"].as_str().unwrap_or_default();
+        for example in record["expected"].as_array().into_iter().flatten() {
+            if example.get("before").is_some() {
+                wanted.push((new, method, example));
+            }
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let examples = wanted.iter().map(|&(_, method, example)| (method, example));
+    let ran = scenario::run(project, &examples.collect::<Vec<_>>())?;
+    for ((new, method, example), ran) in wanted.into_iter().zip(ran) {
+        if let (true, Err(why)) = (new, &ran) {
+            return Err(format!("an expected example of {method} cannot be run: {why}").into());
+        }
+        // A method that is gone is reported as that.
+        let Some(listed) = project.listed.get(method) else {
+            continue;
+        };
+        let found = seen.entry(method.to_owned()).or_insert_with(|| Seen {
+            types: listed.input_types().0,
+            results: BTreeMap::new(),
+            failed: BTreeMap::new(),
+        });
+        let key = decisions::example_key(example);
+        match ran {
+            Ok(result) => {
+                let results = found.results.entry(key).or_default();
+                if !results.contains(&result) {
+                    results.push(result);
+                }
+            }
+            Err(why) => {
+                found.failed.insert(key, why);
+            }
+        }
+    }
+    Ok(())
 }
 
 struct Row {
@@ -734,6 +814,8 @@ struct Asking {
     observations: usize,
     /// Set when only a branch is asked about.
     change: Option<branch::Change>,
+    /// The compiled current version, for scenarios.
+    project: scenario::Project,
 }
 
 /// What each method did, for running decisions again. Results seen twice are kept once.
@@ -742,6 +824,7 @@ fn seen(methods: &BTreeMap<String, Method>, seen: &mut BTreeMap<String, Seen>) {
         let found = seen.entry(key.clone()).or_insert_with(|| Seen {
             types: method.types.clone(),
             results: BTreeMap::new(),
+            failed: BTreeMap::new(),
         });
         for row in &method.rows {
             if let Some(input) = decisions::input_key(&method.types, &row.input) {
@@ -773,6 +856,7 @@ fn asking(explored: explore::Explored) -> Asking {
         report,
         records,
         hints,
+        project,
         ..
     } = explored;
     let methods = methods(&records);
@@ -797,6 +881,7 @@ fn asking(explored: explore::Explored) -> Asking {
         seen: results,
         observations: methods.values().map(|m| m.rows.len()).sum(),
         change: None,
+        project,
     }
 }
 
@@ -844,7 +929,7 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
     };
     let mut out = json!({
         "status": status,
-        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; a saved decision is checked only on inputs this run observed",
+        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; a saved example without earlier calls is checked only on inputs this run observed",
         "snapshot":snapshot,
         "progress":report["progress"],
         "partial":report["partial"],

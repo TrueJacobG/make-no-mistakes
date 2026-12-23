@@ -11,6 +11,7 @@ mod protect;
 mod questions;
 mod review;
 mod sandbox;
+mod scenario;
 mod snapshot;
 mod test_methods;
 mod test_signals;

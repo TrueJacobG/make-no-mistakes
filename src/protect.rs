@@ -17,6 +17,11 @@ const COPY_LIMIT: u64 = 64_000_000;
 
 /// What the report says about one decision's test. A failure to check is never a pass.
 pub fn check(root: &str, record: &Value) -> Value {
+    let mut examples = record["expected"].as_array().into_iter().flatten();
+    if examples.any(|example| example.get("before").is_some()) {
+        let reason = "a protecting test cannot be judged for a decision with earlier calls";
+        return json!({"state":"not_checked","reason":reason});
+    }
     match run(root, record) {
         Ok(found) => found,
         Err(error) => {

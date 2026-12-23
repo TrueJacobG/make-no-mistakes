@@ -20,7 +20,7 @@ New here? Read the [question loop](question-loop.md), then the [roadmap](roadmap
 | [Code map](code-map.md) | Where is what in the source, and how do I run the tests? |
 | [Decisions](decisions/index.md) | What has the user already decided? |
 | [Input generation](input-generation.md) | Which values does MNM try? The first half exists. |
-| [Calls before the question](setup-calls.md) | How could MNM reach behavior that needs earlier calls? Accepted, being built. |
+| [Calls before the question](setup-calls.md) | How could MNM reach behavior that needs earlier calls? Accepted, partly built. |
 | [Comparison](comparison.md) | What counts as a difference? |
 | [Isolation](execution-isolation.md) | How is unknown code kept contained? |
 | [Open source rules](open-source.md) | How do we treat other people's projects? |

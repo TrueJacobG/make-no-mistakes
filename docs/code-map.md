@@ -27,6 +27,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | `src/check.rs` | Revision choice, listing, the 128 slots per side, running a batch of targets, comparison, report |
 | `src/explore.rs` | `mnm explore`: every method of one version, batch by batch, saved under `.mnm/.local/` |
 | `src/questions.rs` | `mnm questions`: groups the saved observations into questions |
+| `src/scenario.rs` | Runs the earlier calls a decision names, then the call it is about |
 | `src/questions/branch.rs` | `--changes`: runs both versions on the same inputs and asks about what differs |
 | `src/decisions.rs` | Checks answers, saves them under `.mnm/decisions/`, says which questions they settle and checks them against what the code did |
 | `src/snapshot.rs` | Reading sources and running Git safely |
@@ -78,7 +79,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-These need no Docker, and most tests are skipped. The skipped ones are the ones that run Java, so run them for any change to `java/`, `check.rs`, `cases.rs`, `sandbox.rs`, `outline.rs`, `fetch.rs`, `junit.rs`, `experiment.rs` or `protect.rs`.
+These need no Docker, and most tests are skipped. The skipped ones are the ones that run Java, so run them for any change to `java/`, `check.rs`, `cases.rs`, `sandbox.rs`, `outline.rs`, `fetch.rs`, `junit.rs`, `experiment.rs`, `protect.rs` or `scenario.rs`.
 
 1. Pull the image and clone both ByteUnits copies as in the [pilot setup](commands.md#pilot-setup-and-demo). They are ignored by Git, so a new worktree needs its own.
 2. Download the JUnit jar and set `MNM_JUNIT5_JAR` as in the [platform setup](test-auditing.md#junit-platform-setup).

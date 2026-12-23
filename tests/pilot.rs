@@ -4483,3 +4483,118 @@ fn a_changed_write_to_a_static_field_is_never_green() {
         assert_eq!(witness, expected == "difference_observed", "{report}");
     }
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_decision_with_earlier_calls_is_saved_and_run_again() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Comments.java",
+            "package demo; public class Comments { \
+             public enum Role { MEMBER, MODERATOR } \
+             public enum Answer { DELETED, NOT_FOUND, FORBIDDEN } \
+             public record User(String id, Role role) {} \
+             public record Comment(String id, String author) {} \
+             private final java.util.List<Comment> all = new java.util.ArrayList<>(); \
+             public Comment post(User user, String text) { \
+               Comment made = new Comment(\"c\" + (all.size() + 1), user.id()); all.add(made); return made; } \
+             public Answer delete(User actor, String id) { \
+               for (Comment c : all) { \
+                 if (!c.id().equals(id)) continue; \
+                 if (!c.author().equals(actor.id()) && actor.role() == Role.MEMBER) return Answer.FORBIDDEN; \
+                 all.remove(c); return Answer.DELETED; } \
+               return Answer.NOT_FOUND; } }",
+        ),
+        (
+            "src/main/java/demo/Book.java",
+            "package demo; public class Book { \
+             private final java.util.Map<String, Integer> cents = new java.util.HashMap<>(); \
+             public void add(String id, int amount) { cents.put(id, amount); } \
+             public void add(String id) { add(id, 1); } \
+             public int of(String id) { return cents.getOrDefault(id, 0); } }",
+        ),
+        (
+            "src/main/java/demo/Bill.java",
+            "package demo; public class Bill { private final Book book; \
+             public Bill(Book book) { this.book = book; } \
+             public int total(String id) { return book.of(id) * 2; } }",
+        ),
+    ]);
+    let (_, report) = run_in("questions", dir.path());
+    let user =
+        |id: &str| serde_json::json!({"object":"demo.Comments$User","arguments":[id,"MEMBER"]});
+    let delete = "demo.Comments.delete(demo.Comments$User,java.lang.String)";
+    let forbidden = serde_json::json!({"type":"enum","value":"demo.Comments$Answer.FORBIDDEN"});
+    let answers = |snapshot: &serde_json::Value, post: &str| {
+        serde_json::json!({"snapshot":snapshot,"answers":[
+            {"method":delete,"rule":"A member deletes only their own comments.",
+             "expected":[{"before":[{"method":post,"input":[user("a"),"hi"]}],
+                          "input":[user("b"),{"from":0,"field":"id"}],"returns":forbidden}],
+             "origin":{"kind":"user"}},
+            {"method":"demo.Bill.total(java.lang.String)","rule":"A bill doubles what the book holds.",
+             "expected":[{"before":[{"on":0,"method":"add","input":["d1",500]}],
+                          "input":[{"object":"demo.Book","arguments":[]},"d1"],
+                          "returns":{"type":"int","value":"1000"}}],
+             "origin":{"kind":"user"}},
+        ]})
+    };
+
+    // A mistake in a call is refused, and nothing is saved.
+    let refused = answer_in(dir.path(), &answers(&report["snapshot"], "psot"));
+    let error = refused["reason"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{refused}"));
+    assert!(error.contains("earlier call 1 (psot)"), "{refused}");
+    assert!(!dir.path().join(".mnm/decisions").exists(), "{refused}");
+
+    let answered = answer_in(dir.path(), &answers(&report["snapshot"], "post"));
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001", "D-0002"]),
+        "{answered}"
+    );
+    let checks = |report: &serde_json::Value| {
+        report["decisions"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{report}"))
+            .iter()
+            .map(|d| d["check"]["state"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(checks(&answered), ["satisfied", "satisfied"], "{answered}");
+    assert!(answered["decisions"][0]["orphaned"].is_null(), "{answered}");
+
+    let comments = dir.path().join("src/main/java/demo/Comments.java");
+    replace_in(
+        comments.clone(),
+        "&& actor.role() == Role.MEMBER",
+        "&& actor.role() == null",
+    );
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+    assert_eq!(
+        broken["violated"][0]["examples"][0]["observed"][0]["value"],
+        "demo.Comments$Answer.DELETED",
+        "{broken}"
+    );
+
+    // An earlier call that fails leaves the decision unchecked, never satisfied.
+    replace_in(
+        comments,
+        "Comment made =",
+        "if (text.length() < 9) throw new IllegalArgumentException(); Comment made =",
+    );
+    let (_, unreached) = run_in("questions", dir.path());
+    assert_eq!(
+        checks(&unreached),
+        ["not_checked", "satisfied"],
+        "{unreached}"
+    );
+    let reason = unreached["decisions_not_checked"][0]["reason"]
+        .as_str()
+        .unwrap();
+    assert!(
+        reason.contains("earlier call 1 (post) threw java.lang.IllegalArgumentException"),
+        "{unreached}"
+    );
+}

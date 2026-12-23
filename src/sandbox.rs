@@ -366,6 +366,29 @@ pub fn parse_observations(
     is_ctor: bool,
     allow_ctor_throw: bool,
 ) -> Result<Vec<Observation>> {
+    let [forward, backward] = passes(data, inputs, with_state, is_ctor, allow_ctor_throw)?;
+    if forward != backward {
+        return Err("unstable observations across clean JVM runs".into());
+    }
+    Ok(forward)
+}
+
+/// What each scenario of a run did. One that answered differently in the other order is left out.
+pub fn parse_scenarios(data: &str, count: usize) -> Result<Vec<Option<Observation>>> {
+    let inputs = (0..count as i64).collect::<Vec<_>>();
+    let [forward, backward] = passes(data, &inputs, true, false, true)?;
+    let same = forward.into_iter().zip(backward);
+    Ok(same.map(|(a, b)| (a == b).then_some(a)).collect())
+}
+
+/// What the run saw in the two orders, both by input.
+fn passes(
+    data: &str,
+    inputs: &[i64],
+    with_state: bool,
+    is_ctor: bool,
+    allow_ctor_throw: bool,
+) -> Result<[Vec<Observation>; 2]> {
     let mut lines = data.lines();
     let mut passes = Vec::new();
     for reverse in [false, true] {
@@ -423,6 +446,7 @@ pub fn parse_observations(
                     | "throw"
                     | "ctor_throw"
                     | "input_throw"
+                    | "setup_failed"
                     | "enum"
                     | "object"
                     | "java.lang.String"
@@ -456,6 +480,9 @@ pub fn parse_observations(
             if kind == "new" && !is_ctor {
                 return Err("invalid channel".into());
             }
+            if kind == "setup_failed" && (!with_state || is_ctor) {
+                return Err("invalid channel".into());
+            }
             if kind == "ctor_throw" && (!with_state || is_ctor || !allow_ctor_throw) {
                 return Err("invalid channel".into());
             }
@@ -473,7 +500,9 @@ pub fn parse_observations(
                 if row.next().is_some() {
                     return Err("invalid observation".into());
                 }
-                if matches!(kind, "ctor_throw" | "input_throw") || (is_ctor && kind == "throw") {
+                if matches!(kind, "ctor_throw" | "input_throw" | "setup_failed")
+                    || (is_ctor && kind == "throw")
+                {
                     if !raw_digests.is_empty() {
                         return Err("invalid state digest count".into());
                     }
@@ -572,10 +601,9 @@ pub fn parse_observations(
             *mark = "unread".into();
         }
     }
-    if passes[0] != passes[1] {
-        return Err("unstable observations across clean JVM runs".into());
-    }
-    Ok(passes.remove(0))
+    passes
+        .try_into()
+        .map_err(|_| "unexpected helper output".into())
 }
 #[test]
 fn rejects_partial_or_unstable() {

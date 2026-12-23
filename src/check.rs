@@ -465,6 +465,85 @@ fn choose(before: Option<&ListedSide>, after: &ListedSide) -> (Vec<String>, BTre
     )
 }
 
+/// How the helper is told to call a listed member: the mode, the types that build its object and
+/// how many values that takes, and its parameter types.
+fn called(found: &Listed) -> (&'static str, String, usize, String) {
+    let spec = cases::signature(&found.spec);
+    match found.kind {
+        Kind::Static => ("run", String::new(), 0, spec),
+        Kind::Ctor => ("ctor", String::new(), 0, spec),
+        Kind::Instance if found.ctor_spec.is_empty() => ("new", String::new(), 0, spec),
+        Kind::Instance => (
+            "ctor_new",
+            cases::signature(&found.ctor_spec),
+            found.ctor_spec.split(',').count(),
+            spec,
+        ),
+    }
+}
+
+impl Listed {
+    /// Whether other calls can be made on its object first. An enum constant is shared by every
+    /// call, so nothing is made before a call on one.
+    pub(crate) fn takes_earlier_calls(&self) -> bool {
+        self.kind == Kind::Instance && !self.ctor_spec.starts_with('!')
+    }
+
+    /// The types of its input, the constructor's first, and how many of them are the constructor's.
+    pub(crate) fn input_types(&self) -> (Vec<String>, usize) {
+        let (_, built, _, given) = called(self);
+        let split = |types: &str| {
+            let types = types.split(',').filter(|t| !t.is_empty());
+            types.map(str::to_owned).collect::<Vec<_>>()
+        };
+        let mut types = split(&built);
+        let constructor_parameters = types.len();
+        types.extend(split(&given));
+        (types, constructor_parameters)
+    }
+}
+
+/// Runs rows the caller wrote, each group on one listed method, and returns what every row did.
+/// A row whose two runs differ has nothing. A group that could not run at all is an error.
+pub(crate) fn run_rows(
+    path: &std::path::Path,
+    listed: &BTreeMap<String, Listed>,
+    groups: &[(&str, Vec<String>)],
+    image: &str,
+) -> Result<Vec<Result<Vec<Option<Observation>>>>> {
+    let mut plan = String::new();
+    for (id, (key, rows)) in groups.iter().enumerate() {
+        let found = listed.get(*key).ok_or("missing execution target")?;
+        let wire = rows.iter().map(|row| format!("{row}\n"));
+        std::fs::write(path.join(format!("cases-{id}")), wire.collect::<String>())?;
+        let (mode, ctor_sig, _, method_sig) = called(found);
+        plan.push_str(&format!(
+            "{id} {} {mode} {} {} {} {} 0\n",
+            found.module,
+            found.class,
+            dash(&ctor_sig),
+            found.method,
+            dash(&method_sig)
+        ));
+    }
+    std::fs::write(path.join("plan"), &plan)?;
+    let data = sandbox::batch(path, "@cases", image)?;
+    let mut lines = data.lines();
+    let mut ran = Vec::new();
+    for (id, (_, rows)) in groups.iter().enumerate() {
+        let raw = section(&mut lines, &id.to_string())?;
+        ran.push(if raw == "failed\n" {
+            Err("the calls crashed or did not finish in time".into())
+        } else {
+            sandbox::parse_scenarios(&raw, rows.len())
+        });
+    }
+    if lines.next() != Some("end") || lines.next().is_some() {
+        return Err("invalid execution trailer".into());
+    }
+    Ok(ran)
+}
+
 enum Decoded {
     Ran(Result<Vec<Observation>>),
     Late,
@@ -568,19 +647,8 @@ pub(crate) fn run_targets(
         let id = execution_order.len();
         std::fs::write(path.join(format!("cases-{id}")), wire)?;
         execution_order.push((place, key.clone(), may_defer));
-        let (mode, ctor_sig, ctor_arity, method_sig) = match found.kind {
-            Kind::Static => ("run", String::new(), 0, cases.signature.clone()),
-            Kind::Ctor => ("ctor", String::new(), 0, cases.signature.clone()),
-            Kind::Instance if found.ctor_spec.is_empty() => {
-                ("new", String::new(), 0, cases.signature.clone())
-            }
-            Kind::Instance => (
-                "ctor_new",
-                cases::signature(&found.ctor_spec),
-                found.ctor_spec.split(',').count(),
-                cases::signature(&found.spec),
-            ),
-        };
+        let (mode, ctor_sig, ctor_arity, method_sig) = called(found);
+        debug_assert!(ctor_arity > 0 || method_sig == cases.signature);
         plan.push_str(&format!(
             "{id} {} {mode} {} {} {} {} {}\n",
             found.module,
@@ -645,6 +713,22 @@ pub(crate) fn run_targets(
     Ok(batch)
 }
 
+/// The lines the helper wrote for one target.
+fn section(lines: &mut std::str::Lines<'_>, id: &str) -> Result<String> {
+    if lines.next() != Some(&format!("run {id}")) {
+        return Err("mismatched method id".into());
+    }
+    let mut raw = String::new();
+    loop {
+        let item = lines.next().ok_or("truncated method results")?;
+        if item == "done" {
+            return Ok(raw);
+        }
+        raw.push_str(item);
+        raw.push('\n');
+    }
+}
+
 fn decode(
     lines: &mut std::str::Lines<'_>,
     id: &str,
@@ -653,18 +737,7 @@ fn decode(
     is_ctor: bool,
     allow_ctor_throw: bool,
 ) -> Result<Decoded> {
-    if lines.next() != Some(&format!("run {id}")) {
-        return Err("mismatched method id".into());
-    }
-    let mut raw = String::new();
-    loop {
-        let item = lines.next().ok_or("truncated method results")?;
-        if item == "done" {
-            break;
-        }
-        raw.push_str(item);
-        raw.push('\n');
-    }
+    let raw = section(lines, id)?;
     if raw == "late\n" {
         return Ok(Decoded::Late);
     }

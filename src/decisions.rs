@@ -23,23 +23,115 @@ pub struct Asked {
     pub inputs: BTreeSet<String>,
 }
 
-/// One input in the shape that compares equal however it was written.
-fn canonical(types: &[String], input: &[Value]) -> Result<Vec<Value>> {
+/// One input in the shape that compares equal however it was written. After the constructor's
+/// values, it may use what any of `earlier` calls returned.
+fn canonical(
+    types: &[String],
+    input: &[Value],
+    constructor_parameters: usize,
+    earlier: usize,
+) -> Result<Vec<Value>> {
     if input.len() != types.len() {
         return Err(format!("input needs {} values", types.len()).into());
     }
     types
         .iter()
         .zip(input)
-        .map(|(spec, value)| {
+        .enumerate()
+        .map(|(at, (spec, value))| {
+            let earlier = if at < constructor_parameters {
+                0
+            } else {
+                earlier
+            };
+            if !refers_back(value, earlier) {
+                return Err("an input uses a call that is not made before it".into());
+            }
+            if value.get("from").is_some() {
+                return Ok(value.clone());
+            }
             typed(spec, value).ok_or_else(|| format!("an input value is not a {spec}").into())
         })
         .collect()
 }
 
+/// Whether every value taken from an earlier call, at any depth, names one of the `earlier` calls
+/// and at most a field: `{"from":0}` or `{"from":0,"field":"id"}`.
+fn refers_back(value: &Value, earlier: usize) -> bool {
+    match value {
+        Value::Object(map) if map.contains_key("from") => {
+            let call = map["from"].as_u64();
+            let field = map.get("field").map(|f| f.as_str().is_some_and(identifier));
+            call.is_some_and(|n| n < earlier as u64)
+                && field.unwrap_or(true)
+                && map.len() == 1 + usize::from(field.is_some())
+        }
+        Value::Object(map) => map.values().all(|v| refers_back(v, earlier)),
+        Value::Array(items) => items.iter().all(|v| refers_back(v, earlier)),
+        _ => true,
+    }
+}
+
+/// How an example is looked up: its input, with the earlier calls when there are any.
+pub fn example_key(example: &Value) -> String {
+    match example.get("before") {
+        Some(before) => json!({"before":before,"input":example["input"]}).to_string(),
+        None => example["input"].to_string(),
+    }
+}
+
+/// The earlier calls of an example, checked as far as the files alone can tell. The run finds the
+/// methods and checks what they take.
+fn earlier_calls(calls: &Value, constructor_parameters: usize) -> Result<Vec<Value>> {
+    let calls = calls
+        .as_array()
+        .filter(|a| a.len() <= 32)
+        .ok_or("before is a list of at most 32 calls")?;
+    let named = |method: &str| {
+        let (name, types) = match method.split_once('(') {
+            Some((name, rest)) => (name, rest.strip_suffix(')')),
+            None => (method, Some("")),
+        };
+        let part = |c: char| c.is_alphanumeric() || "_$.[],".contains(c);
+        identifier(name) && types.is_some_and(|t| t.chars().all(part))
+    };
+    for (made, call) in calls.iter().enumerate() {
+        let call = object(call, &["on", "method", "input"], "an earlier call")?;
+        let method = call.get("method").and_then(Value::as_str);
+        if !method.is_some_and(|m| m.len() <= 400 && named(m)) {
+            return Err(
+                "an earlier call names a method, with its types if the name is not enough".into(),
+            );
+        }
+        let on = call.get("on").map(Value::as_u64);
+        if on.is_some_and(|on| on.is_none_or(|n| n >= constructor_parameters as u64)) {
+            return Err("on is the place of a constructor argument, counted from 0".into());
+        }
+        let given = |v: &Value| {
+            refers_back(v, made)
+                && match v {
+                    Value::Object(_) if v.get("from").is_some() => true,
+                    Value::Object(_) => {
+                        built_class(v, 3).is_some()
+                            || listed(v, 3)
+                            || typed("java.nio.ByteBuffer", v).is_some()
+                    }
+                    Value::Array(_) => bytes(v).is_some(),
+                    Value::String(text) => text.len() <= 4096,
+                    _ => true,
+                }
+        };
+        let input = call.get("input").and_then(Value::as_array);
+        if !input.is_some_and(|a| a.len() <= 8 && a.iter().all(given)) {
+            return Err("an earlier call needs an input list of values an answer can state".into());
+        }
+    }
+    Ok(calls.clone())
+}
+
 /// How an observed input is looked up. Nothing for a value an answer could not give.
 pub fn input_key(types: &[String], input: &[Value]) -> Option<String> {
-    let input = canonical(types, input).ok()?;
+    let input = canonical(types, input, 0, 0).ok()?;
     Some(Value::from(input).to_string())
 }
 
@@ -57,7 +149,7 @@ fn speaks_about(record: &Value, question: &Asked) -> bool {
     let mut examples = record["expected"].as_array().into_iter().flatten();
     record["method"] == question.method.as_str()
         && type_names(&strings(&record["parameters"])) == type_names(&question.types)
-        && examples.any(|e| question.inputs.contains(&e["input"].to_string()))
+        && examples.any(|e| question.inputs.contains(&example_key(e)))
 }
 
 /// Saved decisions by their number.
@@ -97,8 +189,10 @@ fn listed(value: &Value, depth: usize) -> bool {
     let list = value.as_object().filter(|o| o.len() == 1);
     let values = list.and_then(|o| o.get("list")).and_then(Value::as_array);
     values.is_some_and(|values| {
-        let known =
-            |v: &Value| !v.is_array() && (!v.is_object() || built_class(v, depth).is_some());
+        let known = |v: &Value| {
+            !v.is_array()
+                && (!v.is_object() || v.get("from").is_some() || built_class(v, depth).is_some())
+        };
         values.len() <= 64 && values.iter().all(known)
     })
 }
@@ -110,7 +204,10 @@ fn built_class(value: &Value, depth: usize) -> Option<&str> {
     let arguments = object.get("arguments")?.as_array()?;
     let inner = depth.saturating_sub(1);
     let known = |a: &Value| {
-        !a.is_object() || listed(a, inner) || inner > 0 && built_class(a, inner).is_some()
+        !a.is_object()
+            || a.get("from").is_some()
+            || listed(a, inner)
+            || inner > 0 && built_class(a, inner).is_some()
     };
     let class = object.get("object")?.as_str()?;
     (arguments.len() <= 8 && arguments.iter().all(known)).then_some(class)
@@ -316,7 +413,12 @@ fn written(value: &Value, depth: usize) -> bool {
 }
 
 /// Examples that can be run again: each gives an input and what it returns or throws.
-fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>> {
+fn expected(
+    items: &Value,
+    types: &[String],
+    method: &str,
+    constructor_parameters: usize,
+) -> Result<Vec<Value>> {
     let items = items
         .as_array()
         .filter(|a| !a.is_empty() && a.len() <= 64)
@@ -324,16 +426,25 @@ fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>>
     let mut seen = BTreeSet::new();
     let mut checked = Vec::new();
     for item in items {
-        let item = object(item, &["input", "returns", "throws"], "an expected example")?;
+        let keys = ["before", "input", "returns", "throws"];
+        let item = object(item, &keys, "an expected example")?;
+        let before = match item.get("before") {
+            Some(calls) => earlier_calls(calls, constructor_parameters)?,
+            None => Vec::new(),
+        };
         let input = item
             .get("input")
             .and_then(Value::as_array)
             .ok_or("an expected example needs an input list")?;
-        let input = canonical(types, input)?;
-        if !seen.insert(Value::from(input.clone()).to_string()) {
+        let input = canonical(types, input, constructor_parameters, before.len())?;
+        let mut example = json!({"input":input});
+        if !before.is_empty() {
+            example["before"] = before.into();
+        }
+        if !seen.insert(example_key(&example)) {
             return Err("an input is listed twice".into());
         }
-        checked.push(match (item.get("returns"), item.get("throws")) {
+        let outcome = match (item.get("returns"), item.get("throws")) {
             (Some(result), None) => {
                 object(result, &["type", "value", "utf16"], "returns")?;
                 let kind = short(&result["type"], "returns.type")?;
@@ -347,7 +458,8 @@ fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>>
                         .filter(|_| result.get("utf16").is_none())
                         .ok_or("returns.value of an object is written as the question shows it")?;
                     let value = sandbox::comparable(value.clone());
-                    checked.push(json!({"input":input,"returns":{"type":kind,"value":value}}));
+                    example["returns"] = json!({"type":kind,"value":value});
+                    checked.push(example);
                     continue;
                 }
                 let value = result["value"]
@@ -366,17 +478,19 @@ fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>>
                         .ok_or("returns.utf16 is copied from the question")?;
                     returns["utf16"] = json!(units);
                 }
-                json!({"input":input,"returns":returns})
+                ("returns", returns)
             }
             (None, Some(thrown)) => {
                 let name = short(thrown, "throws")?;
                 if !thrown_by(method, name) {
                     return Err("throws is the full class name, with its package".into());
                 }
-                json!({"input":input,"throws":name})
+                ("throws", json!(name))
             }
             _ => return Err("an example has either returns or throws".into()),
-        });
+        };
+        example[outcome.0] = outcome.1;
+        checked.push(example);
     }
     Ok(checked)
 }
@@ -428,6 +542,7 @@ pub fn accept(
     input: &Value,
     snapshot: &str,
     asked: &BTreeMap<String, Asked>,
+    methods: &BTreeMap<String, Asked>,
     saved: &Decisions,
     date: &str,
 ) -> Result<Vec<(u64, Value)>> {
@@ -446,15 +561,34 @@ pub fn accept(
     let mut gone = replaced(saved);
     let mut records = Vec::new();
     for (next, answer) in (first..).zip(answers) {
-        let keys = ["questions", "rule", "expected", "origin", "replaces"];
+        let keys = [
+            "questions",
+            "method",
+            "rule",
+            "expected",
+            "origin",
+            "replaces",
+        ];
         object(answer, &keys, "an answer")?;
         let questions = strings(&answer["questions"]);
         let listed = answer["questions"].as_array().map_or(0, Vec::len);
         let unique = questions.iter().collect::<BTreeSet<_>>().len();
-        if questions.is_empty() || questions.len() != listed || unique != listed {
+        // An answer names its questions, or a method when it speaks only about scenarios.
+        let named = answer.get("method").map(Value::as_str);
+        if named.is_some() != questions.is_empty() || questions.len() != listed || unique != listed
+        {
             return Err("questions must list different question IDs".into());
         }
-        let mut method: Option<&Asked> = None;
+        let mut method: Option<&Asked> = match named {
+            Some(name) => {
+                let name = name.ok_or("method is the name of a method")?;
+                let found = methods.get(name);
+                Some(found.ok_or_else(|| {
+                    format!("{name:?} is not a method that MNM can make earlier calls on")
+                })?)
+            }
+            None => None,
+        };
         for id in &questions {
             let found = asked
                 .get(id)
@@ -466,7 +600,17 @@ pub fn accept(
         }
         let method = method.ok_or("missing question")?;
         let rule = short(&answer["rule"], "rule")?;
-        let examples = expected(&answer["expected"], &method.types, &method.method)?;
+        let examples = expected(
+            &answer["expected"],
+            &method.types,
+            &method.method,
+            method.constructor_parameters,
+        )?;
+        if named.is_some() && examples.iter().any(|e| e.get("before").is_none()) {
+            return Err(
+                "an answer that names a method needs earlier calls in every example".into(),
+            );
+        }
         let origin = origin(&answer["origin"])?;
         let replaces = match &answer["replaces"] {
             Value::Null => Value::Null,
@@ -541,7 +685,7 @@ fn check(mut record: Value, id: &str) -> Result<Value> {
     origin(&record["origin"])?;
     let types = strings(&record["parameters"]);
     if record["parameters"].as_array().map(Vec::len) != Some(types.len())
-        || strings(&record["questions"]).is_empty()
+        || !record["questions"].is_array()
     {
         return Err("parameters or questions are missing".into());
     }
@@ -550,7 +694,17 @@ fn check(mut record: Value, id: &str) -> Result<Value> {
         return Err("replaces is not a decision ID".into());
     }
     linked(&record)?;
-    record["expected"] = expected(&record["expected"], &types, &method)?.into();
+    let built = record["constructor_parameters"]
+        .as_u64()
+        .unwrap_or_default();
+    let built = usize::try_from(built)?;
+    let examples = expected(&record["expected"], &types, &method, built)?;
+    if strings(&record["questions"]).is_empty()
+        && examples.iter().any(|e| e.get("before").is_none())
+    {
+        return Err("parameters or questions are missing".into());
+    }
+    record["expected"] = examples.into();
     Ok(record)
 }
 
@@ -662,7 +816,7 @@ pub fn settle(
         let method = record["method"].as_str().unwrap_or_default();
         let types = type_names(&strings(&record["parameters"]));
         for example in record["expected"].as_array().into_iter().flatten() {
-            let input = example["input"].to_string();
+            let input = example_key(example);
             let outcome = json!([example["returns"], example["throws"]]);
             let key = (method.to_owned(), types.clone(), input);
             said.entry(key).or_default().push((at, outcome));
@@ -762,7 +916,7 @@ pub fn settle(
             record["disputed"] = json!(true);
         }
         // Kept and listed even when no question matches it any more.
-        if !attached.contains(&at) {
+        if !attached.contains(&at) && !strings(&record["questions"]).is_empty() {
             record["orphaned"] = json!(true);
         }
         settled.decisions.push(record);
@@ -774,8 +928,10 @@ pub fn settle(
 pub struct Seen {
     /// The types of an input, the constructor's first.
     pub types: Vec<String>,
-    /// What each observed input gave, by [`input_key`].
+    /// What each observed input gave, by [`input_key`], and each scenario by [`example_key`].
     pub results: BTreeMap<String, Vec<Value>>,
+    /// Why a scenario has no result, by [`example_key`].
+    pub failed: BTreeMap<String, String>,
 }
 
 /// A boxed type and its primitive are one type to a decision.
@@ -842,9 +998,11 @@ fn judge(
         return ("not_checked", json!({"reason":why}));
     }
     let (mut wrong, mut missing) = (Vec::new(), Vec::new());
+    let mut unreached = None;
     for example in record["expected"].as_array().into_iter().flatten() {
-        let input = example["input"].to_string();
+        let input = example_key(example);
         let Some(results) = seen.results.get(&input) else {
+            unreached = unreached.or(seen.failed.get(&input));
             missing.push(example["input"].clone());
             continue;
         };
@@ -858,9 +1016,12 @@ fn judge(
         return ("violated", json!({"examples":wrong}));
     }
     if !missing.is_empty() {
-        let why = match not_run.get(method) {
-            Some(reasons) => format!("these inputs were not checked: {reasons}"),
-            None => "the code no longer produced these inputs, so they were not run".to_owned(),
+        let why = match (unreached, not_run.get(method)) {
+            (Some(why), _) => format!("a scenario was not checked: {why}"),
+            (None, Some(reasons)) => format!("these inputs were not checked: {reasons}"),
+            (None, None) => {
+                "the code no longer produced these inputs, so they were not run".to_owned()
+            }
         };
         return ("not_checked", json!({"reason":why,"inputs":missing}));
     }
@@ -1007,7 +1168,7 @@ mod tests {
 
     fn give(saved: &mut Decisions, answers: &[Value]) -> Result<()> {
         let input = json!({"snapshot":"s","answers":answers});
-        let records = accept(&input, "s", &asked(), saved, "2026-12-22")?;
+        let records = accept(&input, "s", &asked(), &asked(), saved, "2026-12-22")?;
         saved.extend(records);
         Ok(())
     }
@@ -1083,7 +1244,17 @@ mod tests {
             assert!(saved.is_empty());
         }
         let stale = json!({"snapshot":"old","answers":[good]});
-        assert!(accept(&stale, "s", &asked(), &Decisions::new(), "2026-12-22").is_err());
+        assert!(
+            accept(
+                &stale,
+                "s",
+                &asked(),
+                &asked(),
+                &Decisions::new(),
+                "2026-12-22"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1279,7 +1450,7 @@ mod tests {
         let checked = |utf16: Value| {
             let returns = json!({"type":"char","value":"\u{fffd}","utf16":utf16});
             let items = json!([{"input":[1],"returns":returns}]);
-            expected(&items, &types, "A.f(int)")
+            expected(&items, &types, "A.f(int)", 0)
         };
         assert_eq!(
             checked(json!("d800")).unwrap()[0]["returns"]["utf16"],
@@ -1294,7 +1465,7 @@ mod tests {
         let types = ["int".to_owned()];
         let checked = |value: Value| {
             let items = json!([{"input":[1],"returns":{"type":"object","value":value}}]);
-            expected(&items, &types, "A.f(int)")
+            expected(&items, &types, "A.f(int)", 0)
         };
         let claim = json!({"object":"demo.Claim","fields":{"cents":5,"tags":{"list":["a"]},
             "seen":{"set":["b","a"]},"note":{"optional":null}}});
@@ -1319,6 +1490,61 @@ mod tests {
     }
 
     #[test]
+    fn a_scenario_names_its_method_and_is_refused_when_it_cannot_be_run() {
+        let methods = BTreeMap::from([(
+            "A.take(int,java.lang.String)".to_owned(),
+            Asked {
+                method: "A.take(int,java.lang.String)".into(),
+                types: vec!["int".into(), "java.lang.String".into()],
+                constructor_parameters: 1,
+                inputs: BTreeSet::new(),
+            },
+        )]);
+        let answer = |before: Value, input: Value| {
+            json!({"snapshot":"s","answers":[{"method":"A.take(int,java.lang.String)",
+                "rule":"r","origin":{"kind":"user"},
+                "expected":[{"before":before,"input":input,"returns":{"type":"int","value":"1"}}]}]})
+        };
+        let give = |input: Value| {
+            accept(
+                &input,
+                "s",
+                &BTreeMap::new(),
+                &methods,
+                &Decisions::new(),
+                "d",
+            )
+        };
+        let call = json!({"method":"put","input":["x"]});
+        let saved = give(answer(json!([call]), json!([1, {"from":0,"field":"id"}]))).unwrap();
+        let record = &saved[0].1;
+        assert_eq!(record["questions"], json!([]));
+        assert_eq!(check(record.clone(), "D-0001").unwrap(), *record);
+
+        for (before, input) in [
+            // No earlier call, a later one, a constructor value, a field that is no name.
+            (json!([]), json!([1, "x"])),
+            (json!([call]), json!([1, {"from":1}])),
+            (json!([call]), json!([{"from":0}, "x"])),
+            (json!([call]), json!([1, {"from":0,"field":"a.b"}])),
+            (
+                json!([{"method":"put","input":[{"from":0}]}]),
+                json!([1, "x"]),
+            ),
+            (json!([{"method":"put|","input":[]}]), json!([1, "x"])),
+            (json!([{"method":"put(a=b)","input":[]}]), json!([1, "x"])),
+            (json!([{"on":1,"method":"put","input":[]}]), json!([1, "x"])),
+            (json!([{"method":"put","input":[{"a":1}]}]), json!([1, "x"])),
+            (json!([{"method":"put","input":[[1000]]}]), json!([1, "x"])),
+        ] {
+            assert!(
+                give(answer(before.clone(), input.clone())).is_err(),
+                "{before} {input}"
+            );
+        }
+    }
+
+    #[test]
     fn answers_that_could_never_be_checked_are_refused() {
         let returns =
             |kind: &str, value: &str| json!({"input":[10],"returns":{"type":kind,"value":value}});
@@ -1328,7 +1554,14 @@ mod tests {
         packaged.get_mut(LIMIT).unwrap().method = "demo.A.cost(int)".to_owned();
         let give = |next: Value| {
             let input = json!({"snapshot":"s","answers":[next]});
-            accept(&input, "s", &packaged, &Decisions::new(), "2026-12-22")
+            accept(
+                &input,
+                "s",
+                &packaged,
+                &packaged,
+                &Decisions::new(),
+                "2026-12-22",
+            )
         };
         for bad in [
             returns("integer", "0"),
@@ -1485,7 +1718,15 @@ mod tests {
                 .or_default()
                 .push(json!({"type":kind,"value":value}));
         }
-        BTreeMap::from([("A.cost(int)".to_owned(), Seen { types, results })])
+        let failed = BTreeMap::new();
+        BTreeMap::from([(
+            "A.cost(int)".to_owned(),
+            Seen {
+                types,
+                results,
+                failed,
+            },
+        )])
     }
 
     fn rechecked(saved: &Decisions, seen: &BTreeMap<String, Seen>) -> Settled {
@@ -1529,7 +1770,7 @@ mod tests {
         let mut packaged = asked();
         packaged.get_mut(LIMIT).unwrap().method = "demo.A.cost(int)".to_owned();
         let input = json!({"snapshot":"s","answers":[next]});
-        saved.extend(accept(&input, "s", &packaged, &saved, "2026-12-22").unwrap());
+        saved.extend(accept(&input, "s", &packaged, &packaged, &saved, "2026-12-22").unwrap());
         let on = |value: &str| {
             let mut seen = seen(&[(10, "throw", value)]);
             let one = seen.remove("A.cost(int)").unwrap();
