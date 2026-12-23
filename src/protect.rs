@@ -222,6 +222,10 @@ fn equals(name: &str, spec: &str, value: &Value) -> Option<String> {
 
 /// A statement that returns something other than what the example expects.
 fn instead(declared: &str, example: &Value) -> Option<String> {
+    // MNM cannot write another object that differs only in what the example says.
+    if example["returns"]["type"] == "object" {
+        return None;
+    }
     let thrown = example.get("throws").is_some();
     let expected = example["returns"]["value"].as_str().unwrap_or_default();
     let number = i32::from(expected.parse::<f64>() == Ok(0.0));

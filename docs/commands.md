@@ -26,7 +26,7 @@ runs [every method it can](#run-everything-once) and turns what it saw into ques
 
 on a branch, add `--changes` and it asks only about [what you changed](question-records.md#questions-for-a-branch). older questions are counted apart.
 
-you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about, and neither is a method that returns an object or a collection, because an answer can't state one yet. a method that takes an object, a list or a set is asked about: an input names the class and what its constructor got, like `{"object":"demo.Money","arguments":[100]}`, or what the list holds, like `{"list":["a","b"]}`. protecting tests can't be checked for such an input. expect many: a small parser library gave 182.
+you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about. a method that returns an object, list, set or optional is asked about by [what the value holds](question-records.md#returned-values). maps and arrays can't be stated yet. a method that takes an object, a list or a set is asked about: an input names the class and what its constructor got, like `{"object":"demo.Money","arguments":[100]}`, or what the list holds, like `{"list":["a","b"]}`. protecting tests can't be checked for such an input. expect many: a small parser library gave 182.
 
 answer them by sending json back:
 

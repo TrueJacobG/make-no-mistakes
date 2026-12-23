@@ -214,7 +214,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.9 Run the question study
 
-**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75). Add no more input types, and record MNM's revision.
+**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). Add no more types, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
 
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
 
@@ -251,7 +251,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ## Step 3: normal Java code
 
-**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs the study needs are the last types before it runs (Q75).
+**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs and the returned values the study needs are the last types before it runs (Q75, Q78).
 
 Two things the reach results show beyond their summary:
 

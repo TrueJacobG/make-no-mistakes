@@ -247,9 +247,37 @@ pub struct Observation {
     pub arguments: BTreeMap<usize, String>,
 }
 
-/// Reads `class layout digest`. A layout of "-" and a digest of "?" are left out.
+/// Puts a written value into the one shape that compares: a whole number has no fraction, and
+/// the values of a set are in one order.
+pub fn comparable(value: Value) -> Value {
+    match value {
+        Value::Number(n) => match n.as_f64() {
+            // Every whole number in this range is exactly one `i64`.
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 9e18 => json!(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(items) => items.into_iter().map(comparable).collect(),
+        Value::Object(map) => {
+            let set = map.len() == 1 && map.contains_key("set");
+            let mut map: serde_json::Map<_, _> =
+                map.into_iter().map(|(k, v)| (k, comparable(v))).collect();
+            if set && let Some(Value::Array(items)) = map.get_mut("set") {
+                items.sort_by_cached_key(Value::to_string);
+            }
+            Value::Object(map)
+        }
+        other => other,
+    }
+}
+
+/// Reads `class layout digest`, and after a line break what the value holds, when that was asked
+/// for. A layout of "-" and a digest of "?" are left out.
 fn returned(text: &str) -> Result<Value> {
     let invalid = "invalid observation";
+    let (text, holds) = match text.split_once('\n') {
+        Some((head, holds)) => (head, Some(holds)),
+        None => (text, None),
+    };
     let mut parts = text.rsplitn(3, ' ');
     let (digest, layout, class) = (parts.next(), parts.next(), parts.next());
     let (Some(digest), Some(layout), Some(class)) = (digest, layout, class) else {
@@ -264,6 +292,9 @@ fn returned(text: &str) -> Result<Value> {
     }
     if layout != "-" {
         result["layout"] = json!(layout);
+    }
+    if let Some(holds) = holds {
+        result["holds"] = comparable(serde_json::from_str(holds)?);
     }
     Ok(result)
 }
@@ -429,7 +460,9 @@ pub fn parse_observations(
                 return Err("invalid channel".into());
             }
             let raw = row.next().ok_or("missing result")?;
-            if raw.len() > 2048 || !raw.len().is_multiple_of(4) || !raw.is_ascii() {
+            // An object's line also carries what it holds.
+            let longest = if kind == "object" { 4200 } else { 2048 };
+            if raw.len() > longest || !raw.len().is_multiple_of(4) || !raw.is_ascii() {
                 return Err("invalid observation".into());
             }
             if kind == "new" && !raw.is_empty() {
@@ -682,6 +715,12 @@ fn parses_returned_objects() {
     assert_eq!(unread[0].result, expected);
     assert!(parsed("demo.Money").is_err());
     assert!(parsed("demo.Money - zz").is_err());
+    // What it holds follows on a line of its own, when a question will show it.
+    let holds = r#"{"object":"demo.Money","fields":{"rate":1.0,"of":{"set":["b","a"]}}}"#;
+    let read = parsed(&format!("demo.Money - {digest}\n{holds}")).unwrap();
+    let expected = json!({"object":"demo.Money","fields":{"rate":1,"of":{"set":["a","b"]}}});
+    assert_eq!(read[0].result["holds"], expected);
+    assert!(parsed(&format!("demo.Money - {digest}\nnot json")).is_err());
 }
 
 #[test]

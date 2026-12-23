@@ -518,6 +518,118 @@ public final class Probe {
         }
     }
 
+    /** The longest written value a question shows. */
+    private static final int MAX_STATED = 512;
+
+    /**
+     * What a returned value holds, written the way an answer writes values, or null when it cannot
+     * be written. Reads fields and the JDK's own containers, so no user code runs.
+     */
+    private static String stated(Object value) {
+        StringBuilder out = new StringBuilder();
+        return state(value, out, 0) && out.length() <= MAX_STATED ? out.toString() : null;
+    }
+
+    private static boolean state(Object v, StringBuilder out, int depth) {
+        if (depth > 8 || out.length() > MAX_STATED) return false;
+        if (v == null) {
+            out.append("null");
+            return true;
+        }
+        Class<?> cls = v.getClass();
+        if (cls == Boolean.class || cls == Byte.class || cls == Short.class || cls == Integer.class
+                || cls == Long.class || v instanceof Double d && Double.isFinite(d)
+                || v instanceof Float f && Float.isFinite(f)) {
+            out.append(v);
+            return true;
+        }
+        // NaN and the infinities are written as text, as they are for inputs.
+        String name = cls.getName();
+        if (cls == Double.class || cls == Float.class || cls == String.class || cls == Character.class
+                || cls == BigDecimal.class || cls == BigInteger.class || StateHash.TIME_TYPES.contains(name)) {
+            return quoted(v.toString(), out);
+        }
+        if (v instanceof Enum<?> e) return quoted(e.name(), out);
+        if (cls == Optional.class) return optional(((Optional<?>) v).orElse(null), out, depth);
+        if (v instanceof OptionalInt o) return optional(o.isPresent() ? o.getAsInt() : null, out, depth);
+        if (v instanceof OptionalLong o) return optional(o.isPresent() ? o.getAsLong() : null, out, depth);
+        if (v instanceof OptionalDouble o) return optional(o.isPresent() ? o.getAsDouble() : null, out, depth);
+        boolean list = StateHash.ORDERED_LISTS.contains(name);
+        if (list || StateHash.ORDERED_SETS.contains(name) || StateHash.UNORDERED_SETS.contains(name)
+                || name.equals("java.util.TreeSet") || name.equals("java.util.RegularEnumSet")
+                || name.equals("java.util.JumboEnumSet")) {
+            out.append(list ? "{\"list\":[" : "{\"set\":[");
+            String between = "";
+            for (Object item : (java.util.Collection<?>) v) {
+                out.append(between);
+                between = ",";
+                if (!state(item, out, depth + 1)) return false;
+            }
+            out.append("]}");
+            return true;
+        }
+        if (cls.isArray() || cls.getModule().isNamed() || cls.isHidden() || Proxy.isProxyClass(cls)
+                || cls.isAnonymousClass() || cls.isLocalClass()) {
+            return false;
+        }
+        out.append("{\"object\":");
+        if (!quoted(name, out)) return false;
+        out.append(",\"fields\":{");
+        Set<String> names = new java.util.HashSet<>();
+        String between = "";
+        for (Class<?> c = cls; c != null && c != Object.class && c != Record.class; c = c.getSuperclass()) {
+            if (c.getModule().isNamed()) return false;
+            for (Field field : c.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                // A field of the compiler, or one that hides another of the same name.
+                if (field.isSynthetic() || !names.add(field.getName())) return false;
+                Object held;
+                try {
+                    field.setAccessible(true);
+                    held = field.get(v);
+                } catch (RuntimeException | IllegalAccessException e) {
+                    return false;
+                }
+                out.append(between);
+                between = ",";
+                if (!quoted(field.getName(), out)) return false;
+                out.append(':');
+                if (!state(held, out, depth + 1)) return false;
+            }
+        }
+        out.append("}}");
+        return true;
+    }
+
+    private static boolean optional(Object held, StringBuilder out, int depth) {
+        out.append("{\"optional\":");
+        if (!state(held, out, depth + 1)) return false;
+        out.append('}');
+        return true;
+    }
+
+    private static boolean quoted(String text, StringBuilder out) {
+        out.append('"');
+        for (int i = 0; i < text.length(); i++) {
+            if (out.length() > MAX_STATED) return false;
+            char c = text.charAt(i);
+            if (Character.isHighSurrogate(c) && i + 1 < text.length()
+                    && Character.isLowSurrogate(text.charAt(i + 1))) {
+                out.append(c).append(text.charAt(++i));
+            } else if (Character.isSurrogate(c)) {
+                return false;
+            } else if (c == '"' || c == '\\') {
+                out.append('\\').append(c);
+            } else if (c < 0x20) {
+                out.append("\\u00").append(HexFormat.of().toHexDigits((byte) c));
+            } else {
+                out.append(c);
+            }
+        }
+        out.append('"');
+        return true;
+    }
+
     /** Deterministic structural SHA-256 hasher that never invokes user code. */
     private static final class StateHash {
         private static final int MAX_DEPTH = 16;
@@ -1104,7 +1216,11 @@ public final class Probe {
     }
 
     private static String encodeText(String value) {
-        if (value.length() > 512) throw new IllegalArgumentException();
+        return encodeText(value, 512);
+    }
+
+    private static String encodeText(String value, int longest) {
+        if (value.length() > longest) throw new IllegalArgumentException();
         StringBuilder encoded = new StringBuilder();
         for (int k = 0; k < value.length(); k++) {
             encoded.append(HexFormat.of().toHexDigits(value.charAt(k)));
@@ -1355,6 +1471,8 @@ public final class Probe {
                 boolean isCtorNew = mode.equals("ctor_new");
                 boolean isNew = mode.equals("new");
                 boolean withState = isCtor || isCtorNew || isNew;
+                // Questions show what a returned value holds. A comparison never writes it out.
+                boolean writtenOut = Files.exists(Path.of(args[7]).resolveSibling("render"));
                 if (!mode.equals("run") && !withState) {
                     throw new IllegalArgumentException();
                 }
@@ -1476,6 +1594,10 @@ public final class Probe {
                                 : held(type) ? returned(result, type, own(known(receiver, ctorInput, methodInput),
                                         receiver, slots))
                                 : result instanceof Enum<?> e ? type.getName() + "." + e.name() : result.toString();
+                        // A digest of "?" means the value could not be read.
+                        String holds = writtenOut && channel.equals("object") && !value.endsWith("?")
+                                ? stated(result) : null;
+                        if (holds != null) value = value + "\n" + holds;
                     } catch (InvocationTargetException e) {
                         if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
                             throw e;
@@ -1489,7 +1611,8 @@ public final class Probe {
                         changes = changes.isEmpty() ? ":@0=shared" : ":@0=shared," + changes.substring(2);
                     }
                     changes = withStatic(changes, staticWrites(statics, held));
-                    String line = i + ":" + channel + ":" + encodeText(value)
+                    String line = i + ":" + channel + ":"
+                            + encodeText(value, channel.equals("object") ? 512 + 1 + MAX_STATED : 512)
                             + (withState ? ":" + stateDigests(receiver, slots, ctorInput, methodInput) : "")
                             + changes;
                     writeLine(report, written, line);

@@ -122,9 +122,17 @@ The user chose these from options an agent put to them after a review of the doc
 
 | Question | Outcome and rationale | Detail |
 |---|---|---|
-| Q75 | Finish the work already on a branch, which lets MNM pass objects, objects made of other objects, lists and sets. Then add no more Java types and run the question study. The rehearsals showed MNM needs these types to see the changed code. Refines Q71. | [Task 2.9](../work-plan.md#29-run-the-question-study) |
+| Q75 | Finish the work already on a branch, which lets MNM pass objects, objects made of other objects, lists and sets. Then add no more Java types and run the question study. The rehearsals showed MNM needs these types to see the changed code. Refines Q71. Q78 makes one exception. | [Task 2.9](../work-plan.md#29-run-the-question-study) |
 | Q76 | Finish plain Java before Spring, even though plain code was 17.6% of the changed units in the application count. This settles what Q72 left open. The study result still decides whether plain Java continues. | [Roadmap](../roadmap.md) |
 | Q77 | One answer may cover a whole project, such as “null is never allowed”. MNM applies it to every method it fits and reports each method that breaks it. It is designed and built after the study, because MNM must not change while the study runs. Refines Q62 and Q73: such an answer is recorded as one answer, and what it covers stays listed. | [Task 2.11](../work-plan.md#211-one-answer-for-a-whole-project) |
+
+## Revision on 2026-12-23 · Q78
+
+The user chose this before any scored run, after `questions` on the built study cases could ask about the ticket's main rule in about five of the ten.
+
+| Question | Outcome and rationale | Detail |
+|---|---|---|
+| Q78 | Before the question study, `questions` also asks about methods that return objects, lists, sets and optionals. A question shows what the value holds, and an answer states it the same way. `mnm check` still hides it. Maps and arrays are not stated, and no other type is added. MNM's developer had seen how it did on the study builds, so the study's summary says that. Makes one exception to Q75. | [Returned values](../question-records.md#returned-values) |
 
 ## Cross-cutting clarifications
 
