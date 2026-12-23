@@ -259,21 +259,18 @@ fn record(key: &str, observed: &Observed) -> Value {
         Ok(_) if observed.constant => {
             out["not_run"] = json!("runs on an enum constant, which an answer cannot state yet");
         }
-        // A saved answer holds plain values only, so it can neither give an object nor expect one.
-        Ok(_)
-            if cases
-                .rows
-                .iter()
-                .flatten()
-                .any(|v| v.get("object").is_some()) =>
-        {
-            out["not_run"] = json!("takes an object, which an answer cannot state yet");
+        // The method was never called.
+        Ok(seen) if seen.iter().all(|o| o.result["type"] == "input_throw") => {
+            out["not_run"] = json!("an object argument was refused on all sampled inputs");
         }
+        // A saved answer can say how an object is built, but not what one holds.
         Ok(seen) if seen.iter().any(|o| o.result["type"] == "object") => {
             out["not_run"] = json!("returns an object, which an answer cannot state yet");
         }
         Ok(seen) => {
-            let rows = seen.iter().enumerate().map(|(i, observation)| {
+            let called = seen.iter().enumerate();
+            let called = called.filter(|(_, o)| o.result["type"] != "input_throw");
+            let rows = called.map(|(i, observation)| {
                 let mut row = if observed.ctor_arity > 0 {
                     let (built, given) = cases.split_input(i, observed.ctor_arity);
                     json!({"constructor_input":built,"input":given})

@@ -3121,6 +3121,58 @@ fn answer_in(dir: &std::path::Path, answers: &serde_json::Value) -> serde_json::
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn an_object_input_is_asked_about_answered_and_checked_again() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Money.java",
+            "package demo; public record Money(int cents) { \
+             public Money { if (cents < 0) throw new IllegalArgumentException(); } }",
+        ),
+        (
+            "src/main/java/demo/Shop.java",
+            "package demo; public class Shop { \
+             public static int fee(Money m) { return m.cents() >= 100 ? 0 : 5; } }",
+        ),
+    ]);
+    let (_, report) = run_in("questions", dir.path());
+    let mine = |q: &&serde_json::Value| q["id"].as_str().unwrap().starts_with("demo.Shop.fee(");
+    let questions = report["questions"].as_array().unwrap();
+    let (question, example) = questions
+        .iter()
+        .filter(mine)
+        .find_map(|q| {
+            let examples = q["examples"].as_array()?;
+            let example = examples
+                .iter()
+                .find(|e| e["input"][0]["object"] == "demo.Money")?;
+            Some((q, example))
+        })
+        .unwrap_or_else(|| panic!("{report}"));
+    let cents = example["input"][0]["arguments"][0].as_i64().unwrap();
+    assert!(cents >= 0, "a refused object is never an input: {report}");
+    let fee = if cents >= 100 { "0" } else { "5" };
+
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"questions":[question["id"]],"rule":"Payments of 1.00 or more are free.",
+             "expected":[{"input":example["input"],"returns":{"type":"int","value":fee}}],
+             "origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001"]),
+        "{answered}"
+    );
+    let shop = dir.path().join("src/main/java/demo/Shop.java");
+    replace_in(shop, "? 0 : 5", "? 1 : 6");
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn answers_become_decisions_and_settle_questions() {
     let dir = committed_project(&[(
         "src/main/java/demo/Shipping.java",
