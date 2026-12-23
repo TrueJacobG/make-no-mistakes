@@ -66,6 +66,7 @@ These cases cover product decisions, process decisions and explicit supersession
 | Q72 | Read a published reach count. It gives the number per commit, the total without the largest commit and the commits without a list. |
 | Q73 | Audit somebody else's library. A question only a test speaks to stays open and shows the test. One answer to a group of 28 questions counts as one answer. |
 | Q75 | Read the study's recorded MNM revision. It contains the object, list and set inputs, and no input type was added between it and the result. |
+| Q78 | Ask about a method that returns a record. The question shows its fields, and that value, copied into an answer, is saved. Change what the method returns and the decision is violated. A method that returns a map is listed as not checked. `mnm check` writes out no field value. The study summary says MNM's developer ran MNM on the builds before scoring. |
 | Q76 | Review the roadmap. Spring starts after plain Java, and the application count is cited as known when that was chosen. |
 | Q77 | Answer once that null is never allowed. Methods that reject null are settled by that answer and listed under it. A method that accepts null is reported as breaking it. A method MNM could not run is not checked. |
 

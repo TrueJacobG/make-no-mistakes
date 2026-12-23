@@ -1,6 +1,6 @@
 # Question study protocol
 
-**Status.** Written on 2026-12-22. The [cases](cases.json) are written and no scored case has run. Tasks 2.8 and 2.9 in the [work plan](../../docs/work-plan.md#28-write-the-study-cases) carry it out. Three points were settled with the user after the cases were written and before any run: each case has a starting project, when the judge gets the key, and what counts as a repeat.
+**Status.** Written on 2026-12-22. The [cases](cases.json) are written and no scored case has run. Tasks 2.8 and 2.9 in the [work plan](../../docs/work-plan.md#28-write-the-study-cases) carry it out. Three points were settled with the user after the cases were written and before any run: each case has a starting project, when the judge gets the key, and what counts as a repeat. On 2026-12-23, still before any scored run, MNM's developer ran MNM on the built cases, and `questions` was extended to returned values because of what that showed (Q78). The developer did not open the key. The summary must say this.
 
 **Question.** When an AI writes a change, do MNM's questions find gaps that matter and that an agent does not find when simply asked to look for them?
 
