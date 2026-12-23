@@ -100,6 +100,8 @@ pub(crate) fn one(run: Run<'_>) -> Result<Explored> {
 
     let side = check::list(source, other, &image, libraries.as_ref(), true)?;
     let path = side.dir.path().join("snapshot");
+    // Has the runner write out what returned values hold, for questions to show.
+    std::fs::write(path.join("render"), "")?;
     let members = side
         .data
         .listed
@@ -277,13 +279,26 @@ fn record(key: &str, observed: &Observed) -> Value {
         Ok(seen) if unreached(cases, seen) => {
             out["not_run"] = json!("an object argument was refused on all sampled inputs");
         }
-        // A saved answer can say how an object is built, but not what one holds.
-        Ok(seen) if seen.iter().any(|o| o.result["type"] == "object") => {
-            out["not_run"] = json!("returns an object, which an answer cannot state yet");
-        }
         Ok(seen) => {
+            // An object is asked about by what it holds. Without that there is nothing to state.
+            let unstated =
+                |o: &Observation| o.result["type"] == "object" && o.result.get("holds").is_none();
             let called = seen.iter().enumerate();
-            let called = called.filter(|(_, o)| o.result["type"] != "input_throw");
+            let called = called
+                .filter(|(_, o)| o.result["type"] != "input_throw")
+                .collect::<Vec<_>>();
+            let left_out = called.iter().filter(|(_, o)| unstated(o)).count();
+            if left_out > 0 {
+                out["not_run"] = json!(if left_out == called.len() {
+                    "returns a value that an answer cannot state"
+                } else {
+                    "some calls return a value that an answer cannot state"
+                });
+                if left_out == called.len() {
+                    return out;
+                }
+            }
+            let called = called.into_iter().filter(|(_, o)| !unstated(o));
             let rows = called.map(|(i, observation)| {
                 let mut row = if observed.ctor_arity > 0 {
                     let (built, given) = cases.split_input(i, observed.ctor_arity);
@@ -291,7 +306,10 @@ fn record(key: &str, observed: &Observed) -> Value {
                 } else {
                     json!({"input":cases.input(i)})
                 };
-                row["result"] = observation.result.clone();
+                row["result"] = match observation.result.get("holds") {
+                    Some(holds) => json!({"type":"object","value":holds}),
+                    None => observation.result.clone(),
+                };
                 let mut wrote = observation.arguments.clone();
                 wrote.remove(&sandbox::STATIC_STATE);
                 if !wrote.is_empty() {

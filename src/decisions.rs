@@ -1,6 +1,6 @@
 //! Answers to questions, saved as one file per decision under `.mnm/decisions/` in the checked
 //! project. The files are meant to be committed. Nothing here deletes one.
-use crate::{Result, explore};
+use crate::{Result, explore, sandbox};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -292,6 +292,29 @@ fn thrown_by(method: &str, name: &str) -> bool {
     name.split('.').all(identifier) && (name.contains('.') || !owner.contains('.'))
 }
 
+/// Whether this is a returned value as a question writes it: plain values, lists, sets,
+/// optionals, and objects given by their class and fields.
+fn written(value: &Value, depth: usize) -> bool {
+    let Some(map) = value.as_object() else {
+        return !value.is_array();
+    };
+    if depth == 0 {
+        return false;
+    }
+    let inner = |v: &Value| written(v, depth - 1);
+    let held = |name: &str| map.get(name).filter(|_| map.len() == 1);
+    if let Some(items) = held("list").or_else(|| held("set")) {
+        return items.as_array().is_some_and(|a| a.iter().all(inner));
+    }
+    if let Some(value) = held("optional") {
+        return inner(value);
+    }
+    let fields = map.get("fields").and_then(Value::as_object);
+    map.len() == 2
+        && map.get("object").is_some_and(Value::is_string)
+        && fields.is_some_and(|f| f.values().all(inner))
+}
+
 /// Examples that can be run again: each gives an input and what it returns or throws.
 fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>> {
     let items = items
@@ -316,6 +339,16 @@ fn expected(items: &Value, types: &[String], method: &str) -> Result<Vec<Value>>
                 let kind = short(&result["type"], "returns.type")?;
                 if matches!(kind, "throw" | "ctor_throw") {
                     return Err("write an exception as throws".into());
+                }
+                if kind == "object" {
+                    let value = result
+                        .get("value")
+                        .filter(|v| !v.is_null() && written(v, 9) && v.to_string().len() <= 2048)
+                        .filter(|_| result.get("utf16").is_none())
+                        .ok_or("returns.value of an object is written as the question shows it")?;
+                    let value = sandbox::comparable(value.clone());
+                    checked.push(json!({"input":input,"returns":{"type":kind,"value":value}}));
+                    continue;
                 }
                 let value = result["value"]
                     .as_str()
@@ -770,8 +803,7 @@ fn agrees(example: &Value, result: &Value) -> bool {
             let kinds = kind(returns["type"].as_str().unwrap_or_default())
                 == kind(result["type"].as_str().unwrap_or_default());
             // Half a character shows as a stand-in sign, so its units are compared too.
-            let same =
-                returns["value"].as_str() == Some(value) && returns["utf16"] == result["utf16"];
+            let same = returns["value"] == result["value"] && returns["utf16"] == result["utf16"];
             !threw && kinds && same
         }
     }
@@ -826,7 +858,10 @@ fn judge(
         return ("violated", json!({"examples":wrong}));
     }
     if !missing.is_empty() {
-        let why = "the code no longer produced these inputs, so they were not run";
+        let why = match not_run.get(method) {
+            Some(reasons) => format!("these inputs were not checked: {reasons}"),
+            None => "the code no longer produced these inputs, so they were not run".to_owned(),
+        };
         return ("not_checked", json!({"reason":why,"inputs":missing}));
     }
     ("satisfied", Value::Null)
@@ -1252,6 +1287,35 @@ mod tests {
         );
         assert!(checked(json!("zz")).is_err());
         assert!(checked(json!(1)).is_err());
+    }
+
+    #[test]
+    fn a_returned_object_is_stated_as_the_question_shows_it() {
+        let types = ["int".to_owned()];
+        let checked = |value: Value| {
+            let items = json!([{"input":[1],"returns":{"type":"object","value":value}}]);
+            expected(&items, &types, "A.f(int)")
+        };
+        let claim = json!({"object":"demo.Claim","fields":{"cents":5,"tags":{"list":["a"]},
+            "seen":{"set":["b","a"]},"note":{"optional":null}}});
+        let saved = checked(claim.clone()).unwrap();
+        let observed = sandbox::comparable(claim.clone());
+        let observed = json!({"type":"object","value":observed});
+        assert!(agrees(&saved[0], &observed));
+        let mut other = claim;
+        other["fields"]["cents"] = json!(6);
+        assert!(!agrees(&checked(other).unwrap()[0], &observed));
+        for refused in [
+            Value::Null,
+            json!([1]),
+            json!({"object":"demo.Claim"}),
+            json!({"object":1,"fields":{}}),
+            json!({"list":1}),
+            json!({"list":[[1]]}),
+            json!({"list":[],"set":[]}),
+        ] {
+            assert!(checked(refused.clone()).is_err(), "{refused}");
+        }
     }
 
     #[test]

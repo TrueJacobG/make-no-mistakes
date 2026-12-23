@@ -4278,6 +4278,78 @@ fn a_list_input_is_answered_and_checked_again() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn a_returned_object_is_asked_about_answered_and_checked() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Desk.java",
+        "package demo; public class Desk { \
+         public record Claim(Status status, String note) {} \
+         public enum Status { OK, WAIT } \
+         public static Claim file(int amount) { \
+           return amount > 400 ? new Claim(Status.WAIT, \"a manager decides\") : new Claim(Status.OK, null); } \
+         public static java.util.Set<String> tags(int n) { \
+           return n > 5 ? java.util.Set.of(\"b\", \"a\") : java.util.Set.of(); } \
+         public static java.util.Optional<java.util.List<Integer>> half(int n) { \
+           return n > 7 ? java.util.Optional.of(java.util.List.of(7)) : java.util.Optional.empty(); } \
+         public static java.util.Map<String, Integer> counts(int n) { \
+           return java.util.Map.of(\"n\", n > 3 ? 1 : 0); } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let questions = report["questions"].as_array().unwrap();
+    let showing = |method: &str, value: serde_json::Value| {
+        questions
+            .iter()
+            .filter(|q| q["method"] == method)
+            .find_map(|q| {
+                let examples = q["examples"].as_array()?;
+                let example = examples.iter().find(|e| e["observed"]["value"] == value)?;
+                Some((q, example))
+            })
+            .unwrap_or_else(|| panic!("{report}"))
+    };
+    let waiting = serde_json::json!({"object":"demo.Desk$Claim",
+        "fields":{"status":"WAIT","note":"a manager decides"}});
+    let (question, example) = showing("demo.Desk.file(int)", waiting);
+    showing("demo.Desk.tags(int)", serde_json::json!({"set":["a","b"]}));
+    showing(
+        "demo.Desk.half(int)",
+        serde_json::json!({"optional":{"list":[7]}}),
+    );
+    // A map cannot be stated yet, so the method is listed and not asked about.
+    let left = report["not_checked"].as_array().unwrap();
+    assert!(
+        left.iter().any(|n| n["method"] == "demo.Desk.counts(int)"
+            && n["reasons"][0] == "returns a value that an answer cannot state"),
+        "{report}"
+    );
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"questions":[question["id"]],"rule":"A large claim waits for a manager.",
+             "expected":[{"input":example["input"],"returns":example["observed"]}],
+             "origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001"]),
+        "{answered}"
+    );
+    let desk = dir.path().join("src/main/java/demo/Desk.java");
+    // The numbers stay, so the answered input is still sampled.
+    replace_in(desk, "new Claim(Status.WAIT", "new Claim(Status.OK");
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+    // A comparison says that the objects differ without writing out what they hold.
+    let (_, compared) = run_in("check", dir.path());
+    assert_eq!(compared["status"], "difference_observed", "{compared}");
+    assert!(
+        !compared.to_string().contains("a manager decides"),
+        "{compared}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn a_month_is_run_at_the_month_the_code_names() {
     let report = check_box(
         "public static boolean late(java.time.YearMonth m) { return m.getMonthValue() > 6; }",
