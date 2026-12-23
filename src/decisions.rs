@@ -139,7 +139,8 @@ fn typed(spec: &str, value: &Value) -> Option<Value> {
         "java.math.BigDecimal"
         | "java.time.LocalDate"
         | "java.time.LocalDateTime"
-        | "java.time.Instant" => value
+        | "java.time.Instant"
+        | "java.time.YearMonth" => value
             .as_str()
             .filter(|s| s.len() <= 100 && shows(spec, s))
             .map(Value::from),
@@ -219,7 +220,10 @@ fn shows(kind: &str, value: &str) -> bool {
             whole && exponent.is_none_or(|e| e.strip_prefix(['+', '-']).is_some_and(digits))
         }
         // The shape Java writes, with every digit as 0. A part of a second may follow.
-        "java.time.LocalDate" | "java.time.LocalDateTime" | "java.time.Instant" => {
+        "java.time.LocalDate"
+        | "java.time.LocalDateTime"
+        | "java.time.Instant"
+        | "java.time.YearMonth" => {
             let shape: String = value
                 .chars()
                 .map(|c| if c.is_ascii_digit() { '0' } else { c })
@@ -232,6 +236,7 @@ fn shows(kind: &str, value: &str) -> bool {
             };
             match kind {
                 "java.time.LocalDate" => shape == "0000-00-00",
+                "java.time.YearMonth" => shape == "0000-00",
                 "java.time.LocalDateTime" => {
                     shape == "0000-00-00T00:00"
                         || shape

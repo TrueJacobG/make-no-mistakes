@@ -22,7 +22,7 @@ The smallest observed witness prefers an input where the result differs over one
 
 ### Dates and amounts
 
-`BigDecimal`, `LocalDate`, `LocalDateTime` and `Instant` are built from text, and all take null. An amount takes zero, one and minus one, a few others, and each number in the code with a hundredth less and more, including one written as `new BigDecimal("500")`. A date takes days at the ends of a month, a year and February, the days around 2026-01-15 that are as far off as the code counts, and a day or month the code names. A time takes midday, midnight and their neighbors, offsets from midday of as many minutes, hours or days as the code counts, and an hour the code names. Code that reads the clock changes between runs, so it shows as `inconclusive`. Time zones, `ZonedDateTime`, `Duration` and `LocalTime` are not built.
+`BigDecimal`, `LocalDate`, `LocalDateTime`, `Instant` and `YearMonth` are built from text, and all take null. An amount takes zero, one and minus one, a few others, and each number in the code with a hundredth less and more, including one written as `new BigDecimal("500")`. A date takes days at the ends of a month, a year and February, the days around 2026-01-15 that are as far off as the code counts, and a day or month the code names. A month takes the ones around January 2026, a February, the months that are as far off as the code counts, and a month of the year the code names. A time takes midday, midnight and their neighbors, offsets from midday of as many minutes, hours or days as the code counts, and an hour the code names. Code that reads the clock changes between runs, so it shows as `inconclusive`. Time zones, `ZonedDateTime`, `Duration` and `LocalTime` are not built.
 
 ## Proposed scheduling order
 

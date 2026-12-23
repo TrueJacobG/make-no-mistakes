@@ -243,6 +243,21 @@ fn dates(hints: &[i64]) -> Vec<Value> {
     distinct(fixed.into_iter().chain(near).chain(named).map(date))
 }
 
+/// Months at the ends of a year and February, as far from the first as the code counts, and the
+/// month of the year the code names.
+fn months(hints: &[i64]) -> Vec<Value> {
+    // Months since January of year 0.
+    let base = 2026 * 12;
+    let fixed = [base, base + 1, base - 1, base + 11, 2024 * 12 + 1];
+    let spans = spans(hints, 6);
+    let near = spans
+        .iter()
+        .flat_map(|&n| [n - 1, n, n + 1].map(|off| base + off));
+    let named = spans.iter().filter(|&&n| n <= 12).map(|&n| base + n - 1);
+    let write = |n: i64| format!("{:04}-{:02}", n / 12, n % 12 + 1);
+    distinct(fixed.into_iter().chain(near).chain(named).map(write))
+}
+
 /// Times around midday and midnight, and as far from the first as the code counts in minutes,
 /// hours or days.
 fn times(hints: &[i64], write: fn(i64) -> String) -> Vec<Value> {
@@ -338,6 +353,7 @@ fn domain(
         "java.time.LocalDate" => Ok(dates(lengths)),
         "java.time.LocalDateTime" => Ok(times(lengths, date_time)),
         "java.time.Instant" => Ok(times(lengths, instant)),
+        "java.time.YearMonth" => Ok(months(lengths)),
         "java.lang.String" => {
             let mut strings = vec![
                 json!("A"),

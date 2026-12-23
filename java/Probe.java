@@ -48,7 +48,7 @@ public final class Probe {
 
     /** Values of the JDK that are written as their text, and built back from it. */
     private static final Set<Class<?>> VALUES = Set.of(BigDecimal.class, java.time.LocalDate.class,
-            java.time.LocalDateTime.class, java.time.Instant.class);
+            java.time.LocalDateTime.class, java.time.Instant.class, java.time.YearMonth.class);
 
     /** A type whose value the helper can write back to the wire. */
     private static boolean returns(Class<?> type) {
@@ -215,6 +215,7 @@ public final class Probe {
         if (type == java.time.LocalDate.class) return java.time.LocalDate.parse(text);
         if (type == java.time.LocalDateTime.class) return java.time.LocalDateTime.parse(text);
         if (type == java.time.Instant.class) return java.time.Instant.parse(text);
+        if (type == java.time.YearMonth.class) return java.time.YearMonth.parse(text);
         if (type.isEnum()) {
             for (Object constant : type.getEnumConstants()) {
                 if (((Enum<?>) constant).name().equals(text)) return constant;
@@ -477,7 +478,8 @@ public final class Probe {
                 "java.time.ZoneOffset",
                 "java.time.ZonedDateTime",
                 "java.time.OffsetDateTime",
-                "java.time.ZoneRegion");
+                "java.time.ZoneRegion",
+                "java.time.YearMonth");
         private static final Set<String> BYTE_BUFFERS = Set.of(
                 "java.nio.HeapByteBuffer",
                 "java.nio.DirectByteBuffer",

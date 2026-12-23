@@ -199,7 +199,10 @@ fn equals(name: &str, spec: &str, value: &Value) -> Option<String> {
             "{name}.compareTo(new java.math.BigDecimal({})) == 0",
             literal(value.as_str()?)
         )),
-        "java.time.LocalDate" | "java.time.LocalDateTime" | "java.time.Instant" => {
+        "java.time.LocalDate"
+        | "java.time.LocalDateTime"
+        | "java.time.Instant"
+        | "java.time.YearMonth" => {
             format!("{spec}.parse({}).equals({name})", literal(value.as_str()?))
         }
         "byte[]" => {
@@ -243,6 +246,7 @@ fn instead(declared: &str, example: &Value) -> Option<String> {
         // Amounts no program means to return.
         "BigDecimal" => "new java.math.BigDecimal(\"-987654321.5\")".to_owned(),
         time @ ("LocalDate" | "LocalDateTime" | "Instant") => format!("java.time.{time}.MIN"),
+        "YearMonth" => "java.time.YearMonth.of(-999_999_999, 1)".to_owned(),
         // Otherwise an enum, the only other type a decision can expect.
         _ => {
             let constant = literal(expected.rsplit('.').next().unwrap_or_default());
