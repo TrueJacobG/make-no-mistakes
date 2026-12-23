@@ -1,6 +1,6 @@
 # Proposed CLI and configuration
 
-See the [README](../README.md) for the actual commands and their limitations. The pilot supports `mnm check [repo] [--base REF]` as a conservative scan of supported methods. The broader interface and precise incremental behavior below remain proposed.
+See [commands and reports](commands.md) for the actual commands and their limitations. The pilot supports `mnm check [repo] [--base REF]` as a conservative scan of supported methods. The broader interface and precise incremental behavior below remain proposed.
 
 ## Checks
 

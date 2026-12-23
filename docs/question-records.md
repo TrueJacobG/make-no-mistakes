@@ -178,7 +178,7 @@ An overruled or disputed decision is left out. MNM does not check why the test f
 
 ## Questions for a branch
 
-`mnm questions --changes` asks about what the branch changed. It picks the reference the way [`mnm check`](../README.md) does, and `--base REF` names one. Both versions run on the same inputs, built around every number in either, so behavior that hung on a removed number is still seen.
+`mnm questions --changes` asks about what the branch changed. It picks the reference the way [`mnm check`](commands.md#how-mnm-check-works) does, and `--base REF` names one. Both versions run on the same inputs, built around every number in either, so behavior that hung on a removed number is still seen.
 
 - A method that answers differently gets a question with `"class": "changed"`. Its id ends with a digest of what moved, so an answer never covers a later change. It shows what each example gave `before` and gives now, and asks whether that was intended. Values that changed make one question for the method. Starting or stopping to throw, or to return nothing, makes a question of its own for each way.
 - A caller nobody edited is asked about like any other method, in any module.

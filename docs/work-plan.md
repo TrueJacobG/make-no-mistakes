@@ -65,7 +65,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | `constructor_without_parameters` | A constructor with no parameters. Added while building the task. |
 | `ambiguous_overload` | Overloads whose simple type names match, so they cannot be told apart. Added while building the task. |
 
-**Built.** The report has `changed_members`, described in the [README](../README.md#changed-members).
+**Built.** The report has `changed_members`, described in the [command reference](commands.md#changed-members).
 
 **Done when**
 
@@ -73,7 +73,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 - Several reasons can apply. Report all of them in a fixed order, so a count does not depend on which check ran first.
 - Constructors without parameters, and those of abstract, enum and non-public classes, are not listed at all today. Changed ones get a result too.
 - Each changed method and constructor appears once with its result: compared, failed, not run, skipped or not compiled.
-- The existing fields keep their names and meaning. New fields are described in the [README](../README.md).
+- The existing fields keep their names and meaning. New fields are described in the [command reference](commands.md).
 - One test per reason, and one showing that a changed private method is reported as `not_public`.
 
 ### 1.2 Reach counter
@@ -117,7 +117,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A run that is interrupted can continue without repeating finished batches, and notices when the source changed in between.
 - `mnm check` behaves as before.
 
-**Built.** `mnm explore`, described in the [README](../README.md#run-everything-once). Each batch compiles the project again, so a large one spends much of its time compiling. The listing of one repository still has to fit 2 MB.
+**Built.** `mnm explore`, described in the [command reference](commands.md#run-everything-once). Each batch compiles the project again, so a large one spends much of its time compiling. The listing of one repository still has to fit 2 MB.
 
 ### 2.2 Turn observations into questions
 
@@ -132,7 +132,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The same source gives the same question IDs in the same order.
 - The rule was tried on one library from the reach count. The pull request says how many questions it produced and shows ten of them unedited.
 
-**Built.** `mnm questions`, described in the [README](../README.md#ask-about-it). On `brigadier` it gave 182 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule.
+**Built.** `mnm questions`, described in the [command reference](commands.md#ask-about-it). On `brigadier` it gave 182 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule.
 
 ### 2.3 Save answers
 
