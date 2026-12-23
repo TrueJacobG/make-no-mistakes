@@ -3833,25 +3833,43 @@ fn an_input_object_that_cannot_be_built_or_read_is_never_green() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
-fn explore_leaves_out_what_takes_an_object() {
+fn explore_runs_what_takes_an_object_unless_every_object_is_refused() {
     let dir = committed_project(&[
         (
             "src/main/java/demo/Money.java",
             "package demo; public final class Money { public Money(int cents) {} }",
         ),
         (
+            "src/main/java/demo/Never.java",
+            "package demo; public final class Never { \
+             public Never(int n) { throw new IllegalArgumentException(); } }",
+        ),
+        (
             "src/main/java/demo/Shop.java",
             "package demo; public class Shop { \
-             public static int due(Money m) { return 1; } }",
+             public static int due(Money m) { return 1; } \
+             public static int lost(Never n) { return 1; } }",
         ),
     ]);
     let report = explore_in(dir.path()).1;
     let left = report["not_run"].as_array().unwrap();
     assert_eq!(left.len(), 1, "{report}");
-    assert_eq!(left[0]["method"], "demo.Shop.due(demo.Money)", "{report}");
+    assert_eq!(left[0]["method"], "demo.Shop.lost(demo.Never)", "{report}");
     assert_eq!(
-        left[0]["reason"], "takes an object, which an answer cannot state yet",
+        left[0]["reason"], "an object argument was refused on all sampled inputs",
         "{report}"
+    );
+    let (records, _) = saved_in(dir.path(), &report);
+    let due = records
+        .iter()
+        .find(|record| record["method"] == "due")
+        .unwrap_or_else(|| panic!("{report}"));
+    let rows = due["observations"].as_array().unwrap();
+    assert!(!rows.is_empty(), "{due}");
+    assert!(
+        rows.iter()
+            .all(|row| row["input"][0]["object"] == "demo.Money"),
+        "{due}"
     );
 }
 
