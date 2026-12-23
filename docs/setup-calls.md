@@ -1,6 +1,6 @@
 # Calls before the question
 
-**Status.** Proposed on 2026-12-23. Nothing here is built, and nothing is decided.
+**Status.** Accepted on 2026-12-23 (Q79). Nothing here is built yet.
 
 ## The problem
 
@@ -68,7 +68,7 @@ It says how many scenarios ran and how many were dropped. It lists a method that
 
 The agent has read the ticket and the code, so it could write the scenarios, and MNM would only run and vary them. That is much less to build and it reaches long paths. But then whoever wrote the code chooses what gets looked at, which is the blind spot MNM exists for.
 
-The proposal is to generate scenarios. The first step below also takes hand-written ones, so both are possible.
+MNM generates scenarios. The first step below also takes hand-written ones, so both are possible.
 
 ## Steps
 
