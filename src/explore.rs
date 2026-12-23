@@ -281,8 +281,10 @@ fn record(key: &str, observed: &Observed) -> Value {
                     json!({"input":cases.input(i)})
                 };
                 row["result"] = observation.result.clone();
-                if !observation.arguments.is_empty() {
-                    row["wrote"] = json!(observation.arguments);
+                let mut wrote = observation.arguments.clone();
+                wrote.remove(&sandbox::STATIC_STATE);
+                if !wrote.is_empty() {
+                    row["wrote"] = json!(wrote);
                 }
                 row
             });

@@ -233,6 +233,72 @@ public final class Probe {
         return out;
     }
 
+    /** The static fields a call could change: all but constants, of the class and its superclasses. */
+    private static List<Field> staticFields(Class<?> owner) {
+        List<Field> out = new ArrayList<>();
+        for (Class<?> c = owner; c != null && !c.getModule().isNamed(); c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                Class<?> t = f.getType();
+                if (!Modifier.isStatic(f.getModifiers()) || f.isSynthetic()) continue;
+                if (Modifier.isFinal(f.getModifiers()) && (t.isPrimitive() || t == String.class || t.isEnum()
+                        || t.getModule().isNamed() && (Number.class.isAssignableFrom(t)
+                        || t == Boolean.class || t == Character.class))) continue;
+                out.add(f);
+            }
+        }
+        out.sort(Comparator.comparing((Field f) -> f.getDeclaringClass().getName()).thenComparing(Field::getName));
+        return out;
+    }
+
+    private record StaticValue(Object held, String digest, Set<String> layouts) {}
+
+    private static List<StaticValue> staticState(List<Field> fields) {
+        List<StaticValue> out = new ArrayList<>(fields.size());
+        for (Field field : fields) {
+            Object held = null;
+            String digest = "?";
+            Set<String> layouts = new java.util.TreeSet<>();
+            try {
+                field.setAccessible(true);
+                held = field.get(null);
+                StateHash hasher = new StateHash(0, new int[] {0}, new IdentityHashMap<>(),
+                        new IdentityHashMap<>(), new int[] {0}, new int[] {0}, null, layouts);
+                if (hasher.value(held, 0)) digest = HexFormat.of().formatHex(hasher.digest(), 0, 16);
+            } catch (RuntimeException | IllegalAccessException | LinkageError e) {
+                digest = "?";
+            }
+            out.add(new StaticValue(held, digest, layouts));
+        }
+        return out;
+    }
+
+    /** What a call left in the static fields it changed, "unread" when that cannot be told, or "". */
+    private static String staticWrites(List<Field> fields, List<StaticValue> before) throws Exception {
+        List<StaticValue> after = staticState(fields);
+        StringBuilder held = new StringBuilder();
+        StringBuilder layout = new StringBuilder();
+        for (int i = 0; i < fields.size(); i++) {
+            StaticValue old = before.get(i);
+            StaticValue now = after.get(i);
+            layout.append(fields.get(i).getName()).append(now.layouts()).append(';');
+            boolean unreadable = old.digest().equals("?") || now.digest().equals("?");
+            // What cannot be read is only seen to change when the field is given another object.
+            if (unreadable ? old.held() == now.held() : old.digest().equals(now.digest())) continue;
+            if (unreadable) return "unread";
+            held.append(fields.get(i).getName()).append('=').append(now.digest()).append(';');
+        }
+        if (held.isEmpty()) return "";
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(held.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return HexFormat.of().formatHex(digest, 0, 16) + "/" + StateHash.shortHash(layout.toString());
+    }
+
+    /** Adds what was left in static fields to the list of writes, after the inputs. */
+    private static String withStatic(String writes, String statics) {
+        if (statics.isEmpty()) return writes;
+        return (writes.isEmpty() ? ":@" : writes + ",") + "s=" + statics;
+    }
+
     private static String digestField(
             Object receiver,
             int fieldIndex,
@@ -1179,6 +1245,7 @@ public final class Probe {
                 }
                 int totalParams = isCtor ? methodParams.length : ctorParams.length + methodParams.length;
                 String untouched = onConstant ? constants(owner) : null;
+                List<Field> statics = staticFields(owner);
                 for (int j = 0; j < rows.length; j++) {
                     int i = reverse ? rows.length - 1 - j : j;
                     String[] fields = rows[i].split(",", -1);
@@ -1203,6 +1270,7 @@ public final class Probe {
                     if (isCtor) {
                         Object[] input = methodInput;
                         Map<Integer, String> before = argumentDigests(input, new Object[0]);
+                        List<StaticValue> held = staticState(statics);
                         Object receiver = null;
                         String channel;
                         String value;
@@ -1219,7 +1287,7 @@ public final class Probe {
                         }
                         String state = receiver != null ? stateDigests(receiver, slots, input, new Object[0]) : "";
                         writeLine(report, written, i + ":" + channel + ":" + encodeText(value) + ":" + state
-                                + writes(before, input, new Object[0]));
+                                + withStatic(writes(before, input, new Object[0]), staticWrites(statics, held)));
                         continue;
                     }
                     Map<Integer, String> before = argumentDigests(ctorInput, methodInput);
@@ -1240,6 +1308,7 @@ public final class Probe {
                     }
                     String channel;
                     String value;
+                    List<StaticValue> held = staticState(statics);
                     try {
                         Object result = method.invoke(receiver, methodInput);
                         channel = type == void.class ? "void" : result == null ? "null"
@@ -1259,6 +1328,7 @@ public final class Probe {
                         // Position 0 is the constant, which is otherwise never listed.
                         changes = changes.isEmpty() ? ":@0=shared" : ":@0=shared," + changes.substring(2);
                     }
+                    changes = withStatic(changes, staticWrites(statics, held));
                     String line = i + ":" + channel + ":" + encodeText(value)
                             + (withState ? ":" + stateDigests(receiver, slots, ctorInput, methodInput) : "")
                             + changes;
