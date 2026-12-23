@@ -208,6 +208,7 @@ fn class(spec: &str, value: &Value) -> Class {
             Class::Negative
         }
         "byte[]" | "java.nio.ByteBuffer" if length(value) == Some(0) => Class::Empty,
+        _ if value["list"].as_array().is_some_and(Vec::is_empty) => Class::Empty,
         _ => Class::Ordinary,
     }
 }

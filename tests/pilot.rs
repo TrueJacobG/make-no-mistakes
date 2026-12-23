@@ -2726,7 +2726,7 @@ public class Box {
         "demo.Box.gone(int) removed",
         "demo.Box.hidden(int) skipped not_public",
         "demo.Box.kept(int) compared",
-        "demo.Box.list(List) skipped parameter_type:java.util.List",
+        "demo.Box.list(List) compared",
         "demo.Box.log(int) skipped return_type:void",
         "demo.Box.many(int,int,int,int,int) skipped too_many_parameters",
         "demo.Box.none() skipped static_without_parameters",
@@ -3078,13 +3078,7 @@ fn questions_ask_about_the_shipping_fixture() {
             .any(|q| q["observed"]["value"] == "5.00 EUR"),
         "{report}"
     );
-    assert!(
-        report["not_checked"].as_array().unwrap().iter().any(|n| {
-            n["method"] == "demo.Money.hidden(List)"
-                && n["reasons"][0] == "parameter_type:java.util.List"
-        }),
-        "{report}"
-    );
+    assert!(!ids("demo.Money.hidden(List)").is_empty(), "{report}");
     // The numbers next to a limit survive being saved, so a later run asks the same.
     let over = "demo.Money.over(double)";
     for id in [format!("{over}#0:limit:100"), format!("{over}#0:above:100")] {
