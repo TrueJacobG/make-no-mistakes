@@ -46,10 +46,14 @@ public final class Probe {
     private static final Set<Class<?>> BOXES = Set.of(Boolean.class, Byte.class, Character.class,
             Short.class, Integer.class, Long.class, Float.class, Double.class);
 
+    /** Values of the JDK that are written as their text, and built back from it. */
+    private static final Set<Class<?>> VALUES = Set.of(BigDecimal.class, java.time.LocalDate.class,
+            java.time.LocalDateTime.class, java.time.Instant.class);
+
     /** A type whose value the helper can write back to the wire. */
     private static boolean returns(Class<?> type) {
         return type.isPrimitive() && type != void.class || BOXES.contains(type)
-                || type == String.class || type.isEnum();
+                || type == String.class || type.isEnum() || VALUES.contains(type);
     }
 
     /** An object of the project or a library. Its result is compared by what its fields hold. */
@@ -189,6 +193,10 @@ public final class Probe {
         if (boxed == Double.class) return Double.valueOf(text);
         if (boxed == Character.class && text.length() == 1) return text.charAt(0);
         if (type == String.class) return text;
+        if (type == BigDecimal.class) return new BigDecimal(text);
+        if (type == java.time.LocalDate.class) return java.time.LocalDate.parse(text);
+        if (type == java.time.LocalDateTime.class) return java.time.LocalDateTime.parse(text);
+        if (type == java.time.Instant.class) return java.time.Instant.parse(text);
         if (type.isEnum()) {
             for (Object constant : type.getEnumConstants()) {
                 if (((Enum<?>) constant).name().equals(text)) return constant;

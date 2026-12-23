@@ -151,6 +151,155 @@ fn buffers(hints: &[i64], positions: bool) -> Vec<Value> {
     values
 }
 
+/// 2026-01-15 counted in days from 1970-01-01: a day in the middle of a month, in no special year.
+const BASE_DAY: i64 = 20_468;
+
+/// The date so many days after 1970-01-01, as Java writes it.
+fn date(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z.rem_euclid(146_097);
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    // Months count from March, so that the leap day comes last.
+    let month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    let year = year + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The time so many seconds after 1970-01-01T00:00, as `LocalDateTime` writes it.
+fn date_time(seconds: i64) -> String {
+    let day = date(seconds.div_euclid(86_400));
+    let of_day = seconds.rem_euclid(86_400);
+    let (hour, minute, second) = (of_day / 3600, of_day / 60 % 60, of_day % 60);
+    match second {
+        0 => format!("{day}T{hour:02}:{minute:02}"),
+        _ => format!("{day}T{hour:02}:{minute:02}:{second:02}"),
+    }
+}
+
+/// The same time as `Instant` writes it, which never leaves the seconds out.
+fn instant(seconds: i64) -> String {
+    let time = date_time(seconds);
+    let zero = if seconds.rem_euclid(60) == 0 {
+        ":00"
+    } else {
+        ""
+    };
+    format!("{time}{zero}Z")
+}
+
+/// The numbers in the code that could count days, hours or minutes.
+fn spans(hints: &[i64], most: usize) -> Vec<i64> {
+    let mut spans: Vec<i64> = hints
+        .iter()
+        .copied()
+        .filter(|n| (2..=3650).contains(n))
+        .collect();
+    spans.sort_unstable();
+    spans.dedup();
+    spans.truncate(most);
+    spans
+}
+
+/// The values in this order, each once, with null second.
+fn distinct(all: impl IntoIterator<Item = String>) -> Vec<Value> {
+    let mut values: Vec<Value> = Vec::new();
+    for value in all.into_iter().map(Value::from) {
+        if !values.contains(&value) {
+            values.push(value);
+        }
+    }
+    values.insert(1.min(values.len()), Value::Null);
+    values
+}
+
+/// Days at the ends of a month, a year and February, as far from the first as the code counts, and
+/// the days and months the code names.
+fn dates(hints: &[i64]) -> Vec<Value> {
+    let fixed = [
+        BASE_DAY,
+        BASE_DAY + 1,
+        BASE_DAY - 1,
+        BASE_DAY + 16, // 2026-01-31
+        BASE_DAY + 17,
+        BASE_DAY - 15, // 2025-12-31
+        19_782,        // 2024-02-29
+        0,
+    ];
+    let spans = spans(hints, 6);
+    let near = spans
+        .iter()
+        .flat_map(|&n| [n - 1, n, n + 1].map(|off| BASE_DAY + off));
+    // A day of January, or the first day of a month, both of 2026.
+    let first = BASE_DAY - 14;
+    let months = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let named = spans.iter().filter(|&&n| n <= 31).flat_map(|&n| {
+        let month = months.get(n as usize - 1).map(|days| first + days);
+        [Some(first + n - 1), month].into_iter().flatten()
+    });
+    distinct(fixed.into_iter().chain(near).chain(named).map(date))
+}
+
+/// Times around midday and midnight, and as far from the first as the code counts in minutes,
+/// hours or days.
+fn times(hints: &[i64], write: fn(i64) -> String) -> Vec<Value> {
+    let midnight = BASE_DAY * 86_400;
+    let base = midnight + 12 * 3600;
+    let fixed = [
+        base,
+        base + 1,
+        base - 1,
+        midnight,
+        midnight + 86_399,
+        base + 16 * 86_400,
+        midnight - 14 * 86_400 - 1, // the last second of 2025
+        0,
+    ];
+    let spans = spans(hints, 4);
+    let near = spans.iter().flat_map(|&n| {
+        [60, 3600, 86_400]
+            .into_iter()
+            .flat_map(move |unit| [-1, 0, 1].map(|off| base + n * unit + off))
+    });
+    // An hour of the day.
+    let named = spans
+        .iter()
+        .filter(|&&n| n < 24)
+        .flat_map(|&n| [-1, 0].map(|off| midnight + n * 3600 + off));
+    distinct(fixed.into_iter().chain(near).chain(named).map(write))
+}
+
+/// A whole number of hundredths, as `BigDecimal` writes it.
+fn hundredths(n: i64) -> String {
+    let sign = if n < 0 { "-" } else { "" };
+    let n = n.unsigned_abs();
+    match n % 100 {
+        0 => format!("{sign}{}", n / 100),
+        rest => format!("{sign}{}.{rest:02}", n / 100),
+    }
+}
+
+/// A few ordinary amounts, and each number in the code with a hundredth less and more.
+fn amounts(literals: &[i64], decimals: &[f64]) -> Vec<Value> {
+    let fixed = [0, 100, -100, 1, 10_000, 100_000_000].map(hundredths);
+    let numbers = decimals
+        .iter()
+        .copied()
+        .chain(literals.iter().map(|&n| n as f64));
+    let near = numbers.filter(|n| n.abs() <= 1e12).take(12).flat_map(|n| {
+        let whole = (n * 100.0).round() as i64;
+        // A number with more places than two is also taken as it is.
+        let exact = ((n * 100.0 - (n * 100.0).round()).abs() > 1e-6).then(|| n.to_string());
+        exact
+            .into_iter()
+            .chain([whole, whole - 1, whole + 1].map(hundredths))
+    });
+    distinct(fixed.into_iter().chain(["0.005".into()]).chain(near))
+}
+
 fn domain(
     spec: &str,
     ints: &[i64],
@@ -185,6 +334,10 @@ fn domain(
         "double" => Ok(reals(lengths, decimals, false)),
         "byte[]" => Ok(buffers(lengths, false)),
         "java.nio.ByteBuffer" => Ok(buffers(lengths, true)),
+        "java.math.BigDecimal" => Ok(amounts(lengths, decimals)),
+        "java.time.LocalDate" => Ok(dates(lengths)),
+        "java.time.LocalDateTime" => Ok(times(lengths, date_time)),
+        "java.time.Instant" => Ok(times(lengths, instant)),
         "java.lang.String" => {
             let mut strings = vec![
                 json!("A"),
@@ -640,6 +793,25 @@ mod tests {
             .lines()
             .position(|l| l == "b000102030405060708090a0b0c");
         assert!(at.is_some_and(|at| at < 100), "{at:?}");
+    }
+    #[test]
+    fn dates_and_amounts_are_written_as_java_writes_them() {
+        assert_eq!(date(0), "1970-01-01");
+        assert_eq!(date(BASE_DAY), "2026-01-15");
+        assert_eq!(date(19_782), "2024-02-29");
+        assert_eq!(date_time(BASE_DAY * 86_400), "2026-01-15T00:00");
+        assert_eq!(date_time(-1), "1969-12-31T23:59:59");
+        assert_eq!(instant(0), "1970-01-01T00:00:00Z");
+        assert_eq!(instant(61), "1970-01-01T00:01:01Z");
+        assert_eq!(hundredths(-5), "-0.05");
+        assert_eq!(hundredths(50_000), "500");
+        let days = dates(&[30]);
+        assert_eq!(days[..2], [json!("2026-01-15"), Value::Null]);
+        assert!(days.contains(&json!("2026-02-14")), "30 days on: {days:?}");
+        let amounts = amounts(&[500], &[0.125]);
+        for amount in ["0", "500", "499.99", "500.01", "0.125"] {
+            assert!(amounts.contains(&json!(amount)), "{amount}");
+        }
     }
     #[test]
     fn large_product_is_bounded() {

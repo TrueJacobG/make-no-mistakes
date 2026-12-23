@@ -149,6 +149,21 @@ pub fn decimals(s: &str) -> Vec<f64> {
     out
 }
 
+/// The amounts in `new BigDecimal("…")`. They are written as text, which `code_only` removes.
+pub fn amounts(s: &str) -> impl Iterator<Item = f64> {
+    s.split("BigDecimal(\"")
+        .skip(1)
+        .filter_map(|rest| rest.split_once('"')?.0.parse().ok())
+        .filter(|n: &f64| n.is_finite())
+}
+
+#[test]
+fn reads_amounts_written_as_text() {
+    let source =
+        r#"a(new BigDecimal("500"), new java.math.BigDecimal("-0.5"), "7", BigDecimal.ONE)"#;
+    assert_eq!(amounts(source).collect::<Vec<_>>(), [500.0, -0.5]);
+}
+
 #[test]
 fn reads_hex_literals() {
     assert_eq!(

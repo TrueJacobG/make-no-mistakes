@@ -203,6 +203,10 @@ fn class(spec: &str, value: &Value) -> Class {
         "char" if value == "\u{0}" => Class::Lowest,
         "char" if value == "\u{ffff}" => Class::Highest,
         "java.lang.String" if value == "" => Class::Empty,
+        "java.math.BigDecimal" if value == "0" => Class::Zero,
+        "java.math.BigDecimal" if value.as_str().is_some_and(|n| n.starts_with('-')) => {
+            Class::Negative
+        }
         "byte[]" | "java.nio.ByteBuffer" if length(value) == Some(0) => Class::Empty,
         _ => Class::Ordinary,
     }

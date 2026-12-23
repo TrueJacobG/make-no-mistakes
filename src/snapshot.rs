@@ -330,9 +330,17 @@ pub fn changed(a: &Snapshot, b: &Snapshot) -> Vec<i64> {
 }
 
 pub fn changed_decimals(a: &Snapshot, b: &Snapshot) -> Vec<f64> {
+    // An amount can be a constant of a changed file that no changed line repeats.
+    let amounts = [(a, b), (b, a)].into_iter().flat_map(|(x, y)| {
+        x.main
+            .iter()
+            .filter(|(name, src)| y.main.get(*name) != Some(*src))
+            .flat_map(|(_, src)| inputs::amounts(src))
+    });
     changed_lines(a, b)
         .iter()
         .flat_map(|line| inputs::decimals(line))
+        .chain(amounts)
         .collect()
 }
 

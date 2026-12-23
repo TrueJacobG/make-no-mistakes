@@ -3973,6 +3973,50 @@ fn listing_an_enum_does_not_run_its_initializer() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn dates_times_and_amounts_are_run_at_their_boundaries() {
+    for (signature, before, after) in [
+        (
+            "BigDecimal of(LocalDate due, LocalDate paid)",
+            "return ChronoUnit.DAYS.between(due, paid) > 30 ? BigDecimal.TEN : BigDecimal.ZERO;",
+            "return ChronoUnit.DAYS.between(due, paid) >= 30 ? BigDecimal.TEN : BigDecimal.ZERO;",
+        ),
+        (
+            "boolean of(BigDecimal total)",
+            "return total.compareTo(new BigDecimal(\"500\")) > 0;",
+            "return total.compareTo(new BigDecimal(\"500\")) >= 0;",
+        ),
+        (
+            "boolean of(LocalDateTime at)",
+            "return at.getHour() >= 18;",
+            "return at.getHour() > 18;",
+        ),
+        (
+            "boolean of(Instant start, Instant end)",
+            "return end.isAfter(start.plus(Duration.ofHours(24)));",
+            "return !end.isBefore(start.plus(Duration.ofHours(24)));",
+        ),
+    ] {
+        let source = format!(
+            "package demo; import java.math.BigDecimal; import java.time.*; \
+             import java.time.temporal.ChronoUnit; public class Rule {{ \
+             public static {signature} {{ {before} }} }}"
+        );
+        let dir = committed_project(&[("src/main/java/demo/Rule.java", source.as_str())]);
+        replace_in(
+            dir.path().join("src/main/java/demo/Rule.java"),
+            before,
+            after,
+        );
+        let report = check_in(dir.path(), &[]).1;
+        assert_eq!(
+            report["status"], "difference_observed",
+            "{signature}: {report}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn a_changed_write_to_a_static_field_is_never_green() {
     let total = "private static int total; private final int step; \
          public Counter(int step) { this.step = step; } public void add(int n) { total += n; }";
