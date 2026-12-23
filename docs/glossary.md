@@ -33,6 +33,8 @@
 | Mutation | Deliberate implementation variation probing whether tests distinguish an outcome |
 | Equivalent mutant | Variation with no observable difference in the established domain. Survival alone cannot demonstrate equivalence. |
 | Finding | Durable record of a problem, uncertainty, gap or opportunity |
+| Observation | What the code did for one input: a result, an exception or a change of state |
+| Question loop | Observe, look up, ask, remember, protect and recheck. See [the loop](question-loop.md). |
 | Undecided behavior | Something the code does that no decision or source settles |
 | Decision | An answer from the user or a cited source about what should happen |
 | Not checked | Behavior MNM could not run or observe, listed with the reason |

@@ -10,13 +10,13 @@ The [sampling snapshots](snapshots.json) record all three default branch tips in
 
 ## Latest automatic control
 
-With MNM at `b07642f`, run `mnm check benchmarks/0a/check-byteunits` from the repository root after the [pilot setup](../../README.md#pilot-setup-and-demo). The [recorded result](constructor-control.json) compares six formatter overloads on the same Java revision and its parent. There were no observed differences or execution failures. The source scan flagged none of the three test files. The check remains partial because it samples large input sets and skips unsupported signatures.
+With MNM at `b07642f`, run `mnm check benchmarks/0a/check-byteunits` from the repository root after the [pilot setup](../../docs/commands.md#pilot-setup-and-demo). The [recorded result](constructor-control.json) compares six formatter overloads on the same Java revision and its parent. There were no observed differences or execution failures. The source scan flagged none of the three test files. The check remains partial because it samples large input sets and skips unsupported signatures.
 
 The [earlier typed control](typed-control.json) included three compiler-generated enum `valueOf(String)` methods. Those account for the entire change from nine comparisons to six. ByteUnits does not exercise the new record support. The separate `java_record_with_compact_constructor` integration test covers that case.
 
 ## Reproduce
 
-Follow the [root setup](../../README.md). Use a full clone of [JakeWharton/byteunits](https://github.com/JakeWharton/byteunits). Current upstream is Kotlin. The demo reads Java revision 20c623a91051a3ea0e75c218dc6aa44233b3d246 and substitutes a strict greater-than for the inclusive 1024 threshold in BinaryByteUnit in memory. The original source and tests remain intact. The control compares its actual parent fe4e93d54c0d2f337ab7a3fded0fbd74d09797af to that Java revision, which removes package documentation.
+Follow the [pilot setup](../../docs/commands.md#pilot-setup-and-demo). Use a full clone of [JakeWharton/byteunits](https://github.com/JakeWharton/byteunits). Current upstream is Kotlin. The demo reads Java revision 20c623a91051a3ea0e75c218dc6aa44233b3d246 and substitutes a strict greater-than for the inclusive 1024 threshold in BinaryByteUnit in memory. The original source and tests remain intact. The control compares its actual parent fe4e93d54c0d2f337ab7a3fded0fbd74d09797af to that Java revision, which removes package documentation.
 
 Run from the root after provisioning the clone and image.
 
@@ -44,7 +44,7 @@ The two positive runs found 1024. Reference “1 KiB” became “1,024 B”. Th
 
 ## Automatic discovery
 
-The [automatic control](automatic-control.json) runs the installed `mnm check` inside the clean pinned checkout from the root README. The [local change](automatic-local-edit.json) runs the identical command inside a separate disposable clone with only the inclusive 1024 comparison changed to strict. Neither run specifies a method, input type or comparison revision. Both are unscored. The integration suite also introduces a new untracked class with int and long overloads in a disposable copy.
+The [automatic control](automatic-control.json) runs the installed `mnm check` inside the clean pinned checkout from the pilot setup. The [local change](automatic-local-edit.json) runs the identical command inside a separate disposable clone with only the inclusive 1024 comparison changed to strict. Neither run specifies a method, input type or comparison revision. Both are unscored. The integration suite also introduces a new untracked class with int and long overloads in a disposable copy.
 
 ## Boundaries
 
@@ -56,7 +56,7 @@ The [automatic control](automatic-control.json) runs the installed `mnm check` i
 
 ## Next step
 
-Run the [reach count](../reach/README.md). It needs no model and is separate from this smoke test.
+None here. The [reach count](../reach/summary.md) followed this pilot, and the [question study](../questions/README.md) is next.
 
 ## Typed method pilot
 

@@ -35,8 +35,9 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
 | [2.8 Write the study cases](#28-write-the-study-cases) | done | Nothing |
-| [2.9 Run the question study](#29-run-the-question-study) | ready | 2.8 |
+| [2.9 Run the question study](#29-run-the-question-study) | waiting | 2.8, and the object and list inputs merged (Q75) |
 | [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | done | Nothing |
+| [2.11 One answer for a whole project](#211-one-answer-for-a-whole-project) | waiting | 2.9 |
 | [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
@@ -65,7 +66,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | `constructor_without_parameters` | A constructor with no parameters. Added while building the task. |
 | `ambiguous_overload` | Overloads whose simple type names match, so they cannot be told apart. Added while building the task. |
 
-**Built.** The report has `changed_members`, described in the [README](../README.md#changed-members).
+**Built.** The report has `changed_members`, described in the [command reference](commands.md#changed-members).
 
 **Done when**
 
@@ -73,7 +74,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 - Several reasons can apply. Report all of them in a fixed order, so a count does not depend on which check ran first.
 - Constructors without parameters, and those of abstract, enum and non-public classes, are not listed at all today. Changed ones get a result too.
 - Each changed method and constructor appears once with its result: compared, failed, not run, skipped or not compiled.
-- The existing fields keep their names and meaning. New fields are described in the [README](../README.md).
+- The existing fields keep their names and meaning. New fields are described in the [command reference](commands.md).
 - One test per reason, and one showing that a changed private method is reported as `not_public`.
 
 ### 1.2 Reach counter
@@ -102,7 +103,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 
 ## Step 2: question loop
 
-The behavior is described in [the question loop](question-loop.md). The [record format](question-records.md) proposes the questions, answers and saved decisions. All of it is a proposal until task 2.2 has tried it on a real library.
+The behavior is described in [the question loop](question-loop.md). The [record format](question-records.md) describes the questions, answers and saved decisions. Tasks 2.1 to 2.6 are built. What is left is to find out whether the questions are useful, and to act on the answer.
 
 ### 2.1 Run a whole repository without a reference
 
@@ -117,7 +118,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - A run that is interrupted can continue without repeating finished batches, and notices when the source changed in between.
 - `mnm check` behaves as before.
 
-**Built.** `mnm explore`, described in the [README](../README.md#run-everything-once). Each batch compiles the project again, so a large one spends much of its time compiling. The listing of one repository still has to fit 2 MB.
+**Built.** `mnm explore`, described in the [command reference](commands.md#run-everything-once). Each batch compiles the project again, so a large one spends much of its time compiling. The listing of one repository still has to fit 2 MB.
 
 ### 2.2 Turn observations into questions
 
@@ -132,7 +133,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The same source gives the same question IDs in the same order.
 - The rule was tried on one library from the reach count. The pull request says how many questions it produced and shows ten of them unedited.
 
-**Built.** `mnm questions`, described in the [README](../README.md#ask-about-it). On `brigadier` it gave 182 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule.
+**Built.** `mnm questions`, described in the [command reference](commands.md#ask-about-it). On `brigadier` it gave 182 questions for 43 methods. The most repeated one is a constructor that accepts a missing text, after which each method throws. Asking that once would be a better rule, which is now [task 2.11](#211-one-answer-for-a-whole-project).
 
 ### 2.3 Save answers
 
@@ -213,6 +214,8 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.9 Run the question study
 
+**Before the first scored case.** Merge the work that passes objects, objects made of other objects, lists and sets. Then stop adding input types and record MNM's revision (Q75).
+
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
 
 **Done when**
@@ -230,13 +233,25 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The projects, rejections, counts and the agreement between the two labelers are published.
 - The summary names the row of its decision table that applies, and the user has been asked if it is not the first.
 
-**Result.** The [summary](../benchmarks/application/summary.md) has the counts. Plain code is 17.6% of the changed units that are not trivial, and 19.7% without the largest commit. That is the middle row, so the user chooses what happens.
+**Result.** The [summary](../benchmarks/application/summary.md) has the counts. Plain code is 17.6% of the changed units that are not trivial, and 19.7% without the largest commit. That is the middle row, so the user chose what happens: plain Java is finished before Spring (Q76).
 
-**Chosen for now.** The user was away overnight on 2026-12-22 and asked agents to take the recommended option. So the agent kept the roadmap order: Spring stays at step 4, and the question is looked at again when task 2.9 has a result. Step 3 is paused until then anyway, so no work changes. The user can change this.
+### 2.11 One answer for a whole project
+
+**Problem.** The same question comes back for many methods. On `brigadier`, 28 of 200 questions were about a missing value. Each needs its own answer today, because one answer covers questions of one method only.
+
+**Build.** An answer that covers a class of input in the whole project, such as “null is never allowed” (Q77). Write the record format down first, and show the user an example before building it. Do not start before the study is scored. Its result may change what is worth building.
+
+**Done when**
+
+- One answer settles every question it fits, now and in code added later, and the report lists what it covers.
+- A method that behaves differently is reported as breaking the answer, with the input and the result.
+- An answer about one method wins over the project-wide one, and the report shows both.
+- A method MNM could not run is not checked. It never counts as settled.
+- The number of questions on `brigadier` before and after is recorded.
 
 ## Step 3: normal Java code
 
-**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes, and anything the study needs in order to run, are fine.
+**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs the study needs are the last types before it runs (Q75).
 
 Two things the reach results show beyond their summary:
 

@@ -21,7 +21,7 @@ The user says negative amounts must be rejected. The code now contradicts a deci
 1. **Observe.** Run the code around its [boundaries](input-generation.md) and record distinct outcomes. Compare with the previous version where one exists.
 2. **Look up.** Check saved decisions, then the sources the agent collected before starting work. These include tickets, epics, specifications, wiki pages and the user's notes.
 3. **Ask.** Ask the user when no source answers or when sources disagree. Show the input, the observed result, the sources checked and what each answer would change.
-4. **Remember.** Save the answer with its scope, reason and origin. See [persistence](knowledge-and-persistence.md).
+4. **Remember.** Save the answer with its scope, reason and origin. See [persistence](later/knowledge-and-persistence.md).
 5. **Protect.** The agent adds a test in the project's own style. MNM checks that the test passes and that it fails when the decided behavior changes. Changing an existing expectation still needs explicit confirmation (Q7).
 6. **Recheck.** Run the affected behavior again. A later change that breaks a decision is reported as a bug.
 
@@ -47,7 +47,7 @@ An existing test is evidence of what somebody once expected. It does not decide 
 
 Show every question. There is no limit and no hidden remainder. One question may cover several observations that share an answer, and it must list them. Put the most serious first. Save progress so a long audit can stop and continue.
 
-The list of unchecked behavior is part of the result. Without it, “no open questions” would look like more than it is. An [acknowledged](verification-model.md) uncertainty stays visible and never counts as decided.
+The list of unchecked behavior is part of the result. Without it, “no open questions” would look like more than it is. An [acknowledged](later/verification-model.md) uncertainty stays visible and never counts as decided.
 
 A finished loop means every behavior MNM found has an answer and a test. It does not prove the program has no bugs.
 
@@ -57,10 +57,11 @@ A finished loop means every behavior MNM found has an answer and a test. It does
 
 What is not known is whether the questions find anything a user cares about. The [question study](../benchmarks/questions/README.md) measures that next.
 
-## Still to design
+## Still open
 
-The [record format](question-records.md) has a first proposal for each of these. Building it will show whether it holds.
+The [record format](question-records.md) has a first answer to each of these. The study and real use will show whether it holds.
 
 - Which observations deserve a question. Hundreds of sampled inputs often describe one or two behaviors.
+- How one answer covers a whole project, such as “null is never allowed” (Q77). It is [planned](work-plan.md#211-one-answer-for-a-whole-project).
 - How to recognize the same question after code moves or is renamed.
 - Whether the answer format holds up with real tickets as sources.

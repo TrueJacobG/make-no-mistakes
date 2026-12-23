@@ -1,6 +1,6 @@
 # Code map
 
-Where things are in the pilot and what to watch when changing them. The [README](../README.md) describes what each command does for a user.
+Where things are in the pilot and what to watch when changing them. [Commands and reports](commands.md) describes what each command does for a user.
 
 ## How a check runs
 
@@ -50,7 +50,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 ## Things that surprise people
 
 - Rust and Java talk through plain lines of text. `list` in `check.rs` reads what `inventory` in `Probe.java` prints. Change both together, and keep rejecting anything unexpected.
-- `why` lines explain skipped members, for classes in changed files, or for every class under `mnm explore`. A new reason goes in `reasons` in `Probe.java`, `REASONS` in `check.rs` and the README table. The signature must match what `Outline.java` writes for the same member.
+- `why` lines explain skipped members, for classes in changed files, or for every class under `mnm explore`. A new reason goes in `reasons` in `Probe.java`, `REASONS` in `check.rs` and the table in [commands](commands.md#changed-members). The signature must match what `Outline.java` writes for the same member.
 - A project's code can print or write anything. Treat every line from the container as untrusted.
 - A failure must never look like “no difference”. When adding a case that cannot be compared, make sure `behavior` in `check.rs` reports it as `inconclusive` or lists it.
 - Temporary folders are created in the current directory, because Docker has to mount them. They are ignored by Git.
@@ -68,7 +68,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 3. Decide how results are compared, and how the value is shown and ranked as the smallest example. If a call can modify the argument, compare it afterwards too, as `bufferDigests` does for byte buffers.
 4. Give it a later number in `tier`, so it cannot push out targets that ran before.
 5. Pull request [15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) is a complete example. Add Docker tests for a difference, for no difference and for an argument the method modifies.
-6. Update the README, [input generation](input-generation.md) and [comparison](comparison.md).
+6. Update [commands](commands.md), [input generation](input-generation.md) and [comparison](comparison.md).
 
 ## Running the tests
 
@@ -80,7 +80,7 @@ cargo test --locked
 
 These need no Docker, and most tests are skipped. The skipped ones are the ones that run Java, so run them for any change to `java/`, `check.rs`, `cases.rs`, `sandbox.rs`, `outline.rs`, `fetch.rs`, `junit.rs`, `experiment.rs` or `protect.rs`.
 
-1. Pull the image and clone both ByteUnits copies as in the [pilot setup](../README.md#pilot-setup-and-demo). They are ignored by Git, so a new worktree needs its own.
+1. Pull the image and clone both ByteUnits copies as in the [pilot setup](commands.md#pilot-setup-and-demo). They are ignored by Git, so a new worktree needs its own.
 2. Download the JUnit jar and set `MNM_JUNIT5_JAR` as in the [platform setup](test-auditing.md#junit-platform-setup).
 3. Run the tests one at a time. Two of these runs at once can cause timeouts.
 

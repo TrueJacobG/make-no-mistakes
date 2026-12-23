@@ -20,7 +20,7 @@ Publish reusable outputs only after successful matching compilation. Keep incomp
 
 - Generate one logical case with an explicit seed, construction recipe, initial state and comparison rules. Construct independent copies in each environment. Verify equivalent starting conditions, including aliases and order where relevant.
 - Separate a constructor or fixture failure from a method throwing. A changed constructor can be an observation about that constructor. It cannot be counted as a return from a method that never ran.
-- Compare [observable channels](comparison.md). Repeat suspicious differences under controlled conditions. Record nondeterminism, timeouts, missing classpath entries and instrumentation failures separately.
+- Compare [observable channels](../comparison.md). Repeat suspicious differences under controlled conditions. Record nondeterminism, timeouts, missing classpath entries and instrumentation failures separately.
 - Shrink a stable difference, link affected tests and retrieve independent task evidence. Never discard an unexplained difference solely because all tests pass.
 
 | Result | Interpretation |

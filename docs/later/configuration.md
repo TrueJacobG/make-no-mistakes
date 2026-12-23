@@ -1,6 +1,6 @@
 # Proposed CLI and configuration
 
-See the [README](../README.md) for the actual commands and their limitations. The pilot supports `mnm check [repo] [--base REF]` as a conservative scan of supported methods. The broader interface and precise incremental behavior below remain proposed.
+See [commands and reports](../commands.md) for the actual commands and their limitations. `check`, `audit`, `review`, `explore`, `questions`, `compare` and `doctor` exist. Everything on this page is a proposal beyond what they do today.
 
 ## Checks
 
@@ -27,7 +27,6 @@ Full and light describe incompatible starting scopes. Reject contradictory reque
 | `mnm compare --base <target>` | Added, removed, preserved and unresolved behavior |
 | `mnm scenarios` | Behavioral scenarios and executable coverage |
 | `mnm findings` | Persistent backlog filterable by priority, domain and disposition |
-| `mnm questions` | Every open question and everything not checked. Accepts answers. See the [record format](question-records.md). |
 | `mnm acknowledge <id> --reason <text>` | Record an explicit bounded user decision about residual uncertainty |
 | `mnm simplify` / `mnm simplify --cascade` | Local or cascading proposal with preservation evidence |
 
@@ -88,7 +87,7 @@ Keep adjudication labels and future fixes outside agent-visible records until ev
 | Invocation | Role |
 |---|---|
 | `mnm doctor` | Extend the existing Docker image check to external prerequisites, project compatibility and available isolation |
-| `mnm explore <symbol>` | Inspect candidate behavior even when there is no predecessor |
+| `mnm explore <symbol>` | Limit today's whole-repository `mnm explore` to one symbol |
 | `mnm reproduce <finding-id>` | Replay a stored case against identified artifacts |
 | `mnm reproduce --regressions` | Revisit approved historical examples |
 

@@ -6,7 +6,7 @@ Counted on 2026-12-22 under the [protocol](README.md), against MNM at `73f9121`.
 
 **Plain code is 17.6% of the changed units that are not trivial** (184 of 1,043). Without the largest commit it is 19.7% (169 of 858).
 
-Both fall in the **middle row** of the [decision table](README.md#what-the-result-decides), 10–30%. The user chooses what happens. While they were away overnight, the agent [kept the roadmap order for now](../../docs/work-plan.md#210-count-methods-in-real-applications). The user can change that.
+Both fall in the **middle row** of the [decision table](README.md#what-the-result-decides), 10–30%. The user chose to keep the roadmap order: plain Java is finished before Spring ([Q76](../../docs/decisions/index.md)).
 
 Only 27 units, 2.6%, are ones `mnm questions` accepts today. So supporting every Java type and shape would raise that to 17.6% at most. The rest needs the application running.
 

@@ -2,7 +2,7 @@
 
 **Status.** Replaced by [Q67](../../docs/decisions/index.md) before any case was selected. The protocol below is unchanged and kept as a record.
 
-This is the local feasibility protocol for [0A](../../docs/experiment-0a.md). Changes require a new version and a separate evaluation. The public ByteUnits smoke demo and synthetic fixtures are exposed development controls. Never count them toward historical results.
+This is the local feasibility protocol for [0A](../../docs/history/experiment-0a.md). Changes require a new version and a separate evaluation. The public ByteUnits smoke demo and synthetic fixtures are exposed development controls. Never count them toward historical results.
 
 ## Sampling and labels
 

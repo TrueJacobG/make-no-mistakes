@@ -18,4 +18,4 @@ Record a stable finding ID, module, source set, operation descriptor, reference 
 
 A future replay can target the original pair to confirm an observation or the current candidate to check a confirmed expectation. Report snapshot mismatch, unavailable artifacts, changed constructor rules and obsolete comparison policies separately. Do not silently substitute the latest revision. After a fix the historical pair should still explain the defect while the updated method should satisfy the confirmed regression test.
 
-A minimized input is a candidate for an optional [test skeleton](test-auditing.md). Derive the assertion from an independent expectation. Promote approved synthetic cases into [persistent examples](knowledge-and-persistence.md) after checking that they contain no private data.
+A minimized input is a candidate for an optional [test skeleton](../test-auditing.md). Derive the assertion from an independent expectation. Promote approved synthetic cases into [persistent examples](knowledge-and-persistence.md) after checking that they contain no private data.

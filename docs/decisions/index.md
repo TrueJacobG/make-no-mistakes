@@ -5,34 +5,34 @@ These are the outcomes of discovery. The final choice wins where earlier suggest
 | Question | Outcome and rationale | Detail |
 |---|---|---|
 | Q1 | Independent CLI usable by anyone. External agents interpret results. Ship recommended agent guidance and allow FF integration without requiring it. | [Agents](../agent-integration.md) |
-| Q2 | Keep expectations and executable tests. Configure where knowledge lives, including a repository or external vault. Tests remain mandatory. | [Storage](../knowledge-and-persistence.md) |
+| Q2 | Keep expectations and executable tests. Configure where knowledge lives, including a repository or external vault. Tests remain mandatory. | [Storage](../later/knowledge-and-persistence.md) |
 | Q3 | Agents may infer intent from strong applicable evidence. Ask when ambiguous. | [Agents](../agent-integration.md) |
-| Q4 | Relevant behavior needs permanent executable protection even when mathematical evidence exists. Q11 defines the unit of protection. | [Verification](../verification-model.md) |
+| Q4 | Relevant behavior needs permanent executable protection even when mathematical evidence exists. Q11 defines the unit of protection. | [Verification](../later/verification-model.md) |
 | Q5 | Avoid redundant tests. No fixed layer per method. Proposed selection weighs evidence, fidelity, cost and diagnostic value. | [Tests](../test-auditing.md) |
-| Q6 | Surface simplifications and opportunities to narrow domains. | [Simplification](../simplification.md) |
+| Q6 | Surface simplifications and opportunities to narrow domains. | [Simplification](../later/simplification.md) |
 | Q7 | Always obtain human confirmation for changes to existing test expectations, even with authoritative contrary evidence. | [Tests](../test-auditing.md) |
-| Q8 | Save all findings, prioritize, group related questions and offer remedies at the user's pace. | [Storage](../knowledge-and-persistence.md) |
-| Q9 | Offer local or cascading simplification. Allow verified internal cleanup in authorized work. Show impact and rationale for broader proposals and collect context first. | [Simplification](../simplification.md) |
-| Q10 | Prefer explicit, enforced domain constraints. Investigate defensive checks before removal. | [Simplification](../simplification.md) |
-| Q11 | Test boundaries and constraint enforcement. Retain the derived proof. No artificial reproduction of impossible inputs required. | [Verification](../verification-model.md) |
+| Q8 | Save all findings, prioritize, group related questions and offer remedies at the user's pace. | [Storage](../later/knowledge-and-persistence.md) |
+| Q9 | Offer local or cascading simplification. Allow verified internal cleanup in authorized work. Show impact and rationale for broader proposals and collect context first. | [Simplification](../later/simplification.md) |
+| Q10 | Prefer explicit, enforced domain constraints. Investigate defensive checks before removal. | [Simplification](../later/simplification.md) |
+| Q11 | Test boundaries and constraint enforcement. Retain the derived proof. No artificial reproduction of impossible inputs required. | [Verification](../later/verification-model.md) |
 | Q12 | Agent retrieves knowledge and translates it into structured expectations for MNM. | [Agents](../agent-integration.md) |
-| Q13 | Retain intrinsic and contextual method summaries separately. | [Analysis](../behavioral-analysis.md) |
-| Q14 | Model common library and framework operations. Fall back to unknown and consider selective dependency inspection later. | [Application models](../application-models.md) |
-| Q15 | One verification standard. Light changes only the starting scope. No weaker intensity levels. | [Scope](../incremental-analysis.md) |
-| Q16 | Suggest stronger domain types when repeated constraints justify migration. | [Simplification](../simplification.md) |
-| Q17 | Allow explicit acknowledgment of residual uncertainty. Preserve the underlying finding. | [Verification](../verification-model.md) |
-| Q18 | Use currently reachable behavior. No obligations solely for hypothetical future callers. | [Analysis](../behavioral-analysis.md) |
+| Q13 | Retain intrinsic and contextual method summaries separately. | [Analysis](../later/behavioral-analysis.md) |
+| Q14 | Model common library and framework operations. Fall back to unknown and consider selective dependency inspection later. | [Application models](../later/application-models.md) |
+| Q15 | One verification standard. Light changes only the starting scope. No weaker intensity levels. | [Scope](../later/incremental-analysis.md) |
+| Q16 | Suggest stronger domain types when repeated constraints justify migration. | [Simplification](../later/simplification.md) |
+| Q17 | Allow explicit acknowledgment of residual uncertainty. Preserve the underlying finding. | [Verification](../later/verification-model.md) |
+| Q18 | Use currently reachable behavior. No obligations solely for hypothetical future callers. | [Analysis](../later/behavioral-analysis.md) |
 | Q19 | Support isolated concrete reproduction of candidate defects. | [Tests](../test-auditing.md) |
 | Q20 | Realistic traffic simulation is uncertain. Proposed approach uses tests and targeted runs, leaving live instrumentation optional. | [Tests](../test-auditing.md) |
-| Q21 | Target schema, query and lifecycle analysis. For database-side logic, model common effects and flag opaque ones before advanced interpretation. | [Application models](../application-models.md) |
-| Q22 | Analyze states, transitions, guards and their tests. | [Application models](../application-models.md) |
-| Q23 | Start with recognizable concurrency risks. Defer advanced interleaving and distributed reasoning. | [Application models](../application-models.md) |
-| Q24 | Investigate plausible failure paths, including partial success. | [Application models](../application-models.md) |
-| Q25 | Include performance and resource findings, prioritized by reachable workload. | [Application models](../application-models.md) |
-| Q26 | Separate change health from repository health. Surface existing unresolved and acknowledged issues. Newly exposed failures count as regressions. | [Scope](../incremental-analysis.md) |
-| Q27 | Superseded by Q34. Earlier outcome: Rust first-party code may integrate external language tools and native dependencies. | [Architecture](../architecture.md) |
-| Q28 | A green Java verdict requires a successful matching compilation. Partial analysis remains useful. | [Verification](../verification-model.md) |
-| Q29 | Gradle only. Supersedes the earlier Maven-first proposal. | [Research](../technical-research.md) |
+| Q21 | Target schema, query and lifecycle analysis. For database-side logic, model common effects and flag opaque ones before advanced interpretation. | [Application models](../later/application-models.md) |
+| Q22 | Analyze states, transitions, guards and their tests. | [Application models](../later/application-models.md) |
+| Q23 | Start with recognizable concurrency risks. Defer advanced interleaving and distributed reasoning. | [Application models](../later/application-models.md) |
+| Q24 | Investigate plausible failure paths, including partial success. | [Application models](../later/application-models.md) |
+| Q25 | Include performance and resource findings, prioritized by reachable workload. | [Application models](../later/application-models.md) |
+| Q26 | Separate change health from repository health. Surface existing unresolved and acknowledged issues. Newly exposed failures count as regressions. | [Scope](../later/incremental-analysis.md) |
+| Q27 | Superseded by Q34. Earlier outcome: Rust first-party code may integrate external language tools and native dependencies. | [Architecture](../later/architecture.md) |
+| Q28 | A green Java verdict requires a successful matching compilation. Partial analysis remains useful. | [Verification](../later/verification-model.md) |
+| Q29 | Gradle only. Supersedes the earlier Maven-first proposal. | [Research](../later/technical-research.md) |
 
 ## Revisions on 2026-12-21
 
@@ -44,7 +44,7 @@ These narrow the first version. Earlier decisions about the full product stay in
 | Q31 | The first version serves an agent writing code. It should catch missed boundaries and quietly weakened tests during a change. | [Roadmap](../roadmap.md) |
 | Q32 | Show value over existing tools before validating the Rust pipeline. | [Experiment 0](../experiments.md) |
 | Q33 | Use the previous code as the initial reference. Its output is evidence of prior behavior and can itself be wrong. Show an input whose behavior changed and ask whether that was intended. Written contracts come later. | [Roadmap](../roadmap.md) |
-| Q34 | A Rust core plus a thin first-party Java helper that runs methods and reports results. External compilers, tools and native dependencies remain allowed. Supersedes Q27. | [Architecture](../architecture.md) |
+| Q34 | A Rust core plus a thin first-party Java helper that runs methods and reports results. External compilers, tools and native dependencies remain allowed. Supersedes Q27. | [Architecture](../later/architecture.md) |
 | Q35 | Find differences by running generated boundary and random inputs on both versions. Static reasoning and solving come later. Finding no difference proves nothing. | [Roadmap](../roadmap.md) |
 | Q36 | Superseded by Q67. Original gate, scoped to 0A by Q41. Advance differential execution only if at least 3 serious defects out of 10–15 get past PIT, JaCoCo and an agent and a before/after comparison catches them. With 10 intended changes and refactors added, at most 1 in 5 human-facing reports (Q40) may be noise. | [Experiment 0](../experiments.md) |
 | Q37 | Take the experiment's defects from real bug history in open-source Java projects. | [Experiment 0](../experiments.md) |
@@ -55,28 +55,28 @@ These decisions refine Q30–Q37. A narrower first release does not cancel the l
 
 | Question | Outcome and rationale | Detail |
 |---|---|---|
-| Q38 | Explore new methods with one executable version. No reference is required to discover cases. | [Exploration](../behavioral-exploration.md) |
+| Q38 | Explore new methods with one executable version. No reference is required to discover cases. | [Exploration](../later/behavioral-exploration.md) |
 | Q39 | Include change-aware input generation in Experiment 0. Measure its contribution. | [Inputs](../input-generation.md) |
 | Q40 | Apply the 20% noise ceiling to findings reaching people. Measure raw and agent stages and genuine defects suppressed. | [Scoring](../benchmark-methodology.md) |
 | Q41 | Evaluate regressions, new behavior and test weaknesses independently. Start with 0A. Q67 replaces the starting point. | [Studies](../experiments.md) |
 | Q42 | Support pure methods and constructible domain objects now. Defer Spring contexts, infrastructure and application execution. Q64 supersedes the deferral. | [MVP](../mvp-architecture.md) |
 | Q43 | Compare returns, exception types, observable input mutation and instance state. Messages are contextual evidence. | [Comparison](../comparison.md) |
-| Q44 | Shrink counterexamples and preserve a replayable witness. | [Shrinking](../shrinking.md) |
+| Q44 | Shrink counterexamples and preserve a replayable witness. | [Shrinking](../later/shrinking.md) |
 | Q45 | Cover deterministic candidates first, then guide generation with feedback. | [Inputs](../input-generation.md) |
 | Q46 | Offer optional test skeletons. Agents adapt them to confirmed intent and project conventions. | [Tests](../test-auditing.md) |
 | Q47 | Retain observed differences. Allow explicit scoped comparison rules and persist confirmed rules. | [Comparison](../comparison.md) |
-| Q48 | A dedicated FF-owned ff-mnm skill runs immediately after ff-review in relevant projects. | [FF](../ff-integration.md) |
-| Q49 | Reconstruct the reference on demand in isolation and cache matching builds across runs. | [Differential execution](../differential-execution.md) |
+| Q48 | A dedicated FF-owned ff-mnm skill runs immediately after ff-review in relevant projects. | [FF](../later/ff-integration.md) |
+| Q49 | Reconstruct the reference on demand in isolation and cache matching builds across runs. | [Differential execution](../later/differential-execution.md) |
 | Q50 | Reuse existing test fixtures and factories as controlled sources of realistic inputs. | [Inputs](../input-generation.md) |
 | Q51 | Respect constructors and domain invariants by default. Test rejection at the enforcing boundary. | [Inputs](../input-generation.md) |
 | Q52 | Prioritize boundaries, predicates, relationships, pairwise cases, random and feedback-driven exploration. | [Inputs](../input-generation.md) |
-| Q53 | Complete applicable deterministic work. Stop adaptive exploration after a recorded period without meaningful novelty. | [Exploration](../behavioral-exploration.md) |
-| Q54 | Store synthetic counterexamples as permanent knowledge for early replay, linked to decisions and tests. | [Knowledge](../knowledge-and-persistence.md) |
+| Q53 | Complete applicable deterministic work. Stop adaptive exploration after a recorded period without meaningful novelty. | [Exploration](../later/behavioral-exploration.md) |
+| Q54 | Store synthetic counterexamples as permanent knowledge for early replay, linked to decisions and tests. | [Knowledge](../later/knowledge-and-persistence.md) |
 | Q55 | Group differences by likely cause and support expansion to individual witnesses. | [Comparison](../comparison.md) |
 | Q56 | Isolate generated execution. Refuse unsafe execution if adequate controls are unavailable. | [Isolation](../execution-isolation.md) |
 | Q57 | List external requirements in the README. Avoid unnecessary bundling, including JDK binaries. | [Requirements](../../README.md) |
 | Q58 | Prioritize a working, correct, reproducible solution. Measure performance without targets. | [Roadmap](../roadmap.md) |
-| Q59 | Supply machine-readable results from the first experiment. Agents are the primary consumers. | [Reports](../configuration.md) |
+| Q59 | Supply machine-readable results from the first experiment. Agents are the primary consumers. | [Reports](../later/configuration.md) |
 | Q60 | Keep transparent, permanent, reproducible benchmarks including misses and false reports. | [Benchmarks](../benchmark-methodology.md) |
 
 The severity rubric, exact counting conventions, 0B and 0C continuation criteria, provider choice and generator settings remain proposals. Approve a protocol before case selection.
@@ -89,7 +89,7 @@ These put undecided behavior at the center and set the order of work. Earlier de
 |---|---|---|
 | Q61 | The goal is code that does what the user intended. Many bugs are behaviors nobody specified, and AI-written tests can repeat the misunderstanding. MNM finds undecided behavior, gets an answer, remembers it and checks that a test protects it. Refines Q31 and Q33. | [Question loop](../question-loop.md) |
 | Q62 | Ask every question. The first audit covers the whole repository. Later checks cover everything a branch raises against its target. Work is done when nothing is open and every decision has a test. Grouping is allowed, hiding is not. List what could not be checked. Refines Q8 and Q26. | [Question loop](../question-loop.md) |
-| Q63 | The agent searches tickets, wiki pages, epics, specifications and the user's notes before starting work. It asks the user only when no source answers or sources conflict. Each sourced answer keeps its link. FF does this in projects that use it. MNM stays independent of FF. Refines Q3 and Q12. | [FF](../ff-integration.md) |
+| Q63 | The agent searches tickets, wiki pages, epics, specifications and the user's notes before starting work. It asks the user only when no source answers or sources conflict. Each sourced answer keeps its link. FF does this in projects that use it. MNM stays independent of FF. Refines Q3 and Q12. | [FF](../later/ff-integration.md) |
 | Q64 | Run Spring applications with disposable Postgres and RabbitMQ and a schema built by Liquibase, right after ordinary Java code works. Supersedes the deferral of application execution in Q42. | [Roadmap](../roadmap.md) |
 | Q65 | Static proofs, solvers, performance advice and simplification do not block finishing Java. They remain in the design. | [Roadmap](../roadmap.md) |
 | Q66 | Finish Java, then Ruby, then TypeScript. Until Java is finished, test on open source projects. | [Roadmap](../roadmap.md) |
@@ -115,6 +115,16 @@ The user decided what the [work plan](../work-plan.md#decisions-only-the-user-ca
 | Question | Outcome and rationale | Detail |
 |---|---|---|
 | Q74 | MNM runs methods and constructors that are not private, on public classes: public, protected and package-private. Code of the same package calls them and tests them, and in the question study they held much of the changed logic. A private member is reached only through its callers. A public constructor still comes first for making a receiver. Object inputs are still built with public constructors, and package-private classes are still skipped. | [Code map](../code-map.md#running-the-tests) |
+
+## Revisions on 2026-12-23 · Q75–Q77
+
+The user chose these from options an agent put to them after a review of the documents.
+
+| Question | Outcome and rationale | Detail |
+|---|---|---|
+| Q75 | Finish the work already on a branch, which lets MNM pass objects, objects made of other objects, lists and sets. Then add no more Java types and run the question study. The rehearsals showed MNM needs these types to see the changed code. Refines Q71. | [Task 2.9](../work-plan.md#29-run-the-question-study) |
+| Q76 | Finish plain Java before Spring, even though plain code was 17.6% of the changed units in the application count. This settles what Q72 left open. The study result still decides whether plain Java continues. | [Roadmap](../roadmap.md) |
+| Q77 | One answer may cover a whole project, such as “null is never allowed”. MNM applies it to every method it fits and reports each method that breaks it. It is designed and built after the study, because MNM must not change while the study runs. Refines Q62 and Q73: such an answer is recorded as one answer, and what it covers stays listed. | [Task 2.11](../work-plan.md#211-one-answer-for-a-whole-project) |
 
 ## Cross-cutting clarifications
 

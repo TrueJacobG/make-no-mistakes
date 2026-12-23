@@ -1,6 +1,6 @@
 # Question and decision records
 
-**Status.** `mnm questions` implements the fixture, the rule, the question report, answers and saved decisions. Each run also checks the decisions against the code. Linking and checking a test is task 2.5 in the [work plan](work-plan.md). The behavior it serves is in [the question loop](question-loop.md).
+**Status.** `mnm questions` implements the fixture, the rule, the question report, answers and saved decisions. Each run also checks the decisions against the code. `--protection` checks the test a decision names, and `--changes` asks about a branch. The behavior it serves is in [the question loop](question-loop.md).
 
 ## The fixture
 
@@ -50,11 +50,11 @@ How the first version applies the rule:
 - An input with several special values joins a question only about one of them, and otherwise is `combined`.
 - A second question with the same method, parameter and class gets `:2` after its ID.
 - A constructor that throws while a method's object is built counts towards that constructor's questions.
-- The differences from a previous version are task 2.6.
+- Differences from a previous version are asked about only with [`--changes`](#questions-for-a-branch).
 
 ## Question
 
-`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. `previous` and `sources_checked` come with task 2.6 and are not printed yet. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
+`mnm questions` prints one report. The numbers below are illustrative and only one question is shown. The report also has `merged` on each question, `varies` instead of `observed` for many results, and `counts.observations`.
 
 `questions` holds the open ones. Settled ones move to `decided_by_user` or `decided_by_source`, each with the IDs in `decisions`, and `decisions` lists every decision in force. Each decision in `decisions` has a `check` with a state, which is `satisfied`, `violated` or `not_checked`. A decision that is overruled is not checked. `violated` lists the decisions the code contradicts, each with its examples: the input, what was expected and what was observed. `decisions_not_checked` lists the ones MNM could not run again, each with a reason: the method was not observed (gone, renamed or not run), it takes other parameter types, or the input was not produced in this run. A question whose decision is in either list is not in `decided_by_user` or `decided_by_source`, because it is not decided. `status` is `violated` if any decision is, otherwise `needs_answers` while a question is open, otherwise `decisions_not_checked` if any could not be run, otherwise `decisions_hold`. A decision is only run on inputs the exploration observed. It does not call the method on other inputs.
 
@@ -71,8 +71,6 @@ How the first version applies the rule:
       "class": "negative",
       "examples": [{"input": [-1], "observed": {"type": "int", "value": "500"}}],
       "observations": 34,
-      "previous": null,
-      "sources_checked": [],
       "state": "open"
     }
   ],
@@ -124,7 +122,7 @@ The agent sends answers on standard input to `mnm questions --answer`. One answe
 - A decision settles a question only while the method takes the same types. Adding an enum constant changes nothing.
 - `replaces` names an earlier decision, which stays on disk and stops counting. Only a user answer replaces a user decision. The new decision is about the same method. The user may also move a decision of a method that no longer has questions, for example after a rename.
 - A bad answer, an unknown key, or a `snapshot` from before a change to the code or the decisions saves nothing. The reply names the reason.
-- `rule` is a short statement in the agent's words. Never copy private text from a ticket or page. See [FF integration](ff-integration.md#before-work-starts).
+- `rule` is a short statement in the agent's words. Never copy private text from a ticket or page. See [FF integration](later/ff-integration.md#before-work-starts).
 
 ## Saved decision
 
@@ -178,7 +176,7 @@ An overruled or disputed decision is left out. MNM does not check why the test f
 
 ## Questions for a branch
 
-`mnm questions --changes` asks about what the branch changed. It picks the reference the way [`mnm check`](../README.md) does, and `--base REF` names one. Both versions run on the same inputs, built around every number in either, so behavior that hung on a removed number is still seen.
+`mnm questions --changes` asks about what the branch changed. It picks the reference the way [`mnm check`](commands.md#how-mnm-check-works) does, and `--base REF` names one. Both versions run on the same inputs, built around every number in either, so behavior that hung on a removed number is still seen.
 
 - A method that answers differently gets a question with `"class": "changed"`. Its id ends with a digest of what moved, so an answer never covers a later change. It shows what each example gave `before` and gives now, and asks whether that was intended. Values that changed make one question for the method. Starting or stopping to throw, or to return nothing, makes a question of its own for each way.
 - A caller nobody edited is asked about like any other method, in any module.
