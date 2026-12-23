@@ -162,6 +162,14 @@ fn typed(spec: &str, value: &Value) -> Option<Value> {
             let whole = position == 0 && limit == end;
             Some(if whole { &buffer["bytes"] } else { value }.clone())
         }
+        // An object is its class and what its constructor was given. The types of those are not
+        // recorded, so they are compared as written.
+        _ if value.is_object() => {
+            let built = value.as_object().filter(|o| o.len() == 2)?;
+            let arguments = built.get("arguments")?.as_array()?;
+            let plain = arguments.len() <= 8 && arguments.iter().all(|a| !a.is_object());
+            (built.get("object")? == spec && plain).then(|| value.clone())
+        }
         // Anything else MNM can build is an enum, written as the name of a constant.
         _ => {
             let constant = value.as_str().filter(|s| s.len() <= 200 && identifier(s))?;

@@ -26,7 +26,7 @@ runs [every method it can](#run-everything-once) and turns what it saw into ques
 
 on a branch, add `--changes` and it asks only about [what you changed](question-records.md#questions-for-a-branch). older questions are counted apart.
 
-you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about, and neither is a method that returns an object, because an answer can't state one yet. expect many: a small parser library gave 182.
+you get every question, exceptions first. returned text is shown here (`check` still hides it), cut after 200 characters. `not_checked` lists what mnm couldn't run and why. object state isn't asked about, and neither is a method that returns an object or a collection, because an answer can't state one yet. a method that takes an object is asked about: an input names the class and what its constructor got, like `{"object":"demo.Money","arguments":[100]}`. protecting tests can't be checked for such an input. expect many: a small parser library gave 182.
 
 answer them by sending json back:
 
@@ -129,7 +129,7 @@ when a method returns an object of a class from your code or a library, mnm comp
 
 ## Built objects
 
-when a method or constructor takes an object of a class from your code or a library, mnm makes one with its simplest public constructor that takes only primitives, boxed types, `String`, enums, dates or `BigDecimal`, up to eight of them. null is tried too. objects inside objects aren't built. if a call changes the object, `argument_differences` says which one. the method is `inconclusive` when no compared call got a real object, for example because the constructor refused every value, when the object can't be read afterwards, or when both versions change it and its class declares other fields than before. `explore` and `questions` leave these methods out, because an answer can't state an object yet.
+when a method or constructor takes an object of a class from your code or a library, mnm makes one with its simplest public constructor that takes only primitives, boxed types, `String`, enums, dates or `BigDecimal`, up to eight of them. null is tried too. objects inside objects aren't built. if a call changes the object, `argument_differences` says which one. the method is `inconclusive` when no compared call got a real object, for example because the constructor refused every value, when the object can't be read afterwards, or when both versions change it and its class declares other fields than before. `explore` and `questions` ask about such methods too. when a constructor refused every value, the method is listed in `not_run`.
 
 ## Enum methods
 

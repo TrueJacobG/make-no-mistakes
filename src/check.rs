@@ -749,7 +749,7 @@ fn compare_rows(
     let mut unreadable_fields = BTreeSet::new();
     let mut gap = None;
     let mut unbuilt = 0;
-    // The parameters that got a built object in some compared call.
+    // Where a compared call got a built object.
     let mut built = BTreeSet::new();
     for (i, (row, obs)) in new.rows.iter().zip(y).enumerate() {
         let Some(reference) = prior.remove(&json!(row).to_string()) else {
@@ -777,7 +777,7 @@ fn compare_rows(
             }
         }
         matched += 1;
-        built.extend((0..row.len()).filter(|&i| row[i].get("object").is_some()));
+        built.append(&mut cases::object_places([row]));
         let result_differs = differs(&reference.result, &obs.result).unwrap_or_else(|why| {
             gap = Some(why);
             false
@@ -902,9 +902,7 @@ fn compare_rows(
         }
     }
     // A method that only ever saw null in place of an object was not compared with one.
-    let takes_object = |i: usize| new.rows.iter().any(|row| row[i].get("object").is_some());
-    let arity = new.rows.first().map_or(0, Vec::len);
-    if (0..arity).any(|i| takes_object(i) && !built.contains(&i)) {
+    if !cases::object_places(&new.rows).is_subset(&built) {
         gap = Some("no compared call received a built object");
     }
     let state_complete = state_compared > 0 && !schema_changed && unreadable_fields.is_empty();

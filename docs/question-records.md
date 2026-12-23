@@ -50,6 +50,7 @@ How the first version applies the rule:
 - An input with several special values joins a question only about one of them, and otherwise is `combined`.
 - A second question with the same method, parameter and class gets `:2` after its ID.
 - A constructor that throws while a method's object is built counts towards that constructor's questions.
+- An object argument is written as its class and what its constructor got: `{"object":"demo.Money","arguments":[100]}`. A call whose argument could not be built is left out, because the method never ran.
 - Differences from a previous version are asked about only with [`--changes`](#questions-for-a-branch).
 
 ## Question
