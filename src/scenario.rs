@@ -1,7 +1,7 @@
 //! Runs the scenarios that decisions name: a few earlier calls, then the call they are about.
 //! Rust only writes the rows. The helper finds the methods and makes the calls.
 use crate::{Result, cases, check};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 /// One compiled version of the project, kept so that more calls can be run on it.
@@ -34,6 +34,71 @@ fn row(example: &Value) -> String {
     }
     row.push_str(&values(&example["input"]));
     row
+}
+
+/// The parts that differ between what entries held before and after a call, by where they are.
+pub(crate) fn differences(before: &Map<String, Value>, after: &Map<String, Value>) -> Vec<Value> {
+    let mut found = BTreeMap::new();
+    for (name, value) in after {
+        differ(name, before.get(name), Some(value), &mut found);
+    }
+    found.into_values().collect()
+}
+
+/// Looks inside two values of the same shape. Anything else is one change from the first to the
+/// second. A list whose length changed is shown whole.
+fn differ(
+    path: &str,
+    before: Option<&Value>,
+    after: Option<&Value>,
+    found: &mut BTreeMap<String, Value>,
+) {
+    if before == after {
+        return;
+    }
+    if let (Some(a), Some(b)) = (before, after) {
+        if a["object"].is_string() && a["object"] == b["object"] {
+            let fields = |v: &Value| v["fields"].as_object().cloned().unwrap_or_default();
+            let (a, b) = (fields(a), fields(b));
+            if a.keys().eq(b.keys()) {
+                for (name, value) in &a {
+                    let path = format!("{path}.{name}");
+                    differ(&path, Some(value), b.get(name), found);
+                }
+                return;
+            }
+        }
+        if let (Some(a), Some(b)) = (a["list"].as_array(), b["list"].as_array())
+            && a.len() == b.len()
+        {
+            for (at, (a, b)) in a.iter().zip(b).enumerate() {
+                differ(&format!("{path}[{at}]"), Some(a), Some(b), found);
+            }
+            return;
+        }
+        if let (Some(a), Some(b)) = (a["map"].as_array(), b["map"].as_array()) {
+            let entries = |entries: &[Value]| {
+                let pairs = entries.iter();
+                pairs
+                    .map(|pair| (pair[0].to_string(), pair[1].clone()))
+                    .collect::<BTreeMap<_, _>>()
+            };
+            let (a, b) = (entries(a), entries(b));
+            for key in a.keys().chain(b.keys()) {
+                let path = format!("{path}[{key}]");
+                differ(&path, a.get(key), b.get(key), found);
+            }
+            return;
+        }
+    }
+    let mut change = json!({"field":path});
+    if let Some(value) = before {
+        change["from"] = value.clone();
+    }
+    if let Some(value) = after {
+        change["to"] = value.clone();
+    }
+    found.insert(path.to_owned(), change);
 }
 
 /// Runs each example on its method. The answers come back in the order asked.
@@ -100,7 +165,15 @@ fn shown(result: Value) -> Ran {
         Some("ctor_throw") => Err(format!("the constructor threw {value}")),
         Some("input_throw") => Err(format!("an input could not be built: {value}")),
         Some("object") => match result.get("holds") {
-            Some(holds) => Ok(json!({"type":"object","value":holds})),
+            Some(holds) => {
+                let mut shown = json!({"type":"object","value":holds});
+                for key in ["changes", "unread"] {
+                    if let Some(held) = result.get(key) {
+                        shown[key] = held.clone();
+                    }
+                }
+                Ok(shown)
+            }
             None => Err("it returns a value that an answer cannot state".to_owned()),
         },
         _ => Ok(result),
@@ -128,6 +201,34 @@ mod tests {
              0=add=demo.Dinner=l[r0.id]|\
              -=clear=?=|\
              r0,2"
+        );
+    }
+
+    #[test]
+    fn a_change_is_named_by_where_it_is() {
+        let entries = |value: Value| value.as_object().unwrap().clone();
+        let comment =
+            |removed: bool| json!({"object":"demo.Comment","fields":{"id":"c1","removed":removed}});
+        let before = entries(json!({
+            "comments":{"list":[comment(false)]},
+            "cents":{"map":[["a",1],["b",2]]},
+            "log":{"list":[]},
+            "@1":{"unread":true},
+        }));
+        let after = entries(json!({
+            "comments":{"list":[comment(true)]},
+            "cents":{"map":[["a",1],["c",3]]},
+            "log":{"list":["x"]},
+            "@1":{"unread":true},
+        }));
+        assert_eq!(
+            differences(&before, &after),
+            vec![
+                json!({"field":"cents[\"b\"]","from":2}),
+                json!({"field":"cents[\"c\"]","to":3}),
+                json!({"field":"comments[0].removed","from":false,"to":true}),
+                json!({"field":"log","from":{"list":[]},"to":{"list":["x"]}}),
+            ]
         );
     }
 

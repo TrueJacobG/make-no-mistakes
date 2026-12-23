@@ -164,6 +164,20 @@ Some behavior needs a few calls first: there is nothing to delete in a new comme
 - Each scenario is run twice, in two orders. A new one that cannot be run is refused with the reason, so a mistake is not saved. A saved one that cannot be run any more, for example because an earlier call now throws or it answers differently each time, is listed in `decisions_not_checked`.
 - MNM does not generate scenarios yet, so no question asks about them. `--protection` does not judge a decision with earlier calls.
 
+### What a call changed
+
+A scenario also sees what the call it is about changed, so a method that returns nothing can be decided. An example states it with `changes`:
+
+```json
+{"before": [{"method": "add", "input": ["b1"]}], "input": ["b1"], "returns": {"type": "void", "value": ""},
+ "changes": [{"field": "books[\"b1\"].lent", "from": false, "to": true}]}
+```
+
+- A change is in a field of the object the call goes to, or in an argument, named `@0`, `@1` and so on by its place in `input`. `cents["a"]` is a map entry and `loans[0]` a place in a list or array. A value that appeared has no `from`, and one that went away has no `to`. A list whose length changed, or a set, is shown whole.
+- Values are written as [returned values](#returned-values) are, and here also maps, as `{"map":[[key,value]]}`, arrays and atomic numbers. What earlier calls changed is not included.
+- `changes` is the whole list: the decision is violated by one more, one less or another value. `[]` says the call changes nothing. Without `changes`, only the result is decided. With it, `before` may be empty, for a call on a new object.
+- `unread` names the fields and arguments that hold something MNM cannot write, such as a lambda or a JDK object, or that changed too much to show. A change inside them is not seen. Static fields are not shown.
+
 ## Saved decision
 
 One JSON file per decision under `.mnm/decisions/` in the checked project, meant to be committed. JSON needs no new dependency.

@@ -406,10 +406,43 @@ fn written(value: &Value, depth: usize) -> bool {
     if let Some(value) = held("optional") {
         return inner(value);
     }
+    if let Some(entries) = held("map") {
+        let entries = entries.as_array();
+        return entries.is_some_and(|entries| {
+            let pair = |e: &Value| e.as_array().is_some_and(|p| p.len() == 2);
+            entries
+                .iter()
+                .all(|e| pair(e) && e.as_array().into_iter().flatten().all(inner))
+        });
+    }
+    if let Some(unread) = held("unread") {
+        return unread == &Value::Bool(true);
+    }
     let fields = map.get("fields").and_then(Value::as_object);
     map.len() == 2
         && map.get("object").is_some_and(Value::is_string)
         && fields.is_some_and(|f| f.values().all(inner))
+}
+
+/// The changes an example expects, written as a run shows them, in one order.
+fn stated_changes(items: &Value) -> Result<Vec<Value>> {
+    let invalid = "changes is a list of a field with from, to or both, as a run shows them";
+    let items = items.as_array().filter(|a| a.len() <= 64).ok_or(invalid)?;
+    let mut found = BTreeMap::new();
+    for item in items {
+        let change = object(item, &["field", "from", "to"], "a change")?;
+        let field = short(&item["field"], "changes.field")?;
+        let values = [change.get("from"), change.get("to")];
+        let fits = |v: &Value| written(v, 9) && v.to_string().len() <= 2048;
+        if values == [None, None] || !values.into_iter().flatten().all(fits) {
+            return Err(invalid.into());
+        }
+        let change = sandbox::comparable(item.clone());
+        if found.insert(field.to_owned(), change).is_some() {
+            return Err("a field is listed twice in changes".into());
+        }
+    }
+    Ok(found.into_values().collect())
 }
 
 /// Examples that can be run again: each gives an input and what it returns or throws.
@@ -426,10 +459,16 @@ fn expected(
     let mut seen = BTreeSet::new();
     let mut checked = Vec::new();
     for item in items {
-        let keys = ["before", "input", "returns", "throws"];
+        let keys = ["before", "input", "returns", "throws", "changes"];
         let item = object(item, &keys, "an expected example")?;
+        let changes = item.get("changes").map(stated_changes).transpose()?;
         let before = match item.get("before") {
+            // A call on a new object can still say what it changes.
+            Some(calls) if changes.is_some() && calls == &json!([]) => Vec::new(),
             Some(calls) => earlier_calls(calls, constructor_parameters)?,
+            None if changes.is_some() => {
+                return Err("changes are stated in an example with before".into());
+            }
             None => Vec::new(),
         };
         let input = item
@@ -438,8 +477,12 @@ fn expected(
             .ok_or("an expected example needs an input list")?;
         let input = canonical(types, input, constructor_parameters, before.len())?;
         let mut example = json!({"input":input});
-        if !before.is_empty() {
+        // An empty list of calls counts only beside the changes it is there for.
+        if !before.is_empty() || changes.is_some() && item.contains_key("before") {
             example["before"] = before.into();
+        }
+        if let Some(changes) = changes {
+            example["changes"] = changes.into();
         }
         if !seen.insert(example_key(&example)) {
             return Err("an input is listed twice".into());
@@ -952,6 +995,10 @@ fn kind(name: &str) -> &str {
 fn agrees(example: &Value, result: &Value) -> bool {
     let threw = matches!(result["type"].as_str(), Some("throw" | "ctor_throw"));
     let value = result["value"].as_str().unwrap_or_default();
+    let changed = example.get("changes");
+    if changed.is_some_and(|changes| result["changes"] != *changes) {
+        return false;
+    }
     match example["throws"].as_str() {
         Some(name) => threw && value == name,
         None => {
@@ -1007,7 +1054,10 @@ fn judge(
             continue;
         };
         if results.iter().any(|result| !agrees(example, result)) {
-            let expected = json!({"returns":example["returns"],"throws":example["throws"]});
+            let mut expected = json!({"returns":example["returns"],"throws":example["throws"]});
+            if let Some(changes) = example.get("changes") {
+                expected["changes"] = changes.clone();
+            }
             let observed = results.iter().map(shown).collect::<Vec<_>>();
             wrong.push(json!({"input":example["input"],"expected":expected,"observed":observed}));
         }
@@ -1541,6 +1591,36 @@ mod tests {
                 give(answer(before.clone(), input.clone())).is_err(),
                 "{before} {input}"
             );
+        }
+    }
+
+    #[test]
+    fn a_stated_change_has_to_match_what_the_call_changed() {
+        let types = vec!["int".to_owned()];
+        let example = |extra: Value| {
+            let mut example = json!({"input":[1],"returns":{"type":"void","value":""}});
+            for (key, value) in extra.as_object().unwrap() {
+                example[key] = value.clone();
+            }
+            expected(&json!([example]), &types, "A.put(int)", 0)
+        };
+        let change = json!({"field":"kept","from":{"list":[]},"to":{"list":[1]}});
+        let stated = example(json!({"before":[],"changes":[change]})).unwrap();
+        assert_eq!(stated[0]["before"], json!([]));
+        let ran = |changes: Value| json!({"type":"void","value":"","changes":changes});
+        assert!(agrees(&stated[0], &ran(json!([change]))));
+        assert!(!agrees(&stated[0], &ran(json!([]))));
+        // An example that states no changes says nothing about them.
+        let silent = example(json!({})).unwrap();
+        assert!(agrees(&silent[0], &ran(json!([change]))));
+
+        for bad in [
+            json!({"changes":[change]}),
+            json!({"before":[],"changes":[{"field":"kept"}]}),
+            json!({"before":[],"changes":[change, change]}),
+            json!({"before":[],"changes":[{"field":"kept","was":1}]}),
+        ] {
+            assert!(example(bad.clone()).is_err(), "{bad}");
         }
     }
 
