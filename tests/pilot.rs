@@ -4072,6 +4072,56 @@ fn a_month_is_run_at_the_month_the_code_names() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn what_the_package_can_call_is_run_and_private_members_are_not() {
+    let report = check_box(
+        "private final int base; Box(int base) { this.base = base; } \
+         static int twice(int n) { int v = 1; return n * v; } \
+         protected int plus(int n) { int v = 1; return base + n + v; } \
+         private int hidden(int n) { int v = 1; return n + v; }",
+        "v = 1",
+        "v = 2",
+    );
+    let mut found: Vec<_> = report["changed_members"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{report}"))
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {}",
+                entry["member"].as_str().unwrap(),
+                entry["result"].as_str().unwrap()
+            )
+        })
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "demo.Box.hidden(int) skipped",
+            "demo.Box.plus(int) compared",
+            "demo.Box.twice(int) compared",
+        ],
+        "{report}"
+    );
+    assert_eq!(report["status"], "difference_observed", "{report}");
+
+    // The same result from fewer places is not "no difference": callers can lose the method.
+    let report = check_box(
+        "public static int twice(int n) { return n * 2; }",
+        "public static",
+        "static",
+    );
+    assert_eq!(report["status"], "inconclusive", "{report}");
+    assert_eq!(report["changed"], 0, "{report}");
+    assert_eq!(
+        report["changed_members"][0]["reasons"],
+        serde_json::json!(["access_narrowed"]),
+        "{report}"
+    );
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn dates_times_and_amounts_are_run_at_their_boundaries() {
     for (signature, before, after) in [
         (

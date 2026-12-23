@@ -51,11 +51,12 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 
 | Reason to report | When the helper skips today |
 |---|---|
-| `not_public` | The method or constructor is not public |
+| `not_public` | The method or constructor is private |
+| `access_narrowed` | It is seen from fewer places than before, so callers can lose it |
 | `owner_not_public` | The class or an enclosing class is not public |
 | `owner_abstract` | Abstract class or interface, for an instance method |
 | `enum_receiver` | Instance method of an enum or of one of its constants |
-| `no_supported_constructor` | No public constructor takes only supported types |
+| `no_supported_constructor` | No constructor that is not private takes only supported types |
 | `too_many_parameters` | More than four for a method, or eight for a constructor |
 | `parameter_type` | A type the helper cannot build. Include the type. |
 | `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
@@ -255,7 +256,7 @@ The [reach count](../benchmarks/reach/summary.md) sets this order. Take the gaps
 | 7 | Tests with outside libraries or several modules | Not counted | `run` in `src/junit.rs` refuses them |
 | 8 | Resources and generated sources | Not counted | Never staged |
 
-41 members were also blocked because they are not public. That waits for a [decision](#decisions-only-the-user-can-make).
+41 members were also blocked because they are not public. Since Q74 MNM runs the protected and package-private members of public classes. Private members and package-private classes are still skipped.
 
 For each new type decide how it is built, compared, shown and shortened, and add it to [input generation](input-generation.md) and [comparison](comparison.md). A type is supported only when results that differ are reported as different and equal ones are not.
 
@@ -289,7 +290,6 @@ These are not split into tasks yet. Split each one here before starting it, usin
 
 | Decision | Needed by | Until then |
 |---|---|---|
-| Whether MNM calls methods that are not public | Step 3 | It calls public ones and reaches the others only through them |
 | The passing score for the final check | Step 7 | Do not run it |
 
 Ask these in plain words with an example. Record the answer in the [decision register](decisions/index.md).

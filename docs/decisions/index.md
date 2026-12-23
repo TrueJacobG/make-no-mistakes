@@ -108,6 +108,14 @@ These follow a review of the plan. The user asked for its recommendations to be 
 | Q72 | The reach count shows what blocks MNM. It is not the measure of progress. It counts `mnm check`, not the question loop, on libraries rather than applications, and one commit holds 157 of its 260 members. Report it per commit too, and with and without the largest commit. A count on Spring applications decides whether Spring moves earlier. Refines Q64 and Q67. | [Application count](../../benchmarks/application/README.md) |
 | Q73 | Zero open questions is required only where the user owns the intent. In somebody else's project a question may stay open, and the report says so. An existing test is evidence and does not settle a question by itself. One answer given to a group is recorded as one answer to that group. Refines Q62 and Q68. | [Question loop](../question-loop.md#states) |
 
+## Revisions on 2026-12-23 · Q74
+
+The user decided what the [work plan](../work-plan.md#decisions-only-the-user-can-make) had left to them, saying yes to the agent's recommendation.
+
+| Question | Outcome and rationale | Detail |
+|---|---|---|
+| Q74 | MNM runs methods and constructors that are not private, on public classes: public, protected and package-private. Code of the same package calls them and tests them, and in the question study they held much of the changed logic. A private member is reached only through its callers. A public constructor still comes first for making a receiver. Object inputs are still built with public constructors, and package-private classes are still skipped. | [Code map](../code-map.md#running-the-tests) |
+
 ## Cross-cutting clarifications
 
 Full and incremental checks always include test auditing. An audit subcommand cannot be the only way to activate it. Production A always brings its associated ATest into consideration, even when untouched. A test edit independently triggers production investigation. Persist portable evidence under a configurable repository location such as `.mnm`. Reassessment from scratch must be possible without destroying prior decisions.
