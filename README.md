@@ -207,7 +207,7 @@ when a method returns an object of a class from your code or a library, mnm comp
 
 ### built objects
 
-when a method or constructor takes an object of a class from your code or a library, mnm makes one with its simplest public constructor that takes only primitives, boxed types, `String`, enums, dates or `BigDecimal`, up to four of them. null is tried too. objects inside objects aren't built. if a call changes the object, `argument_differences` says which one. the method is `inconclusive` when no compared call got a real object, for example because the constructor refused every value, when the object can't be read afterwards, or when both versions change it and its class declares other fields than before. `explore` and `questions` leave these methods out, because an answer can't state an object yet.
+when a method or constructor takes an object of a class from your code or a library, mnm makes one with its simplest public constructor that takes only primitives, boxed types, `String`, enums, dates or `BigDecimal`, up to eight of them. null is tried too. objects inside objects aren't built. if a call changes the object, `argument_differences` says which one. the method is `inconclusive` when no compared call got a real object, for example because the constructor refused every value, when the object can't be read afterwards, or when both versions change it and its class declares other fields than before. `explore` and `questions` leave these methods out, because an answer can't state an object yet.
 
 ### enum methods
 
