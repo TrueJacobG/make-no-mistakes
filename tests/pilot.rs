@@ -3078,7 +3078,10 @@ fn questions_ask_about_the_shipping_fixture() {
             .any(|q| q["observed"]["value"] == "5.00 EUR"),
         "{report}"
     );
-    assert!(!ids("demo.Money.hidden(List)").is_empty(), "{report}");
+    assert!(
+        !ids("demo.Money.hidden(java.util.List)").is_empty(),
+        "{report}"
+    );
     // The numbers next to a limit survive being saved, so a later run asks the same.
     let over = "demo.Money.over(double)";
     for id in [format!("{over}#0:limit:100"), format!("{over}#0:above:100")] {
@@ -4174,7 +4177,13 @@ fn an_object_made_of_objects_is_built() {
     );
     let report = check_in(dir.path(), &[]).1;
     assert_eq!(report["status"], "difference_observed", "{report}");
-    let witness = &report["methods"][0]["smallest_observed"]["input"][0];
+    let fee = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|method| method["method"] == "demo.Desk.fee(demo.Loan)")
+        .unwrap_or_else(|| panic!("{report}"));
+    let witness = &fee["smallest_observed"]["input"][0];
     assert_eq!(witness["object"], "demo.Loan", "{report}");
     assert_eq!(witness["arguments"][0]["object"], "demo.Book", "{report}");
     assert_eq!(witness["arguments"][1], 7, "{report}");
