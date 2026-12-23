@@ -35,7 +35,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
 | [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
 | [2.8 Write the study cases](#28-write-the-study-cases) | done | Nothing |
-| [2.9 Run the question study](#29-run-the-question-study) | waiting | 2.8, and the object and list inputs merged (Q75) |
+| [2.9 Run the question study](#29-run-the-question-study) | ready | 2.8 |
 | [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | done | Nothing |
 | [2.11 One answer for a whole project](#211-one-answer-for-a-whole-project) | waiting | 2.9 |
 | [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
@@ -214,7 +214,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.9 Run the question study
 
-**Before the first scored case.** Merge the work that passes objects, objects made of other objects, lists and sets. Then stop adding input types and record MNM's revision (Q75).
+**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75). Add no more input types, and record MNM's revision.
 
 **Do.** Follow the [protocol](../benchmarks/questions/README.md#running). An agent that has seen the key cannot be the builder, A, B or the judge.
 
