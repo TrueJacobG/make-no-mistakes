@@ -4074,7 +4074,14 @@ fn a_changed_constructor_with_more_than_four_values_is_run() {
     );
     let report = check_in(dir.path(), &[]).1;
     assert_eq!(report["status"], "difference_observed", "{report}");
-    assert_eq!(report["failed"], 0, "{report}");
+    // The methods called on it report that it threw on one side only, so look at the constructor.
+    let constructor = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|method| method["kind"] == "constructor")
+        .unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(constructor["status"], "difference_observed", "{report}");
 }
 
 #[test]
