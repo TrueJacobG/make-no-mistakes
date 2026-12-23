@@ -3,10 +3,11 @@
 //! batch.
 use crate::{
     Result, Snapshot,
+    cases::{self, Cases},
     check::{self, Hints, Kind, Observed},
     fetch::{self, Libraries},
     outline::{Member, Outline},
-    sandbox,
+    sandbox::{self, Observation},
     snapshot::{self, Scope, git},
 };
 use serde_json::{Value, json};
@@ -233,6 +234,19 @@ pub(crate) fn one(run: Run<'_>) -> Result<Explored> {
     })
 }
 
+/// Whether an object the method takes was refused on every input that has one.
+fn unreached(cases: &Cases, seen: &[Observation]) -> bool {
+    let called = |o: &Observation| {
+        !matches!(
+            o.result["type"].as_str(),
+            Some("input_throw" | "ctor_throw")
+        )
+    };
+    let reached = cases.rows.iter().zip(seen).filter(|(_, o)| called(o));
+    let reached = cases::object_places(reached.map(|(row, _)| row));
+    !seen.iter().any(called) || !cases::object_places(&cases.rows).is_subset(&reached)
+}
+
 /// What one method did, or why it did nothing.
 fn record(key: &str, observed: &Observed) -> Value {
     let kind = match observed.kind {
@@ -259,8 +273,8 @@ fn record(key: &str, observed: &Observed) -> Value {
         Ok(_) if observed.constant => {
             out["not_run"] = json!("runs on an enum constant, which an answer cannot state yet");
         }
-        // The method was never called.
-        Ok(seen) if seen.iter().all(|o| o.result["type"] == "input_throw") => {
+        // The method was never called, or only ever with null in place of an object it takes.
+        Ok(seen) if unreached(cases, seen) => {
             out["not_run"] = json!("an object argument was refused on all sampled inputs");
         }
         // A saved answer can say how an object is built, but not what one holds.

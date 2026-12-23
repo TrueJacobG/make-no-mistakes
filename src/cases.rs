@@ -434,6 +434,33 @@ fn objects(
     Ok((values, built.truncated))
 }
 
+/// The places in these rows that hold a built object: the positions leading to it.
+pub fn object_places<'a>(rows: impl IntoIterator<Item = &'a Vec<Value>>) -> BTreeSet<Vec<usize>> {
+    fn add(value: &Value, at: &mut Vec<usize>, found: &mut BTreeSet<Vec<usize>>) {
+        if value.get("object").is_none() {
+            return;
+        }
+        found.insert(at.clone());
+        for (i, argument) in value["arguments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            at.push(i);
+            add(argument, at, found);
+            at.pop();
+        }
+    }
+    let mut found = BTreeSet::new();
+    for row in rows {
+        for (i, value) in row.iter().enumerate() {
+            add(value, &mut vec![i], &mut found);
+        }
+    }
+    found
+}
+
 /// The parameter types of a method, without the constants of its enums or what builds its objects.
 pub fn signature(spec: &str) -> String {
     spec.split(',')

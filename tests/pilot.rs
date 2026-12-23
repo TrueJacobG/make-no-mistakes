@@ -3865,10 +3865,11 @@ fn explore_runs_what_takes_an_object_unless_every_object_is_refused() {
         .find(|record| record["method"] == "due")
         .unwrap_or_else(|| panic!("{report}"));
     let rows = due["observations"].as_array().unwrap();
-    assert!(!rows.is_empty(), "{due}");
+    // One parameter is saved as the value itself, and null is one of the values.
+    let built = |row: &serde_json::Value| row["input"]["object"] == "demo.Money";
+    assert!(rows.iter().any(built), "{due}");
     assert!(
-        rows.iter()
-            .all(|row| row["input"][0]["object"] == "demo.Money"),
+        rows.iter().all(|row| row["input"].is_null() || built(row)),
         "{due}"
     );
 }
