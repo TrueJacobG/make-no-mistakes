@@ -4183,7 +4183,8 @@ fn an_object_made_of_objects_is_built() {
         .iter()
         .find(|method| method["method"] == "demo.Desk.fee(demo.Loan)")
         .unwrap_or_else(|| panic!("{report}"));
-    let witness = &fee["smallest_observed"]["input"][0];
+    // One parameter is reported as the value itself.
+    let witness = &fee["smallest_observed"]["input"];
     assert_eq!(witness["object"], "demo.Loan", "{report}");
     assert_eq!(witness["arguments"][0]["object"], "demo.Book", "{report}");
     assert_eq!(witness["arguments"][1], 7, "{report}");
