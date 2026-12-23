@@ -838,7 +838,9 @@ mod tests {
         assert_eq!(line(&[Value::Null, json!(false)]), "~,false\n");
         let empty = json!({"object":"demo.Tag","arguments":[]});
         assert_eq!(line(&[empty]), "o\n");
-        assert!(Cases::plan("demo.A(demo.B(int))", &[0], &[], &[], &[]).is_err());
+        assert!(Cases::plan("demo.A(demo.B(int))", &[0], &[], &[], &[]).is_ok());
+        let deep = "demo.A(demo.B(demo.C(demo.D(int))))";
+        assert!(Cases::plan(deep, &[0], &[], &[], &[]).is_err());
     }
 
     #[test]
