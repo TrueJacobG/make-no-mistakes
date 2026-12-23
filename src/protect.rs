@@ -194,6 +194,14 @@ fn equals(name: &str, spec: &str, value: &Value) -> Option<String> {
             boxed(same(&format!("{name}.{method}()"), decimal()?))
         }
         "java.lang.String" => format!("{}.equals({name})", literal(value.as_str()?)),
+        // A test may write the same amount with another number of places.
+        "java.math.BigDecimal" => boxed(format!(
+            "{name}.compareTo(new java.math.BigDecimal({})) == 0",
+            literal(value.as_str()?)
+        )),
+        "java.time.LocalDate" | "java.time.LocalDateTime" | "java.time.Instant" => {
+            format!("{spec}.parse({}).equals({name})", literal(value.as_str()?))
+        }
         "byte[]" => {
             let bytes = value.as_array()?.iter().map(Value::as_i64);
             let bytes = bytes.collect::<Option<Vec<_>>>()?;
@@ -232,6 +240,9 @@ fn instead(declared: &str, example: &Value) -> Option<String> {
         }
         .to_owned(),
         _ if thrown => "null".to_owned(),
+        // Amounts no program means to return.
+        "BigDecimal" => "new java.math.BigDecimal(\"-987654321.5\")".to_owned(),
+        time @ ("LocalDate" | "LocalDateTime" | "Instant") => format!("java.time.{time}.MIN"),
         // Otherwise an enum, the only other type a decision can expect.
         _ => {
             let constant = literal(expected.rsplit('.').next().unwrap_or_default());

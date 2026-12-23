@@ -136,6 +136,13 @@ fn typed(spec: &str, value: &Value) -> Option<Value> {
             }
         },
         "java.lang.String" => value.as_str().filter(|s| s.len() <= 4096).map(Value::from),
+        "java.math.BigDecimal"
+        | "java.time.LocalDate"
+        | "java.time.LocalDateTime"
+        | "java.time.Instant" => value
+            .as_str()
+            .filter(|s| s.len() <= 100 && shows(spec, s))
+            .map(Value::from),
         "byte[]" => bytes(value).map(|_| value.clone()),
         "java.nio.ByteBuffer" => {
             if bytes(value).is_some() {
@@ -199,6 +206,44 @@ fn shows(kind: &str, value: &str) -> bool {
             matches!(value, "NaN" | "Infinity" | "-Infinity") || (decimal && power)
         }
         "java.lang.String" => true,
+        "java.math.BigDecimal" => {
+            let unsigned = value.strip_prefix('-').unwrap_or(value);
+            let (number, exponent) = match unsigned.split_once('E') {
+                Some((number, exponent)) => (number, Some(exponent)),
+                None => (unsigned, None),
+            };
+            let whole = match number.split_once('.') {
+                Some((before, after)) => digits(before) && digits(after),
+                None => digits(number),
+            };
+            whole && exponent.is_none_or(|e| e.strip_prefix(['+', '-']).is_some_and(digits))
+        }
+        // The shape Java writes, with every digit as 0. A part of a second may follow.
+        "java.time.LocalDate" | "java.time.LocalDateTime" | "java.time.Instant" => {
+            let shape: String = value
+                .chars()
+                .map(|c| if c.is_ascii_digit() { '0' } else { c })
+                .collect();
+            let fraction = |rest: &str| {
+                rest.is_empty()
+                    || rest
+                        .strip_prefix('.')
+                        .is_some_and(|f| !f.is_empty() && f.bytes().all(|b| b == b'0'))
+            };
+            match kind {
+                "java.time.LocalDate" => shape == "0000-00-00",
+                "java.time.LocalDateTime" => {
+                    shape == "0000-00-00T00:00"
+                        || shape
+                            .strip_prefix("0000-00-00T00:00:00")
+                            .is_some_and(fraction)
+                }
+                _ => shape
+                    .strip_prefix("0000-00-00T00:00:00")
+                    .and_then(|rest| rest.strip_suffix('Z'))
+                    .is_some_and(fraction),
+            }
+        }
         "enum" => value.contains('.') && value.split('.').all(identifier),
         _ => false,
     }

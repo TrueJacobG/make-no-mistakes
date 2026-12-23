@@ -1058,7 +1058,13 @@ pub(crate) fn every_number(versions: &[&Snapshot]) -> Hints {
     let sources = || versions.iter().flat_map(|s| s.main.values());
     hints_from(
         sources().flat_map(|src| inputs::numbers(src)).collect(),
-        sources().flat_map(|src| inputs::decimals(src)).collect(),
+        sources()
+            .flat_map(|src| {
+                inputs::decimals(src)
+                    .into_iter()
+                    .chain(inputs::amounts(src))
+            })
+            .collect(),
     )
 }
 
