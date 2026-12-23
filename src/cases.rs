@@ -435,6 +435,12 @@ fn objects(
 /// The places in these rows that hold a built object: the positions leading to it.
 pub fn object_places<'a>(rows: impl IntoIterator<Item = &'a Vec<Value>>) -> BTreeSet<Vec<usize>> {
     fn add(value: &Value, at: &mut Vec<usize>, found: &mut BTreeSet<Vec<usize>>) {
+        // Every value of a list counts as one place.
+        for element in value["list"].as_array().into_iter().flatten() {
+            at.push(usize::MAX);
+            add(element, at, found);
+            at.pop();
+        }
         if value.get("object").is_none() {
             return;
         }
@@ -487,10 +493,61 @@ fn constructor_types(inner: &str) -> Option<Vec<&str>> {
     (depth == 0).then_some(types)
 }
 
+/// The inputs for a list or set, from `class<type;of;its;values>` , and whether some were left out,
+/// which is always so: none, one value, the same one twice, two and three, and lengths around the
+/// numbers in the code. A list itself may be null, but nothing in it is.
+fn lists(
+    spec: &str,
+    ints: &[i64],
+    longs: &[i64],
+    lengths: &[i64],
+    decimals: &[f64],
+) -> Result<Vec<Value>> {
+    let invalid = "unsupported parameter";
+    let element = spec.strip_suffix('>').and_then(|s| s.split_once('<'));
+    let element = element.ok_or(invalid)?.1;
+    if element.contains(['<', '>']) {
+        return Err(invalid.into());
+    }
+    let values = if element.contains('(') {
+        objects(element, ints, longs, lengths, decimals)?.0
+    } else {
+        domain(element, ints, longs, lengths, decimals)?
+    };
+    let values: Vec<Value> = values.into_iter().filter(|v| !v.is_null()).collect();
+    // Up to 24 of the values, spread over the whole range.
+    let step = values.len().div_ceil(24).max(1);
+    let some: Vec<Value> = values.into_iter().step_by(step).collect();
+    let of = |picked: &[usize]| {
+        let values = picked
+            .iter()
+            .filter_map(|&i| some.get(i % some.len().max(1)));
+        json!({"list": values.cloned().collect::<Vec<_>>()})
+    };
+    let mut all = vec![of(&[]), Value::Null];
+    all.extend((0..some.len()).map(|i| of(&[i])));
+    for i in 0..some.len().min(6) {
+        all.extend([of(&[i, i]), of(&[i, i + 1])]);
+    }
+    all.extend([of(&[0, 1, 2]), of(&[2, 1, 0])]);
+    let counts = lengths.iter().filter(|&&n| (2..=8).contains(&n));
+    for n in counts.flat_map(|&n| [n - 1, n, n + 1]) {
+        all.push(of(&(0..n as usize).collect::<Vec<_>>()));
+    }
+    let mut seen = Vec::new();
+    all.retain(|v| {
+        !seen.contains(v) && {
+            seen.push(v.clone());
+            true
+        }
+    });
+    Ok(all)
+}
+
 /// The parameter types of a method, without the constants of its enums or what builds its objects.
 pub fn signature(spec: &str) -> String {
     spec.split(',')
-        .map(|p| p.split(['=', '(']).next().unwrap_or_default())
+        .map(|p| p.split(['=', '(', '<']).next().unwrap_or_default())
         .map(|p| p.trim_start_matches('!'))
         .collect::<Vec<_>>()
         .join(",")
@@ -519,6 +576,18 @@ fn encode(data: &mut String, value: &Value, inside: bool) {
         Value::Array(bytes) => {
             data.push('b');
             hex(data, signed(bytes));
+        }
+        // "l", then the values in brackets.
+        Value::Object(list) if list.contains_key("list") => {
+            data.push_str("l[");
+            let values = list["list"].as_array().map(Vec::as_slice);
+            for (i, value) in values.unwrap_or_default().iter().enumerate() {
+                if i > 0 {
+                    data.push(';');
+                }
+                encode(data, value, true);
+            }
+            data.push(']');
         }
         // "o" and the constructor's arguments. Inside another object it names its class too:
         // "n", the class, then the arguments in brackets.
@@ -564,7 +633,7 @@ impl Cases {
     ) -> Result<Self> {
         if spec.len() > 8192
             || spec
-                .split(['=', ',', '|', '(', ';', ')'])
+                .split(['=', ',', '|', '(', ';', ')', '<', '>'])
                 .any(|t| t.len() > 256)
         {
             return Err("method descriptor exceeds typed pilot limits".into());
@@ -585,6 +654,13 @@ impl Cases {
         let domains = params
             .iter()
             .map(|p| {
+                // A list's brackets come before those of the objects in it.
+                if p.find('<')
+                    .is_some_and(|at| p.find('(').is_none_or(|object| at < object))
+                {
+                    cut = true;
+                    return lists(p, ints, longs, lengths, decimals);
+                }
                 if !p.contains('(') {
                     return domain(p, ints, longs, lengths, decimals);
                 }

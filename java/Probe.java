@@ -30,11 +30,42 @@ import java.util.UUID;
 
 // Only the isolated runner loads project classes. Keep the wire format bounded.
 public final class Probe {
-    private static String descriptor(Class<?> type) {
+    /** What each value of a `List` or `Set` input is built as. Null when this is not one. */
+    private static Class<?> element(Type type) {
+        if (type instanceof ParameterizedType generic
+                && (generic.getRawType() == List.class || generic.getRawType() == Set.class
+                        || generic.getRawType() == java.util.Collection.class)
+                && generic.getActualTypeArguments()[0] instanceof Class<?> element) {
+            return element;
+        }
+        return null;
+    }
+
+    /** The parameter types, keeping the type argument of those that can be passed as a list. */
+    private static Type[] types(Executable member) {
+        Class<?>[] erased = member.getParameterTypes();
+        Type[] out = Arrays.copyOf(erased, erased.length, Type[].class);
+        try {
+            Type[] generic = member.getGenericParameterTypes();
+            // They differ in number when the compiler adds parameters that no source declares.
+            for (int i = 0; generic.length == erased.length && i < erased.length; i++) {
+                if (element(generic[i]) != null) out[i] = generic[i];
+            }
+        } catch (RuntimeException | LinkageError e) {
+            return out;
+        }
+        return out;
+    }
+
+    private static String descriptor(Type declared) {
+        if (!(declared instanceof Class<?> type)) {
+            Type raw = ((ParameterizedType) declared).getRawType();
+            return ((Class<?>) raw).getName() + "<" + descriptor(element(declared)) + ">";
+        }
         if (type == byte[].class) return "byte[]";
         Constructor<?> built = builder(type);
         if (built != null) {
-            return type.getName() + "(" + Arrays.stream(built.getParameterTypes()).map(Probe::descriptor)
+            return type.getName() + "(" + Arrays.stream(types(built)).map(Probe::descriptor)
                     .collect(java.util.stream.Collectors.joining(";")) + ")";
         }
         if (!type.isEnum()) return type.getName();
@@ -86,8 +117,17 @@ public final class Probe {
     }
 
     /** A type the helper can build from the wire. */
-    private static boolean supports(Class<?> type) {
-        return returns(type) || buffer(type) || builder(type) != null;
+    private static boolean supports(Type type) {
+        if (type instanceof Class<?> c) return returns(c) || buffer(c) || builder(c) != null;
+        Class<?> element = element(type);
+        return element != null && (returns(element) || builder(element) != null);
+    }
+
+    /** Whether a constructor may take this type for an object that is `depth` deep. */
+    private static boolean part(Type type, int depth) {
+        Class<?> value = type instanceof Class<?> c ? c : element(type);
+        return value != null && (returns(value) || depth > 1 && builder(value, depth - 1) != null)
+                && safeDescriptor(value);
     }
 
     /** How many values a constructor may take. A method may take four. */
@@ -119,12 +159,11 @@ public final class Probe {
                 if (c.getModule().isNamed()) return null;
             }
             return Arrays.stream(type.getConstructors())
-                    .filter(c -> c.getParameterCount() <= MAX_BUILT && Arrays.stream(c.getParameterTypes())
-                            .allMatch(t -> (returns(t) || depth > 1 && builder(t, depth - 1) != null)
-                                    && safeDescriptor(t)))
-                    .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
+                    .filter(c -> c.getParameterCount() <= MAX_BUILT
+                            && Arrays.stream(types(c)).allMatch(t -> part(t, depth)))
+                    .min(Comparator.<Constructor<?>>comparingInt(c -> tier(types(c)))
                             .thenComparingInt(Constructor::getParameterCount)
-                            .thenComparing(c -> descriptors(c.getParameterTypes())))
+                            .thenComparing(c -> descriptors(types(c))))
                     .orElse(null);
         } catch (LinkageError e) {
             return null;
@@ -150,7 +189,8 @@ public final class Probe {
         return true;
     }
 
-    private static boolean safeDescriptor(Class<?> type) {
+    private static boolean safeDescriptor(Type declared) {
+        if (!(declared instanceof Class<?> type)) return safeDescriptor(element(declared));
         if (!safeName(type.getName())) return false;
         if (type.isEnum()) {
             for (Field f : type.getDeclaredFields()) {
@@ -167,7 +207,7 @@ public final class Probe {
         return true;
     }
 
-    private static String descriptors(Class<?>[] params) {
+    private static String descriptors(Type[] params) {
         return Arrays.stream(params).map(Probe::descriptor)
                 .collect(java.util.stream.Collectors.joining(","));
     }
@@ -187,11 +227,12 @@ public final class Probe {
         };
     }
 
-    private static Object decode(Class<?> type, String field) throws Exception {
+    private static Object decode(Type declared, String field) throws Exception {
         if (field.equals("~")) return null;
+        if (!(declared instanceof Class<?> type)) return decodeValues((ParameterizedType) declared, field);
         Constructor<?> built = builder(type);
         if (built != null) {
-            Class<?>[] params = built.getParameterTypes();
+            Type[] params = types(built);
             // "o" and the arguments. An object inside another one is "n", the class, then its
             // arguments in brackets.
             String open = "n" + type.getName() + "[";
@@ -229,7 +270,8 @@ public final class Probe {
         if (boxed == Float.class) return Float.valueOf(text);
         if (boxed == Double.class) return Double.valueOf(text);
         if (boxed == Character.class && text.length() == 1) return text.charAt(0);
-        if (type == String.class) return text;
+        // Text always arrives as hex, so a number is never read as a string.
+        if (type == String.class && field.startsWith("x")) return text;
         if (type == BigDecimal.class) return new BigDecimal(text);
         if (type == java.time.LocalDate.class) return java.time.LocalDate.parse(text);
         if (type == java.time.LocalDateTime.class) return java.time.LocalDateTime.parse(text);
@@ -241,6 +283,15 @@ public final class Probe {
             }
         }
         throw new IllegalArgumentException("Invalid value");
+    }
+
+    /** "l", then the values in brackets. */
+    private static Object decodeValues(ParameterizedType type, String field) throws Exception {
+        if (!field.startsWith("l[") || !field.endsWith("]")) throw new IllegalArgumentException();
+        java.util.Collection<Object> values = type.getRawType() == Set.class
+                ? new java.util.LinkedHashSet<>() : new ArrayList<>();
+        for (String part : parts(field.substring(2, field.length() - 1))) values.add(decode(element(type), part));
+        return values;
     }
 
     /** The values between the ";" that are not inside brackets. */
@@ -965,17 +1016,20 @@ public final class Probe {
      * Targets run in this order: 0 for the first types, 1 for other primitives and boxes, 2 for
      * buffers, 3 for built objects.
      */
-    private static int tier(Class<?>[] params) {
-        if (Arrays.stream(params).anyMatch(t -> builder(t) != null)) return 3;
-        if (Arrays.stream(params).anyMatch(Probe::buffer)) return 2;
+    private static int tier(Type[] params) {
+        if (Arrays.stream(params).anyMatch(t -> !(t instanceof Class<?> c) || builder(c) != null)) return 3;
+        if (Arrays.stream(params).anyMatch(t -> t instanceof Class<?> c && buffer(c))) return 2;
         boolean first = Arrays.stream(params).allMatch(t -> t == int.class || t == long.class
-                || t == boolean.class || t == String.class || t.isEnum());
+                || t == boolean.class || t == String.class || t instanceof Class<?> c && c.isEnum());
         return first ? 0 : 1;
     }
 
     /** An input object, which a call may change like a buffer. */
     private static boolean builtObject(Object input) {
-        return input != null && !(input instanceof Enum<?>) && object(input.getClass());
+        // A list or set that was passed in is one too: a call may change what it holds.
+        return input != null && !(input instanceof Enum<?>)
+                && (object(input.getClass()) || input.getClass() == ArrayList.class
+                        || input.getClass() == java.util.LinkedHashSet.class);
     }
 
     /** The digest of each buffer and object among the inputs, by its position. */
@@ -1022,7 +1076,7 @@ public final class Probe {
     }
 
     private static boolean supportedConstructor(Constructor<?> c) {
-        Class<?>[] params = c.getParameterTypes();
+        Type[] params = types(c);
         boolean visible = Modifier.isPublic(c.getModifiers()) || !c.isSynthetic()
                 && !Modifier.isPrivate(c.getModifiers()) && publiclyAccessible(c.getDeclaringClass());
         return visible && params.length <= MAX_BUILT && !needsOuterObject(c)
@@ -1043,9 +1097,9 @@ public final class Probe {
                 // A public constructor comes first. Types added later only build a receiver when
                 // nothing else can.
                 .min(Comparator.<Constructor<?>>comparingInt(c -> Modifier.isPublic(c.getModifiers()) ? 0 : 1)
-                        .thenComparingInt(c -> tier(c.getParameterTypes()))
+                        .thenComparingInt(c -> tier(types(c)))
                         .thenComparingInt(Constructor::getParameterCount)
-                        .thenComparing(c -> descriptors(c.getParameterTypes())))
+                        .thenComparing(c -> descriptors(types(c))))
                 .orElse(null);
     }
 
@@ -1126,6 +1180,7 @@ public final class Probe {
         boolean instance = method && !Modifier.isStatic(member.getModifiers());
         boolean needsObject = instance && !owner.isEnum() || !method;
         Class<?>[] params = member.getParameterTypes();
+        Type[] given = types(member);
         List<String> out = new ArrayList<>();
         // What another class of the package can call is run. A private member is not.
         if (Modifier.isPrivate(member.getModifiers())) out.add("not_public");
@@ -1142,12 +1197,12 @@ public final class Probe {
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
         if (params.length > (method ? 4 : MAX_BUILT)) out.add("too_many_parameters");
         java.util.stream.IntStream.range(0, params.length)
-                .filter(i -> i == 0 && needsOuterObject(member) || !supports(params[i]))
+                .filter(i -> i == 0 && needsOuterObject(member) || !supports(given[i]))
                 .mapToObj(i -> "parameter_type:" + params[i].getTypeName())
                 .distinct().forEach(out::add);
         if (member instanceof Method declared) {
             Class<?> result = declared.getReturnType();
-            if (!compared(result) && !(result == void.class && (instance || tier(params) >= 2))) {
+            if (!compared(result) && !(result == void.class && (instance || tier(given) >= 2))) {
                 out.add("return_type:" + result.getTypeName());
             }
         }
@@ -1206,9 +1261,9 @@ public final class Probe {
                     for (Constructor<?> ctor : ctors) {
                         if (ctor.isSynthetic()) continue;
                         if (supportedConstructor(ctor) && ctor.getParameterCount() >= 1) {
-                            String mark = "+".repeat(Math.max(tier(ctor.getParameterTypes()),
+                            String mark = "+".repeat(Math.max(tier(types(ctor)),
                                     Modifier.isPublic(ctor.getModifiers()) ? 0 : 1));
-                            report.println("ctor" + mark + " " + name + " " + descriptors(ctor.getParameterTypes()));
+                            report.println("ctor" + mark + " " + name + " " + descriptors(types(ctor)));
                         } else if (ctor.getParameterCount() >= 1) {
                             report.println("skip " + ctor.toString().replace('\r', ' ').replace('\n', ' '));
                         }
@@ -1218,7 +1273,7 @@ public final class Probe {
                 Arrays.sort(methods, Comparator.comparing(Method::toString));
                 for (Method method : methods) {
                     if (method.isSynthetic() || method.isBridge() || writtenByCompiler(method)) continue;
-                    Class<?>[] params = method.getParameterTypes();
+                    Type[] params = types(method);
                     Class<?> result = method.getReturnType();
                     boolean callable = !Modifier.isPrivate(method.getModifiers()) && params.length <= 4
                             && safeName(name) && safeName(method.getName())
@@ -1243,8 +1298,8 @@ public final class Probe {
                         if (simplest.getParameterCount() == 0) {
                             report.println("new" + mark + " " + name + " " + method.getName() + " " + descriptors(params));
                         } else {
-                            mark = "+".repeat(Math.max(added, tier(simplest.getParameterTypes())));
-                            report.println("ctor_new" + mark + " " + name + " " + descriptors(simplest.getParameterTypes())
+                            mark = "+".repeat(Math.max(added, tier(types(simplest))));
+                            report.println("ctor_new" + mark + " " + name + " " + descriptors(types(simplest))
                                     + " " + method.getName() + " " + descriptors(params));
                         }
                     } else {
@@ -1320,15 +1375,18 @@ public final class Probe {
                 if ((isCtor || isCtorNew && !onConstant) && constructor.getParameterCount() == 0) {
                     throw new IllegalArgumentException();
                 }
-                // For a constructor target these are the constructor's own.
-                if (methodParams.length > (isCtor ? MAX_BUILT : 4)
-                        || !Arrays.stream(methodParams).allMatch(t -> supports(t) && safeDescriptor(t))) {
-                    throw new IllegalArgumentException();
-                }
                 Method method = isCtor ? null : owner.getDeclaredMethod(methodName, methodParams);
                 if (method != null) {
                     if (Modifier.isPrivate(method.getModifiers())) throw new IllegalArgumentException();
                     method.setAccessible(true);
+                }
+                // The names that arrived say no type arguments, so the member is asked for them.
+                Type[] ctorTypes = constructor == null || isCtor ? ctorParams : types(constructor);
+                Type[] methodTypes = types(isCtor ? constructor : method);
+                // For a constructor target these are the constructor's own.
+                if (methodTypes.length > (isCtor ? MAX_BUILT : 4)
+                        || !Arrays.stream(methodTypes).allMatch(t -> supports(t) && safeDescriptor(t))) {
+                    throw new IllegalArgumentException();
                 }
                 Class<?> type = isCtor ? owner : method.getReturnType();
                 if (!isCtor) {
@@ -1336,7 +1394,7 @@ public final class Probe {
                     if ((mode.equals("run") && !isStatic) || (!mode.equals("run") && isStatic)) {
                         throw new IllegalArgumentException();
                     }
-                    if (!compared(type) && !(type == void.class && (withState || tier(methodParams) >= 2))) {
+                    if (!compared(type) && !(type == void.class && (withState || tier(methodTypes) >= 2))) {
                         throw new IllegalArgumentException();
                     }
                 }
@@ -1356,9 +1414,9 @@ public final class Probe {
                     Object[] ctorInput = new Object[isCtor ? 0 : ctorParams.length];
                     Object[] methodInput = new Object[methodParams.length];
                     try {
-                        for (int k = 0; k < ctorInput.length; k++) ctorInput[k] = decode(ctorParams[k], fields[k]);
+                        for (int k = 0; k < ctorInput.length; k++) ctorInput[k] = decode(ctorTypes[k], fields[k]);
                         for (int k = 0; k < methodInput.length; k++) {
-                            methodInput[k] = decode(methodParams[k], fields[ctorInput.length + k]);
+                            methodInput[k] = decode(methodTypes[k], fields[ctorInput.length + k]);
                         }
                     } catch (InvocationTargetException e) {
                         if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {

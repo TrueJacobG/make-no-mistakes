@@ -4188,6 +4188,92 @@ fn an_object_made_of_objects_is_built() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn lists_and_sets_are_passed_in() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Item.java",
+            "package demo; public record Item(String name, int cents) {}",
+        ),
+        (
+            "src/main/java/demo/Cart.java",
+            "package demo; public record Cart(java.util.List<Item> items) {}",
+        ),
+        (
+            "src/main/java/demo/Shop.java",
+            "package demo; import java.util.*; public class Shop { \
+             public static int size(Cart cart) { return cart.items().size() > 2 ? 1 : 0; } \
+             public static boolean editor(Set<String> editors) { return editors.contains(\"A\"); } \
+             public static void add(List<String> names) { names.add(\"x\"); } }",
+        ),
+    ]);
+    let shop = dir.path().join("src/main/java/demo/Shop.java");
+    replace_in(shop.clone(), "> 2", ">= 2");
+    replace_in(shop.clone(), "contains(\"A\")", "contains(\"a\")");
+    // Only what it writes into the list differs.
+    replace_in(shop, "add(\"x\")", "add(\"y\")");
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let mut differing: Vec<_> = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|method| method["status"] == "difference_observed")
+        .map(|method| method["method"].as_str().unwrap().to_owned())
+        .collect();
+    differing.sort();
+    assert_eq!(
+        differing,
+        [
+            "demo.Shop.add(java.util.List)",
+            "demo.Shop.editor(java.util.Set)",
+            "demo.Shop.size(demo.Cart)"
+        ],
+        "{report}"
+    );
+    assert_eq!(report["failed"], 0, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_list_input_is_answered_and_checked_again() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Shop.java",
+        "package demo; public class Shop { \
+         public static int fee(java.util.List<String> names) { return names.size() > 2 ? 0 : 5; } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let questions = report["questions"].as_array().unwrap();
+    let (question, example) = questions
+        .iter()
+        .find_map(|q| {
+            let examples = q["examples"].as_array()?;
+            let example = examples.iter().find(|e| e["input"][0]["list"].is_array())?;
+            Some((q, example))
+        })
+        .unwrap_or_else(|| panic!("{report}"));
+    let names = example["input"][0]["list"].as_array().unwrap().len();
+    let fee = if names > 2 { "0" } else { "5" };
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"questions":[question["id"]],"rule":"Three names or more are free.",
+             "expected":[{"input":example["input"],"returns":{"type":"int","value":fee}}],
+             "origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001"]),
+        "{answered}"
+    );
+    let shop = dir.path().join("src/main/java/demo/Shop.java");
+    replace_in(shop, "? 0 : 5", "? 1 : 6");
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn a_month_is_run_at_the_month_the_code_names() {
     let report = check_box(
         "public static boolean late(java.time.YearMonth m) { return m.getMonthValue() > 6; }",
