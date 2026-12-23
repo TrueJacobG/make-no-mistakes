@@ -92,6 +92,16 @@ fn bytes(value: &Value) -> Option<&Vec<Value>> {
     bytes.iter().all(signed).then_some(bytes)
 }
 
+/// The class of an object as an answer states it: the class and its constructor's arguments, which
+/// may be objects too, down to `depth` of them.
+fn built_class(value: &Value, depth: usize) -> Option<&str> {
+    let object = value.as_object().filter(|o| o.len() == 2)?;
+    let arguments = object.get("arguments")?.as_array()?;
+    let known = |a: &Value| !a.is_object() || depth > 1 && built_class(a, depth - 1).is_some();
+    let class = object.get("object")?.as_str()?;
+    (arguments.len() <= 8 && arguments.iter().all(known)).then_some(class)
+}
+
 /// The value in the one shape that can be compared and run again, if it is of this type.
 fn typed(spec: &str, value: &Value) -> Option<Value> {
     if value.is_null() {
@@ -164,12 +174,7 @@ fn typed(spec: &str, value: &Value) -> Option<Value> {
         }
         // An object is its class and what its constructor was given. The types of those are not
         // recorded, so they are compared as written.
-        _ if value.is_object() => {
-            let built = value.as_object().filter(|o| o.len() == 2)?;
-            let arguments = built.get("arguments")?.as_array()?;
-            let plain = arguments.len() <= 8 && arguments.iter().all(|a| !a.is_object());
-            (built.get("object")? == spec && plain).then(|| value.clone())
-        }
+        _ if value.is_object() => (built_class(value, 3)? == spec).then(|| value.clone()),
         // Anything else MNM can build is an enum, written as the name of a constant.
         _ => {
             let constant = value.as_str().filter(|s| s.len() <= 200 && identifier(s))?;

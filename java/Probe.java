@@ -93,11 +93,23 @@ public final class Probe {
     /** How many values a constructor may take. A method may take four. */
     private static final int MAX_BUILT = 8;
 
+    /** How many objects deep an input may be built. */
+    private static final int MAX_DEPTH = 3;
+
     /**
-     * The constructor that builds an object input. It takes plain values only, so objects are one
-     * level deep. Null when there is none, or when the object's fields could not be read afterwards.
+     * The constructor that builds an object input. It takes plain values, or objects that can be
+     * built with fewer levels, so building always ends. Null when there is none, or when the
+     * object's fields could not be read afterwards.
      */
     private static Constructor<?> builder(Class<?> type) {
+        for (int depth = 1; depth <= MAX_DEPTH; depth++) {
+            Constructor<?> found = builder(type, depth);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static Constructor<?> builder(Class<?> type, int depth) {
         if (!object(type) || Modifier.isAbstract(type.getModifiers())) return null;
         try {
             if (!publiclyAccessible(type) || type.isMemberClass() && !Modifier.isStatic(type.getModifiers())) {
@@ -108,7 +120,8 @@ public final class Probe {
             }
             return Arrays.stream(type.getConstructors())
                     .filter(c -> c.getParameterCount() <= MAX_BUILT && Arrays.stream(c.getParameterTypes())
-                            .allMatch(t -> returns(t) && safeDescriptor(t)))
+                            .allMatch(t -> (returns(t) || depth > 1 && builder(t, depth - 1) != null)
+                                    && safeDescriptor(t)))
                     .min(Comparator.<Constructor<?>>comparingInt(c -> tier(c.getParameterTypes()))
                             .thenComparingInt(Constructor::getParameterCount)
                             .thenComparing(c -> descriptors(c.getParameterTypes())))
@@ -179,10 +192,16 @@ public final class Probe {
         Constructor<?> built = builder(type);
         if (built != null) {
             Class<?>[] params = built.getParameterTypes();
-            String[] parts = params.length == 0 ? new String[0] : field.substring(1).split(";", -1);
-            if (!field.startsWith("o") || parts.length != params.length) throw new IllegalArgumentException();
+            // "o" and the arguments. An object inside another one is "n", the class, then its
+            // arguments in brackets.
+            String open = "n" + type.getName() + "[";
+            boolean named = field.startsWith(open) && field.endsWith("]");
+            if (!named && !field.startsWith("o")) throw new IllegalArgumentException();
+            List<String> parts = parts(
+                    named ? field.substring(open.length(), field.length() - 1) : field.substring(1));
+            if (parts.size() != params.length) throw new IllegalArgumentException();
             Object[] arguments = new Object[params.length];
-            for (int i = 0; i < params.length; i++) arguments[i] = decode(params[i], parts[i]);
+            for (int i = 0; i < params.length; i++) arguments[i] = decode(params[i], parts.get(i));
             return built.newInstance(arguments);
         }
         if (buffer(type)) {
@@ -222,6 +241,24 @@ public final class Probe {
             }
         }
         throw new IllegalArgumentException("Invalid value");
+    }
+
+    /** The values between the ";" that are not inside brackets. */
+    private static List<String> parts(String text) {
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '[') depth++;
+            if (c == ']') depth--;
+            if (c == ';' && depth == 0) {
+                out.add(text.substring(start, i));
+                start = i + 1;
+            }
+        }
+        if (!text.isEmpty()) out.add(text.substring(start));
+        return out;
     }
 
     private static boolean safeFieldLabel(String s) {

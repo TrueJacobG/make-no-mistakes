@@ -420,11 +420,9 @@ fn objects(
     let invalid = "unsupported parameter";
     let parts = spec.strip_suffix(')').and_then(|s| s.split_once('('));
     let (class, inner) = parts.ok_or(invalid)?;
-    // Its constructor takes plain values only.
-    if class.is_empty() || inner.contains(['(', ')', ',']) {
-        return Err(invalid.into());
-    }
-    let built = Cases::plan(&inner.replace(';', ","), ints, longs, lengths, decimals)?;
+    let types = constructor_types(inner).filter(|_| !class.is_empty() && !inner.contains(','));
+    let types = types.ok_or(invalid)?.join(",");
+    let built = Cases::plan(&types, ints, longs, lengths, decimals)?;
     let mut values = built
         .rows
         .into_iter()
@@ -461,6 +459,34 @@ pub fn object_places<'a>(rows: impl IntoIterator<Item = &'a Vec<Value>>) -> BTre
     found
 }
 
+/// How many objects deep an input may be.
+const DEPTH: usize = 3;
+
+/// What an object's constructor takes: the types between the `;` that are not inside another
+/// object's brackets. None when the brackets do not match or nest too deep.
+fn constructor_types(inner: &str) -> Option<Vec<&str>> {
+    let mut types = Vec::new();
+    let (mut depth, mut start) = (0usize, 0);
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.checked_sub(1)?,
+            ';' if depth == 0 => {
+                types.push(&inner[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+        if depth >= DEPTH {
+            return None;
+        }
+    }
+    if !inner.is_empty() {
+        types.push(&inner[start..]);
+    }
+    (depth == 0).then_some(types)
+}
+
 /// The parameter types of a method, without the constants of its enums or what builds its objects.
 pub fn signature(spec: &str) -> String {
     spec.split(',')
@@ -482,8 +508,8 @@ fn signed(bytes: &[Value]) -> impl Iterator<Item = u8> {
     bytes.iter().filter_map(Value::as_i64).map(|n| n as u8)
 }
 
-/// One value as the helper reads it.
-fn encode(data: &mut String, value: &Value) {
+/// One value as the helper reads it. `inside` says that it is part of another object.
+fn encode(data: &mut String, value: &Value, inside: bool) {
     match value {
         Value::Null => data.push('~'),
         Value::String(s) => {
@@ -494,15 +520,25 @@ fn encode(data: &mut String, value: &Value) {
             data.push('b');
             hex(data, signed(bytes));
         }
-        // "o" and the constructor arguments.
+        // "o" and the constructor's arguments. Inside another object it names its class too:
+        // "n", the class, then the arguments in brackets.
         Value::Object(built) if built.contains_key("object") => {
-            data.push('o');
+            if inside {
+                data.push('n');
+                data.push_str(built["object"].as_str().unwrap_or_default());
+                data.push('[');
+            } else {
+                data.push('o');
+            }
             let arguments = built["arguments"].as_array().map(Vec::as_slice);
             for (i, argument) in arguments.unwrap_or_default().iter().enumerate() {
                 if i > 0 {
                     data.push(';');
                 }
-                encode(data, argument);
+                encode(data, argument, true);
+            }
+            if inside {
+                data.push(']');
             }
         }
         Value::Object(buffer) => {
@@ -694,7 +730,7 @@ impl Cases {
                 if i > 0 {
                     data.push(',')
                 }
-                encode(&mut data, v);
+                encode(&mut data, v, false);
             }
             data.push('\n');
         }

@@ -4157,6 +4157,37 @@ fn a_changed_constructor_with_more_than_four_values_is_run() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn an_object_made_of_objects_is_built() {
+    let dir = committed_project(&[
+        (
+            "src/main/java/demo/Book.java",
+            "package demo; public record Book(String title, boolean isNew) {}",
+        ),
+        (
+            "src/main/java/demo/Loan.java",
+            "package demo; public record Loan(Book book, int days) {}",
+        ),
+        (
+            "src/main/java/demo/Desk.java",
+            "package demo; public class Desk { public static int fee(Loan loan) { \
+             return loan.book().isNew() && loan.days() > 7 ? 1 : 0; } }",
+        ),
+    ]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Desk.java"),
+        "> 7",
+        ">= 7",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let witness = &report["methods"][0]["smallest_observed"]["input"][0];
+    assert_eq!(witness["object"], "demo.Loan", "{report}");
+    assert_eq!(witness["arguments"][0]["object"], "demo.Book", "{report}");
+    assert_eq!(witness["arguments"][1], 7, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn a_month_is_run_at_the_month_the_code_names() {
     let report = check_box(
         "public static boolean late(java.time.YearMonth m) { return m.getMonthValue() > 6; }",
