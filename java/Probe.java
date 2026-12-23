@@ -1283,7 +1283,8 @@ public final class Probe {
                 if ((isCtor || isCtorNew && !onConstant) && constructor.getParameterCount() == 0) {
                     throw new IllegalArgumentException();
                 }
-                if (methodParams.length > 4
+                // For a constructor target these are the constructor's own.
+                if (methodParams.length > (isCtor ? MAX_BUILT : 4)
                         || !Arrays.stream(methodParams).allMatch(t -> supports(t) && safeDescriptor(t))) {
                     throw new IllegalArgumentException();
                 }

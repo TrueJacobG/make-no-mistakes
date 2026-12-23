@@ -4061,6 +4061,31 @@ fn constructors_and_records_with_up_to_eight_values_are_built() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn a_changed_constructor_with_more_than_four_values_is_run() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Plan.java",
+        "package demo; public record Plan(String name, int seats, int used, long cents, boolean paused, boolean trial) {\n\
+         public Plan { if (seats > 7) throw new IllegalArgumentException(); } }",
+    )]);
+    replace_in(
+        dir.path().join("src/main/java/demo/Plan.java"),
+        "> 7",
+        ">= 7",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    // The methods called on it report that it threw on one side only, so look at the constructor.
+    let constructor = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|method| method["kind"] == "constructor")
+        .unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(constructor["status"], "difference_observed", "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn a_month_is_run_at_the_month_the_code_names() {
     let report = check_box(
         "public static boolean late(java.time.YearMonth m) { return m.getMonthValue() > 6; }",
