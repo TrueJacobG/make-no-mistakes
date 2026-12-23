@@ -128,7 +128,7 @@ The user chose these from options an agent put to them after a review of the doc
 
 ## Revision on 2026-12-23 · Q78
 
-The user chose this before any scored run, after `questions` on the built study cases could ask about the ticket's main rule in about five of the ten.
+The user chose this before any scored run, after `questions` on the built study cases asked about the ticket's method in about five of the ten, counted by method name. That count was [too generous](../work-plan.md#29-run-the-question-study).
 
 | Question | Outcome and rationale | Detail |
 |---|---|---|
