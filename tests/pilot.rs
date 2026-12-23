@@ -4598,3 +4598,66 @@ fn a_decision_with_earlier_calls_is_saved_and_run_again() {
         "{unreached}"
     );
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_decision_states_what_a_call_changes() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Shelf.java",
+        "package demo; public class Shelf { \
+         public static class Book { private final String id; private boolean lent; \
+           Book(String id) { this.id = id; } } \
+         private final java.util.Map<String, Book> books = new java.util.HashMap<>(); \
+         private final int[] loans = new int[1]; \
+         private final java.util.concurrent.atomic.AtomicInteger seen = \
+           new java.util.concurrent.atomic.AtomicInteger(); \
+         private final Runnable bell = () -> {}; \
+         public void add(String id) { books.put(id, new Book(id)); } \
+         public void lend(String id) { \
+           seen.incrementAndGet(); Book book = books.get(id); \
+           if (book != null && !book.lent) { book.lent = true; loans[0]++; } } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let lend = "demo.Shelf.lend(java.lang.String)";
+    let nothing = serde_json::json!({"type":"void","value":""});
+    let add = serde_json::json!({"method":"add","input":["b1"]});
+    let seen = serde_json::json!({"field":"seen","from":0,"to":1});
+    let lent = serde_json::json!([
+        {"field":"books[\"b1\"].lent","from":false,"to":true},
+        {"field":"loans[0]","from":0,"to":1},
+        seen,
+    ]);
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"method":lend,"rule":"Lending a book marks it lent.",
+             "expected":[
+                {"before":[add],"input":["b1"],"returns":nothing,"changes":lent},
+                {"before":[],"input":["b1"],"returns":nothing,
+                 "changes":[{"field":"seen","from":0,"to":1}]},
+             ],
+             "origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(
+        answered["decisions"][0]["check"]["state"], "satisfied",
+        "{answered}"
+    );
+
+    // Lending that no longer counts the loan is seen, although the call returns nothing.
+    let shelf = dir.path().join("src/main/java/demo/Shelf.java");
+    replace_in(shelf, "loans[0]++;", "");
+    let (_, broken) = run_in("questions", dir.path());
+    assert_eq!(broken["status"], "violated", "{broken}");
+    let observed = &broken["violated"][0]["examples"][0]["observed"][0];
+    assert_eq!(
+        observed["changes"],
+        serde_json::json!([
+            {"field":"books[\"b1\"].lent","from":false,"to":true},
+            {"field":"seen","from":0,"to":1},
+        ]),
+        "{broken}"
+    );
+    // A field that cannot be written is named, so that silence about it means nothing.
+    assert_eq!(observed["unread"], serde_json::json!(["bell"]), "{broken}");
+}

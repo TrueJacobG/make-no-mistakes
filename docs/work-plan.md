@@ -255,7 +255,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
-**Built.** Step 1: an answer can state earlier calls, and a saved decision runs them again.
+**Built.** Steps 1 and 2: an answer can state earlier calls and what the call changes, and a saved decision runs them again. Maps are written in changes only; a returned map is still not asked about.
 
 **Done when**
 

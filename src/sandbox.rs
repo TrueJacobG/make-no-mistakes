@@ -1,4 +1,4 @@
-use crate::{Result, Target};
+use crate::{Result, Target, scenario};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -247,8 +247,30 @@ pub struct Observation {
     pub arguments: BTreeMap<usize, String>,
 }
 
+/// Reads the changed fields a scenario wrote: what each held before and after, in hex, and the
+/// names of those that hold something not written.
+fn changes(raw: &str) -> Result<(Vec<Value>, Vec<Value>)> {
+    let invalid = "invalid observation";
+    if !raw.len().is_multiple_of(4) || !raw.is_ascii() {
+        return Err(invalid.into());
+    }
+    let units = (0..raw.len())
+        .step_by(4)
+        .map(|i| u16::from_str_radix(&raw[i..i + 4], 16))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let written = comparable(serde_json::from_str(&String::from_utf16(&units)?)?);
+    let (Some(before), Some(after), Some(unread)) = (
+        written["before"].as_object(),
+        written["after"].as_object(),
+        written["unread"].as_array(),
+    ) else {
+        return Err(invalid.into());
+    };
+    Ok((scenario::differences(before, after), unread.clone()))
+}
+
 /// Puts a written value into the one shape that compares: a whole number has no fraction, and
-/// the values of a set are in one order.
+/// the values of a set and the entries of a map are in one order.
 pub fn comparable(value: Value) -> Value {
     match value {
         Value::Number(n) => match n.as_f64() {
@@ -258,10 +280,13 @@ pub fn comparable(value: Value) -> Value {
         },
         Value::Array(items) => items.into_iter().map(comparable).collect(),
         Value::Object(map) => {
-            let set = map.len() == 1 && map.contains_key("set");
+            let unordered = ["set", "map"]
+                .into_iter()
+                .find(|key| map.contains_key(*key));
+            let unordered = unordered.filter(|_| map.len() == 1);
             let mut map: serde_json::Map<_, _> =
                 map.into_iter().map(|(k, v)| (k, comparable(v))).collect();
-            if set && let Some(Value::Array(items)) = map.get_mut("set") {
+            if let Some(Value::Array(items)) = unordered.and_then(|key| map.get_mut(key)) {
                 items.sort_by_cached_key(Value::to_string);
             }
             Value::Object(map)
@@ -366,7 +391,7 @@ pub fn parse_observations(
     is_ctor: bool,
     allow_ctor_throw: bool,
 ) -> Result<Vec<Observation>> {
-    let [forward, backward] = passes(data, inputs, with_state, is_ctor, allow_ctor_throw)?;
+    let [forward, backward] = passes(data, inputs, with_state, is_ctor, allow_ctor_throw, false)?;
     if forward != backward {
         return Err("unstable observations across clean JVM runs".into());
     }
@@ -376,7 +401,7 @@ pub fn parse_observations(
 /// What each scenario of a run did. One that answered differently in the other order is left out.
 pub fn parse_scenarios(data: &str, count: usize) -> Result<Vec<Option<Observation>>> {
     let inputs = (0..count as i64).collect::<Vec<_>>();
-    let [forward, backward] = passes(data, &inputs, true, false, true)?;
+    let [forward, backward] = passes(data, &inputs, true, false, true, true)?;
     let same = forward.into_iter().zip(backward);
     Ok(same.map(|(a, b)| (a == b).then_some(a)).collect())
 }
@@ -388,6 +413,7 @@ fn passes(
     with_state: bool,
     is_ctor: bool,
     allow_ctor_throw: bool,
+    scenarios: bool,
 ) -> Result<[Vec<Observation>; 2]> {
     let mut lines = data.lines();
     let mut passes = Vec::new();
@@ -411,6 +437,14 @@ fn passes(
                 .ok_or("missing observation")?
                 .split(':')
                 .collect();
+            let mut altered = None;
+            if let Some(raw) = fields.last().and_then(|field| field.strip_prefix('!')) {
+                if !scenarios || raw.len() > 100_000 {
+                    return Err("invalid observation".into());
+                }
+                altered = Some(changes(raw)?);
+                fields.pop();
+            }
             let mut arguments = BTreeMap::new();
             if let Some(raw) = fields.last().and_then(|field| field.strip_prefix('@')) {
                 for entry in raw.split(',') {
@@ -547,6 +581,13 @@ fn passes(
                     json!({"type":kind,"value":String::from_utf16_lossy(&units),"utf16":raw})
                 }
             };
+            let mut result = result;
+            if let Some((changed, unread)) = altered {
+                result["changes"] = changed.into();
+                if !unread.is_empty() {
+                    result["unread"] = unread.into();
+                }
+            }
             pass.push(Observation {
                 result,
                 state,

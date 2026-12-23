@@ -27,6 +27,10 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 // Only the isolated runner loads project classes. Keep the wire format bounded.
 public final class Probe {
@@ -621,11 +625,12 @@ public final class Probe {
      */
     private static String stated(Object value) {
         StringBuilder out = new StringBuilder();
-        return state(value, out, 0) && out.length() <= MAX_STATED ? out.toString() : null;
+        return state(value, out, 0, false) && out.length() <= MAX_STATED ? out.toString() : null;
     }
 
-    private static boolean state(Object v, StringBuilder out, int depth) {
-        if (depth > 8 || out.length() > MAX_STATED) return false;
+    private static boolean state(Object v, StringBuilder out, int depth, boolean all) {
+        int limit = all ? MAX_ENTRY : MAX_STATED;
+        if (depth > 8 || out.length() > limit) return false;
         if (v == null) {
             out.append("null");
             return true;
@@ -641,23 +646,53 @@ public final class Probe {
         String name = cls.getName();
         if (cls == Double.class || cls == Float.class || cls == String.class || cls == Character.class
                 || cls == BigDecimal.class || cls == BigInteger.class || StateHash.TIME_TYPES.contains(name)) {
-            return quoted(v.toString(), out);
+            return quoted(v.toString(), out, limit);
         }
-        if (v instanceof Enum<?> e) return quoted(e.name(), out);
-        if (cls == Optional.class) return optional(((Optional<?>) v).orElse(null), out, depth);
-        if (v instanceof OptionalInt o) return optional(o.isPresent() ? o.getAsInt() : null, out, depth);
-        if (v instanceof OptionalLong o) return optional(o.isPresent() ? o.getAsLong() : null, out, depth);
-        if (v instanceof OptionalDouble o) return optional(o.isPresent() ? o.getAsDouble() : null, out, depth);
+        if (v instanceof Enum<?> e) return quoted(e.name(), out, limit);
+        // What only a change shows, so that a returned value is written as before.
+        if (all && (v instanceof AtomicInteger || v instanceof AtomicLong || v instanceof AtomicBoolean)) {
+            out.append(v);
+            return true;
+        }
+        if (all && v instanceof AtomicReference<?> held) return part(held.get(), out, depth + 1, all);
+        if (cls == Optional.class) return optional(((Optional<?>) v).orElse(null), out, depth, all);
+        if (v instanceof OptionalInt o) return optional(o.isPresent() ? o.getAsInt() : null, out, depth, all);
+        if (v instanceof OptionalLong o) return optional(o.isPresent() ? o.getAsLong() : null, out, depth, all);
+        if (v instanceof OptionalDouble o) return optional(o.isPresent() ? o.getAsDouble() : null, out, depth, all);
         boolean list = StateHash.ORDERED_LISTS.contains(name);
         if (list || StateHash.ORDERED_SETS.contains(name) || StateHash.UNORDERED_SETS.contains(name)
                 || name.equals("java.util.TreeSet") || name.equals("java.util.RegularEnumSet")
-                || name.equals("java.util.JumboEnumSet")) {
-            out.append(list ? "{\"list\":[" : "{\"set\":[");
+                || name.equals("java.util.JumboEnumSet") || all && name.equals("java.util.ArrayDeque")) {
+            out.append(list || name.equals("java.util.ArrayDeque") ? "{\"list\":[" : "{\"set\":[");
             String between = "";
             for (Object item : (java.util.Collection<?>) v) {
                 out.append(between);
                 between = ",";
-                if (!state(item, out, depth + 1)) return false;
+                if (!part(item, out, depth + 1, all)) return false;
+            }
+            out.append("]}");
+            return true;
+        }
+        if (all && (StateHash.ORDERED_MAPS.contains(name) || StateHash.UNORDERED_MAPS.contains(name)
+                || name.equals("java.util.TreeMap") || name.equals("java.util.EnumMap"))) {
+            out.append("{\"map\":[");
+            String between = "";
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) v).entrySet()) {
+                out.append(between).append('[');
+                between = ",";
+                if (!part(entry.getKey(), out, depth + 1, all)) return false;
+                out.append(',');
+                if (!part(entry.getValue(), out, depth + 1, all)) return false;
+                out.append(']');
+            }
+            out.append("]}");
+            return true;
+        }
+        if (all && cls.isArray()) {
+            out.append("{\"list\":[");
+            for (int i = 0; i < Array.getLength(v); i++) {
+                if (i > 0) out.append(',');
+                if (!part(Array.get(v, i), out, depth + 1, all)) return false;
             }
             out.append("]}");
             return true;
@@ -667,45 +702,52 @@ public final class Probe {
             return false;
         }
         out.append("{\"object\":");
-        if (!quoted(name, out)) return false;
+        if (!quoted(name, out, limit)) return false;
         out.append(",\"fields\":{");
         Set<String> names = new java.util.HashSet<>();
         String between = "";
         for (Class<?> c = cls; c != null && c != Object.class && c != Record.class; c = c.getSuperclass()) {
-            if (c.getModule().isNamed()) return false;
+            if (c.getModule().isNamed()) {
+                if (all) break;
+                return false;
+            }
             for (Field field : c.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers())) continue;
                 // A field of the compiler, or one that hides another of the same name.
-                if (field.isSynthetic() || !names.add(field.getName())) return false;
+                if (field.isSynthetic() || !names.add(field.getName())) {
+                    if (all) continue;
+                    return false;
+                }
                 Object held;
                 try {
                     field.setAccessible(true);
                     held = field.get(v);
                 } catch (RuntimeException | IllegalAccessException e) {
+                    if (all) continue;
                     return false;
                 }
                 out.append(between);
                 between = ",";
-                if (!quoted(field.getName(), out)) return false;
+                if (!quoted(field.getName(), out, limit)) return false;
                 out.append(':');
-                if (!state(held, out, depth + 1)) return false;
+                if (!part(held, out, depth + 1, all)) return false;
             }
         }
         out.append("}}");
         return true;
     }
 
-    private static boolean optional(Object held, StringBuilder out, int depth) {
+    private static boolean optional(Object held, StringBuilder out, int depth, boolean all) {
         out.append("{\"optional\":");
-        if (!state(held, out, depth + 1)) return false;
+        if (!part(held, out, depth + 1, all)) return false;
         out.append('}');
         return true;
     }
 
-    private static boolean quoted(String text, StringBuilder out) {
+    private static boolean quoted(String text, StringBuilder out, int limit) {
         out.append('"');
         for (int i = 0; i < text.length(); i++) {
-            if (out.length() > MAX_STATED) return false;
+            if (out.length() > limit) return false;
             char c = text.charAt(i);
             if (Character.isHighSurrogate(c) && i + 1 < text.length()
                     && Character.isLowSurrogate(text.charAt(i + 1))) {
@@ -722,6 +764,76 @@ public final class Probe {
         }
         out.append('"');
         return true;
+    }
+
+    /** A value inside another. A change shows the rest when one part cannot be written. */
+    private static boolean part(Object value, StringBuilder out, int depth, boolean all) {
+        int mark = out.length();
+        if (state(value, out, depth, all)) return true;
+        if (!all || out.length() > MAX_ENTRY) return false;
+        out.setLength(mark);
+        out.append(UNREAD);
+        return true;
+    }
+
+    /** The longest written field or argument, and all the changes one call shows. */
+    private static final int MAX_ENTRY = 2000;
+    private static final int MAX_CHANGES = 6000;
+    private static final String UNREAD = "{\"unread\":true}";
+
+    /**
+     * The fields of the object a call goes to, and what the call was given, each written on its
+     * own. An argument is named by its place in the input, after "@".
+     */
+    private static Map<String, String> snapshot(Object receiver, Object[] built, Object[] given) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Class<?> c = receiver.getClass(); c != null && !c.getModule().isNamed(); c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                if (out.containsKey(field.getName())) continue;
+                try {
+                    field.setAccessible(true);
+                    out.put(field.getName(), entry(field.get(receiver)));
+                } catch (RuntimeException | IllegalAccessException e) {
+                    out.put(field.getName(), UNREAD);
+                }
+            }
+        }
+        for (int k = 0; k < given.length; k++) out.put("@" + (built.length + k), entry(given[k]));
+        return out;
+    }
+
+    private static String entry(Object value) {
+        StringBuilder out = new StringBuilder();
+        return state(value, out, 0, true) && out.length() <= MAX_ENTRY ? out.toString() : UNREAD;
+    }
+
+    /**
+     * What differs in writing between two snapshots, as they were and are, and the names of the
+     * entries that hold something not written. MNM finds the changed parts.
+     */
+    private static String altered(Map<String, String> before, Map<String, String> after) {
+        StringBuilder was = new StringBuilder();
+        StringBuilder now = new StringBuilder();
+        StringBuilder unread = new StringBuilder();
+        for (Map.Entry<String, String> entry : after.entrySet()) {
+            String old = before.getOrDefault(entry.getKey(), UNREAD);
+            String held = entry.getValue();
+            StringBuilder name = new StringBuilder();
+            if (!quoted(entry.getKey(), name, MAX_ENTRY)) continue;
+            boolean partly = old.contains(UNREAD) || held.contains(UNREAD);
+            boolean changed = !old.equals(held);
+            if (changed && was.length() + now.length() + old.length() + held.length() > MAX_CHANGES) {
+                partly = true;
+                changed = false;
+            }
+            if (partly) unread.append(unread.length() == 0 ? "" : ",").append(name);
+            if (!changed) continue;
+            String between = was.length() == 0 ? "" : ",";
+            was.append(between).append(name).append(':').append(old);
+            now.append(between).append(name).append(':').append(held);
+        }
+        return "{\"before\":{" + was + "},\"after\":{" + now + "},\"unread\":[" + unread + "]}";
     }
 
     /** Deterministic structural SHA-256 hasher that never invokes user code. */
@@ -1620,7 +1732,10 @@ public final class Probe {
                 for (int j = 0; j < rows.length; j++) {
                     int i = reverse ? rows.length - 1 - j : j;
                     // A scenario puts its earlier calls in front, each ended by "|".
-                    String[] segments = rows[i].split("\\|", -1);
+                    // A "+" first asks for what the call changes.
+                    boolean scenario = withState && rows[i].startsWith("+");
+                    String row = scenario ? rows[i].substring(1) : rows[i];
+                    String[] segments = row.split("\\|", -1);
                     int calls = segments.length - 1;
                     String[] fields = segments[calls].split(",", -1);
                     if (totalParams == 0 ? !segments[calls].isEmpty() : fields.length != totalParams) {
@@ -1703,6 +1818,7 @@ public final class Probe {
                     String channel;
                     String value;
                     List<StaticValue> held = staticState(statics);
+                    Map<String, String> was = scenario ? snapshot(receiver, ctorInput, methodInput) : null;
                     try {
                         Object result = method.invoke(receiver, methodInput);
                         channel = type == void.class ? "void" : result == null ? "null"
@@ -1732,6 +1848,10 @@ public final class Probe {
                             + encodeText(value, channel.equals("object") ? 512 + 1 + MAX_STATED : 512)
                             + (withState ? ":" + stateDigests(receiver, slots, ctorInput, methodInput) : "")
                             + changes;
+                    if (scenario) {
+                        String altered = altered(was, snapshot(receiver, ctorInput, methodInput));
+                        line += ":!" + encodeText(altered, 4 * MAX_CHANGES);
+                    }
                     writeLine(report, written, line);
                 }
                 report.flush();

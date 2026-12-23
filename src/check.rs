@@ -514,7 +514,8 @@ pub(crate) fn run_rows(
     let mut plan = String::new();
     for (id, (key, rows)) in groups.iter().enumerate() {
         let found = listed.get(*key).ok_or("missing execution target")?;
-        let wire = rows.iter().map(|row| format!("{row}\n"));
+        // The "+" asks the helper for what each call changes.
+        let wire = rows.iter().map(|row| format!("+{row}\n"));
         std::fs::write(path.join(format!("cases-{id}")), wire.collect::<String>())?;
         let (mode, ctor_sig, _, method_sig) = called(found);
         plan.push_str(&format!(
