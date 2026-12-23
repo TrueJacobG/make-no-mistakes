@@ -3973,6 +3973,55 @@ fn listing_an_enum_does_not_run_its_initializer() {
 
 #[test]
 #[ignore = "requires the local Docker image"]
+fn returned_lists_and_optionals_are_compared_by_what_they_hold() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Box.java",
+        "package demo; import java.util.*; public class Box {\n\
+         private final List<String> items = new ArrayList<>(List.of(\"a\"));\n\
+         public static List<Integer> upTo(int n) { List<Integer> all = new ArrayList<>(); for (int i = 0; i < n && i < 5; i++) all.add(i); return all; }\n\
+         public static Optional<String> label(int n) { return n > 10 ? Optional.of(\"big\") : Optional.empty(); }\n\
+         public List<String> items() { return new ArrayList<>(items); }\n\
+         public static List<String> one(int n) { return List.of(\"a\"); } }",
+    )]);
+    let source = dir.path().join("src/main/java/demo/Box.java");
+    replace_in(source.clone(), "i < 5", "i <= 5");
+    replace_in(source.clone(), "n > 10", "n >= 10");
+    // Handing out the list itself lets a caller change the box.
+    replace_in(
+        source.clone(),
+        "return new ArrayList<>(items);",
+        "return items;",
+    );
+    // The same list, made another way.
+    replace_in(
+        source,
+        "return List.of(\"a\"); }",
+        "return java.util.stream.Stream.of(\"a\").toList(); }",
+    );
+    let report = check_in(dir.path(), &[]).1;
+    assert_eq!(report["status"], "difference_observed", "{report}");
+    let mut differing: Vec<_> = report["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|method| method["status"] == "difference_observed")
+        .map(|method| method["method"].as_str().unwrap().to_owned())
+        .collect();
+    differing.sort();
+    assert_eq!(
+        differing,
+        [
+            "demo.Box.items()",
+            "demo.Box.label(int)",
+            "demo.Box.upTo(int)"
+        ],
+        "{report}"
+    );
+    assert_eq!(report["failed"], 0, "{report}");
+}
+
+#[test]
+#[ignore = "requires the local Docker image"]
 fn constructors_and_records_with_up_to_eight_values_are_built() {
     let dir = committed_project(&[
         (

@@ -201,9 +201,9 @@ a skipped member lists every reason that applies:
 
 only changes to methods and constructors are listed. changed fields and other declarations are in `unverified_changes`, and so is every member here that isn't `compared`. methods inside an enum constant's body, or inside an anonymous class in a field initializer, count as part of their class's declarations. without a reference the list is empty, and when a run fails there is no list.
 
-### returned objects
+### returned objects, lists and optionals
 
-when a method returns an object of a class from your code or a library, mnm compares what its fields hold, private ones included, without calling its methods. a difference shows the class name and a short digest of the contents, never the field values. the method is `inconclusive` when the object can't be read, like a lambda, an anonymous class or a `File` inside, or when a class inside it declares other fields than before. JDK types returned directly, like `Object`, lists and arrays, are still skipped.
+when a method returns an object of a class from your code or a library, mnm compares what its fields hold, private ones included, without calling its methods. a difference shows the class name and a short digest of the contents, never the field values. the method is `inconclusive` when the object can't be read, like a lambda, an anonymous class or a `File` inside, or when a class inside it declares other fields than before. a returned `List`, `Set`, `Map`, `Collection` or `Optional` is compared by what it holds and by its kind, so a list you can no longer add to is a difference. handing out the list the object keeps differs from handing out a copy, except when a static field keeps it. other JDK types returned directly, like `Object` and arrays, are still skipped.
 
 ### built objects
 
