@@ -1,6 +1,95 @@
 {
-  "key_sha256": "e8b6e37217800483794991b9371b63b643c9f0f5c72544cff69755cbd683dfd2",
+  "key_sha256": "fe87e661ed40d4ee6e78550280f9b759b324832d28333466394e77432578266a",
   "cases": [
+    {
+      "name": "auction-bids",
+      "ticket": "cases/auction-bids/ticket.md",
+      "documents": ["cases/auction-bids/documents/house-rules.md"],
+      "project": "cases/auction-bids/project",
+      "commits": null
+    },
+    {
+      "name": "cart-merge",
+      "ticket": "cases/cart-merge/ticket.md",
+      "documents": [],
+      "project": "cases/cart-merge/project",
+      "commits": null
+    },
+    {
+      "name": "daily-digest",
+      "ticket": "cases/daily-digest/ticket.md",
+      "documents": [],
+      "project": "cases/daily-digest/project",
+      "commits": null
+    },
+    {
+      "name": "delivery-fee",
+      "ticket": "cases/delivery-fee/ticket.md",
+      "documents": [],
+      "project": "cases/delivery-fee/project",
+      "commits": null
+    },
+    {
+      "name": "document-sharing",
+      "ticket": "cases/document-sharing/ticket.md",
+      "documents": [],
+      "project": "cases/document-sharing/project",
+      "commits": null
+    },
+    {
+      "name": "gift-cards",
+      "ticket": "cases/gift-cards/ticket.md",
+      "documents": ["cases/gift-cards/documents/finance-notes.md"],
+      "project": "cases/gift-cards/project",
+      "commits": null
+    },
+    {
+      "name": "leave-request",
+      "ticket": "cases/leave-request/ticket.md",
+      "documents": ["cases/leave-request/documents/handbook.md"],
+      "project": "cases/leave-request/project",
+      "commits": null
+    },
+    {
+      "name": "order-cancel",
+      "ticket": "cases/order-cancel/ticket.md",
+      "documents": [],
+      "project": "cases/order-cancel/project",
+      "commits": null
+    },
+    {
+      "name": "repair-queue",
+      "ticket": "cases/repair-queue/ticket.md",
+      "documents": [],
+      "project": "cases/repair-queue/project",
+      "commits": null
+    },
+    {
+      "name": "shift-swap",
+      "ticket": "cases/shift-swap/ticket.md",
+      "documents": [],
+      "project": "cases/shift-swap/project",
+      "commits": null
+    }
+  ],
+  "rehearsals": [
+    {
+      "name": "parking-fee",
+      "ticket": "cases/parking-fee/ticket.md",
+      "documents": [],
+      "project": "cases/parking-fee/project",
+      "commits": null
+    },
+    {
+      "name": "room-booking",
+      "ticket": "cases/room-booking/ticket.md",
+      "documents": [],
+      "project": "cases/room-booking/project",
+      "commits": null
+    }
+  ],
+  "development_key_sha256": "e8b6e37217800483794991b9371b63b643c9f0f5c72544cff69755cbd683dfd2",
+  "development": [
     {
       "name": "bill-split",
       "ticket": "cases/bill-split/ticket.md",
@@ -69,22 +158,6 @@
       "ticket": "cases/ticket-reopen/ticket.md",
       "documents": ["cases/ticket-reopen/documents/support-agreement.md"],
       "project": "cases/ticket-reopen/project",
-      "commits": null
-    }
-  ],
-  "rehearsals": [
-    {
-      "name": "parking-fee",
-      "ticket": "cases/parking-fee/ticket.md",
-      "documents": [],
-      "project": "cases/parking-fee/project",
-      "commits": null
-    },
-    {
-      "name": "room-booking",
-      "ticket": "cases/room-booking/ticket.md",
-      "documents": [],
-      "project": "cases/room-booking/project",
       "commits": null
     }
   ]
