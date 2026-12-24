@@ -118,7 +118,7 @@ Go through those questions. Drop what the ticket or a document answers, join tho
 
 ## Prompt: what to ask
 
-Written after the results, to lower the noise. No scored run got it.
+Written after the results, to lower the noise. No scored run got it, and it was [not adopted](summary.md#trying-to-lower-the-noise).
 
 ```text
 What to ask. The person who wrote the ticket has little time. Ask about what the code does when the feature is used: where someone loses money, data or access, gets something twice, not at all or when they should not, or can do something the author would likely forbid. Do not ask about wording, formats, schedules, settings, extra notices or further features that the ticket does not mention, unless one of those harms follows. When in doubt whether the author would care, leave it out.
@@ -126,7 +126,7 @@ What to ask. The person who wrote the ticket has little time. Ask about what the
 
 ## Prompt: what to ask, second try
 
-The first rule dropped questions about unusual inputs along with the noise. Written knowing what was rejected and what was lost, so it fits these ten cases more than any others. No scored run got it.
+The first rule dropped questions about unusual inputs along with the noise. Written knowing what was rejected and what was lost, so it fits these ten cases more than any others. No scored run got it, and it was not adopted either.
 
 ```text
 What to ask. The person who wrote the ticket has little time. Always keep a question about an input or a sequence of actions that can really happen and that the ticket does not settle: the same thing done twice, values in the wrong order, a value on a limit or just past it, something that changed or disappeared in the meantime, a step that fails halfway. Drop questions about what the ticket never brings up: wording and formats, times of day and schedules, settings, extra notices, approvals and further features.
