@@ -158,7 +158,7 @@ Some behavior needs a few calls first: there is nothing to delete in a new comme
 ```
 
 - The method must be an instance method MNM can call. An enum constant cannot have earlier calls.
-- `before` lists up to 32 public methods, called in order on the same new object. `"on": 0` calls one on the object given as the constructor's first argument instead. A method name is enough unless two methods take the values; then give the types, as in `"add(demo.Dinner)"`.
+- `before` lists up to 32 public methods, called in order on the same new object. `"on": 0` calls one on the object given as the constructor's first argument instead, and `"on": {"from": 0}` on what the first earlier call returned (Q80). A method name is enough unless two methods take the values; then give the types, as in `"add(demo.Dinner)"`.
 - `{"from": 0}` is what the first earlier call returned, and `{"from": 0, "field": "id"}` is a field of it. An `Optional` is opened. Only values after the constructor's can use them.
 - An answer that names no question gives a `method` instead, and every example in it has `before`. An answer to a question can add such examples, and still needs one plain input of each question it names.
 - Each scenario is run twice, in two orders. A new one that cannot be run is refused with the reason, so a mistake is not saved. A saved one that cannot be run any more, for example because an earlier call now throws or it answers differently each time, is listed in `decisions_not_checked`.
@@ -197,7 +197,7 @@ A scenario also sees what the call it is about changed, so a method that returns
 
 An example is what an answer needs: copy it into `expected`, without `unread`.
 
-- Each method gets up to 96 scenarios, some with no earlier call and the rest with one to four. Earlier calls are public methods of the same class, or of a class its constructor takes. `equals`, `hashCode` and `toString` are left out.
+- Each method gets up to 96 scenarios, some with no earlier call and the rest with one to four. Earlier calls are public methods of the same class, of a class its constructor takes, or of a class that one of those returns, called on what it returned. MNM must be able to construct that class too. `equals`, `hashCode` and `toString` are left out.
 - Values come from a small pool, so that they meet: two texts, now and then the name of an enum constant of the project, a few numbers including those in the code, the enum constants and times close together. Often a value is one an earlier call returned, or a field of it.
 - An earlier call that changed no field is taken out, unless something uses what it returned, and the shorter scenario is run again. Every scenario shown was run exactly as written.
 - One question covers one method and one outcome: what the call returns or throws, and which fields change and how. Numbers count by their sign, a text as empty or not, a list, set or map by whether it grew or shrank, and constants and true or false as they are. It shows up to four examples whose values relate differently, shortest first.

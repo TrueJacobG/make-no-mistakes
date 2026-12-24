@@ -4875,3 +4875,60 @@ fn a_code_that_is_an_enum_name_is_tried() {
         "{report}"
     );
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_call_on_a_returned_object_is_asked_about() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Desk.java",
+        "package demo; public class Desk { \
+         public static final class Ticket { \
+           private boolean done; \
+           public Ticket(int number) {} \
+           public void resolve() { done = true; } } \
+         private final java.util.List<Ticket> all = new java.util.ArrayList<>(); \
+         public Ticket open() { Ticket made = new Ticket(all.size()); all.add(made); return made; } \
+         public int finished() { int n = 0; for (Ticket t : all) if (t.done) n++; return n; } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let resolved = report["questions"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{report}"))
+        .iter()
+        .filter(|q| q["class"] == "after_calls")
+        .filter(|q| {
+            q["method"]
+                .as_str()
+                .unwrap()
+                .starts_with("demo.Desk.finished")
+        })
+        .find(|q| {
+            q["examples"][0]["before"]
+                .as_array()
+                .is_some_and(|calls| calls.iter().any(|c| c["method"] == "resolve"))
+        })
+        .unwrap_or_else(|| panic!("{report}"))
+        .clone();
+    let example = &resolved["examples"][0];
+    let calls = example["before"].as_array().unwrap();
+    let resolve = calls.iter().find(|c| c["method"] == "resolve").unwrap();
+    assert!(resolve["on"]["from"].is_u64(), "{resolved}");
+
+    // The calls run again when the answer is saved, and a change of the rule violates it.
+    let mut expected = example.clone();
+    expected.as_object_mut().unwrap().remove("unread");
+    let answered = answer_in(
+        dir.path(),
+        &serde_json::json!({"snapshot":report["snapshot"],"answers":[
+            {"questions":[resolved["id"]],"rule":"A resolved ticket counts as finished.",
+             "expected":[expected],"origin":{"kind":"user"}},
+        ]}),
+    );
+    assert_eq!(answered["counts"]["decided_by_user"], 1, "{answered}");
+    assert_eq!(answered["counts"]["violated"], 0, "{answered}");
+    let path = dir.path().join("src/main/java/demo/Desk.java");
+    let source = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, source.replace("if (t.done) n++", "if (false) n++")).unwrap();
+    let broken = questions_in(dir.path(), &[], None);
+    assert_eq!(broken["counts"]["violated"], 1, "{broken}");
+}

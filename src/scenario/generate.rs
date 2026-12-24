@@ -85,10 +85,20 @@ enum Kind {
     Object(String),
 }
 
+/// What a call goes to.
+#[derive(Clone, PartialEq)]
+enum On {
+    /// The object asked about.
+    Itself,
+    /// An argument of its constructor, by place.
+    Argument(usize),
+    /// An object of this class that an earlier call returned.
+    Returned(String),
+}
+
 /// A method that can be called before the one asked about.
 struct Callee<'a> {
-    /// The constructor argument it is called on, or the object itself.
-    on: Option<usize>,
+    on: On,
     name: String,
     params: Vec<&'a str>,
     gives: Vec<Given>,
@@ -236,15 +246,41 @@ impl Maker<'_> {
         let mut before = Vec::new();
         let mut earlier = Vec::new();
         for made in 0..calls {
-            let callee = &callees[self.rng.below(callees.len())];
+            // The calls made so far that returned an object of a class.
+            let returned = |class: &str| {
+                let fits = |(_, given): &&(usize, Given)| {
+                    given.field.is_none() && matches!(&given.kind, Kind::Object(of) if of == class)
+                };
+                let made = earlier.iter().filter(fits).map(|(call, _)| *call);
+                made.collect::<Vec<usize>>()
+            };
+            let possible = callees
+                .iter()
+                .filter(|c| match &c.on {
+                    On::Returned(class) => !returned(class).is_empty(),
+                    _ => true,
+                })
+                .collect::<Vec<_>>();
+            if possible.is_empty() {
+                return Err("no method can be called first".into());
+            }
+            let callee = possible[self.rng.below(possible.len())];
+            let on = match &callee.on {
+                On::Itself => None,
+                On::Argument(at) => Some(json!(at)),
+                On::Returned(class) => {
+                    let of = returned(class);
+                    Some(json!({"from":of[self.rng.below(of.len())]}))
+                }
+            };
             let input = callee
                 .params
                 .iter()
                 .map(|spec| self.value(spec, &earlier))
                 .collect::<Result<Vec<_>>>()?;
             let mut call = json!({"method":callee.name,"input":input});
-            if let Some(on) = callee.on {
-                call["on"] = on.into();
+            if let Some(on) = on {
+                call["on"] = on;
             }
             before.push(call);
             earlier.extend(callee.gives.iter().map(|g| (made, g.clone())));
@@ -257,28 +293,28 @@ impl Maker<'_> {
     }
 }
 
-/// The public methods a scenario can call first: those of the object, and those of the objects its
-/// constructor was given.
+/// The public methods a scenario can call first: those of the object, those of the objects its
+/// constructor was given, and those of the objects that these return.
 fn callees<'a>(
     listed: &'a BTreeMap<String, check::Listed>,
     of: &check::Listed,
     records: &BTreeMap<String, Value>,
 ) -> Vec<Callee<'a>> {
     let (module, class) = of.class();
-    let mut classes = vec![(None, class.to_owned())];
+    // The object, and what its constructor was given.
+    let mut classes = vec![(On::Itself, class.to_owned())];
     for (at, spec) in of.specs().1.into_iter().enumerate() {
         if let Some((class, _)) = built(spec) {
-            classes.push((Some(at), class.to_owned()));
+            classes.push((On::Argument(at), class.to_owned()));
         }
     }
-    let mut found = Vec::new();
-    for (on, class) in classes {
+    let methods_of = |on: &On, class: &str| {
         let methods = listed
             .iter()
-            .filter(|(_, l)| l.takes_earlier_calls() && l.class() == (module, class.as_str()))
+            .filter(|(_, l)| l.takes_earlier_calls() && l.class() == (module, class))
             .filter(|(_, l)| !PLAIN.contains(&l.method()))
             .collect::<Vec<_>>();
-        for (key, method) in &methods {
+        let callee = |(key, method): &(&String, &'a check::Listed)| {
             let shared = methods
                 .iter()
                 .filter(|(_, l)| l.method() == method.method());
@@ -288,13 +324,30 @@ fn callees<'a>(
             } else {
                 method.method().to_owned()
             };
-            found.push(Callee {
-                on,
+            Callee {
+                on: on.clone(),
                 name,
                 params: method.specs().0,
                 gives: gives(records.get(*key)),
-            });
+            }
+        };
+        methods.iter().map(callee).collect::<Vec<_>>()
+    };
+    let mut found = classes
+        .iter()
+        .flat_map(|(on, class)| methods_of(on, class))
+        .collect::<Vec<_>>();
+    // What those return is looked at once, not what their own methods return.
+    let mut returned = Vec::new();
+    for given in found.iter().flat_map(|c| &c.gives) {
+        if let (None, Kind::Object(class)) = (&given.field, &given.kind)
+            && !returned.contains(class)
+        {
+            returned.push(class.clone());
         }
+    }
+    for class in returned {
+        found.extend(methods_of(&On::Returned(class.clone()), &class));
     }
     found
 }
@@ -334,7 +387,10 @@ fn shortened(scenario: &Value, idle: &[u64]) -> Option<Value> {
     let calls = scenario["before"].as_array()?;
     let mut used = BTreeSet::new();
     referred(&scenario["input"], &mut used);
-    calls.iter().for_each(|c| referred(&c["input"], &mut used));
+    for call in calls {
+        referred(&call["input"], &mut used);
+        referred(&call["on"], &mut used);
+    }
     let dropped = idle
         .iter()
         .filter(|n| !used.contains(n))

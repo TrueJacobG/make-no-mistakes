@@ -103,9 +103,15 @@ fn earlier_calls(calls: &Value, constructor_parameters: usize) -> Result<Vec<Val
                 "an earlier call names a method, with its types if the name is not enough".into(),
             );
         }
-        let on = call.get("on").map(Value::as_u64);
-        if on.is_some_and(|on| on.is_none_or(|n| n >= constructor_parameters as u64)) {
-            return Err("on is the place of a constructor argument, counted from 0".into());
+        let elsewhere = call.get("on").is_some_and(|on| {
+            let place = on
+                .as_u64()
+                .is_some_and(|n| n < constructor_parameters as u64);
+            let returned = on.get("from").is_some() && refers_back(on, made);
+            !place && !returned
+        });
+        if elsewhere {
+            return Err("on is the place of a constructor argument, counted from 0, or what an earlier call returned".into());
         }
         let given = |v: &Value| {
             refers_back(v, made)

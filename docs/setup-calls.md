@@ -23,7 +23,7 @@ The agent turns that into: “A member can delete another member's comment. Is t
 
 A **scenario** is an object, a few earlier calls and then the call that is asked about.
 
-1. **Earlier calls** go to the object, or to an object it was given, such as the book of dinners a bill splitter reads. At most four, using public methods of those classes.
+1. **Earlier calls** go to the object, to an object it was given, such as the book of dinners a bill splitter reads, or to an object an earlier call returned (Q80). At most four, using public methods of those classes.
 2. **Values meet.** One scenario draws from a small pool: two ids, every enum constant, a few times close together, and numbers from the code. What an earlier call returned, or a field of it, can be an argument, such as the id of the comment just posted.
 3. **Only calls that matter are kept.** An earlier call that changes no field is dropped. MNM already takes the digests this needs. A scenario whose earlier call throws is dropped and counted.
 4. **What is observed** is the result or exception, and the fields that changed. This needs maps in written values, which [returned values](question-records.md#returned-values) do not have yet.
@@ -61,7 +61,7 @@ It says how many scenarios ran and how many were dropped. It lists a method that
 ## Not solved by this
 
 - Values that do not differ where a rule needs them to. In the dry run every date in the late fee build was the same day, so the fee was always zero. Earlier calls help only when a call creates the object, such as `lend` before `giveBack`.
-- Text the program recognizes, such as a promo code. MNM does not try text from the code. That is a separate small change.
+- Text the program recognizes, such as a promo code. MNM does not try text from the code. That is a separate small change. Names of enum constants are now tried (Q80), text literals still are not.
 - A method with more than four parameters. Also separate.
 
 ## The other way
@@ -105,3 +105,13 @@ Checked on 2026-12-24 at commit `ffcbc8a`, with a release build of `mnm question
 | `offboarding` | No | No document moves. The accounts, roles and owner did not line up. |
 
 The reports hold 56 to 276 questions each, so a rule that shows is also easy to miss. The reports are not committed.
+
+## After the stop rule
+
+The user chose to add three things and to check the same ten builds once more (Q80):
+
+- Names of enum constants as text, so that a promo code can be typed. Built.
+- Calls on an object that an earlier call returned, so that a ticket just opened can be resolved. Built.
+- Methods of up to eight values. Not built yet.
+
+A pass would be weaker evidence, since MNM is now changed against these builds.

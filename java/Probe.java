@@ -341,18 +341,23 @@ public final class Probe {
 
     /**
      * Makes the earlier calls of a scenario, each "on=name=types=arguments", and returns what they
-     * returned. "on" is "-" for the object itself, or the place of a constructor argument. Types of
-     * "?" leave the method to its name and values.
+     * returned. "on" is "-" for the object itself, the place of a constructor argument, or "r" for
+     * what an earlier call returned, written like such a value. Types of "?" leave the method to its
+     * name and values.
      */
     private static List<Object> earlierCalls(String[] calls, int count, Object receiver, Object[] built,
             List<Integer> idle) throws Exception {
         List<Object> results = new ArrayList<>();
         for (int n = 0; n < count; n++) {
-            Map<String, String> held = snapshot(receiver, new Object[0], built);
+            // A call on a returned object may change only that object, which is no call to drop.
+            Object[] returned = results.toArray();
+            Map<String, String> held = snapshot(receiver, returned, built);
             String[] call = calls[n].split("=", -1);
             if (call.length != 4) throw new IllegalArgumentException();
             String name = "earlier call " + (n + 1) + " (" + call[1] + ")";
-            Object target = call[0].equals("-") ? receiver : built[Integer.parseInt(call[0])];
+            Object target = call[0].equals("-") ? receiver
+                    : call[0].startsWith("r") ? referenced(Object.class, call[0], results)
+                    : built[Integer.parseInt(call[0])];
             if (target == null) throw new Unreached(name + " has no object to go to");
             String[] values = call[3].isEmpty() ? new String[0] : call[3].split(",", -1);
             Method found = null;
@@ -381,15 +386,17 @@ public final class Probe {
             }
             if (found == null) throw new Unreached(name + ": " + refused);
             found.setAccessible(true);
+            Object made;
             try {
-                results.add(found.invoke(target, arguments));
+                made = found.invoke(target, arguments);
             } catch (InvocationTargetException e) {
                 if (e.getCause() instanceof LinkageError && !(e.getCause() instanceof ExceptionInInitializerError)) {
                     throw e;
                 }
                 throw new Unreached(name + " threw " + e.getCause().getClass().getName());
             }
-            if (held.equals(snapshot(receiver, new Object[0], built))) idle.add(n);
+            if (held.equals(snapshot(receiver, returned, built))) idle.add(n);
+            results.add(made);
         }
         return results;
     }
