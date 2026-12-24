@@ -210,6 +210,9 @@ def review(options):
         shutil.copyfile(report, project / "scratch" / "mnm-report.json")
         text += "\n\n" + prompt("with MNM", {"mnm": str(options.mnm)})
         commands.append(f"{options.mnm} questions")
+    elif options.arm == "C":
+        # The control: B's second pass without MNM.
+        text += "\n\n" + prompt("second pass without MNM", {})
     agent(project.parent, text, options, schema=ITEMS, commands=commands)
     print(project.parent / "result.json")
 
@@ -224,9 +227,10 @@ def key_section(key, name):
 
 def judge(options):
     case = options.work / options.name
-    runs = sorted(path for path in case.iterdir() if path.name[:1] in "AB" and (path / "result.json").exists())
-    if len(runs) != 6 and not options.partial:
-        sys.exit(f"{len(runs)} of 6 runs finished. Use --partial only for a rehearsal.")
+    runs = sorted(path for path in case.iterdir()
+                  if path.name[:1] in options.arms and (path / "result.json").exists())
+    if len(runs) != 3 * len(options.arms) and not options.partial:
+        sys.exit(f"{len(runs)} of {3 * len(options.arms)} runs finished. Use --partial only for a rehearsal.")
     letters = random.SystemRandom().sample(string.ascii_uppercase, len(runs))
     findings, origin = [], {}
     for letter, path in zip(letters, runs):
@@ -256,7 +260,7 @@ def main():
         one.set_defaults(step_function=step)
         one.add_argument("name")
         if step is review:
-            one.add_argument("arm", choices=["A", "B"])
+            one.add_argument("arm", choices=["A", "B", "C"])
             one.add_argument("run", type=int, choices=[1, 2, 3])
         one.add_argument("--work", type=pathlib.Path, required=True)
         if step in (build, review):
@@ -274,6 +278,7 @@ def main():
                              help="a folder those instructions need, which every role may read and not edit")
         if step is judge:
             one.add_argument("--partial", action="store_true")
+            one.add_argument("--arms", choices=["AB", "ABC"], default="AB")
     options = parser.parse_args()
     options.work = options.work.expanduser().resolve()
     if options.step_function is not observe:

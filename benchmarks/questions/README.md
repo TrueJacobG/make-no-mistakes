@@ -86,6 +86,16 @@ Set before any case was written. One change since: on 2026-12-22, before any sco
 
 Ten cases show whether to go on. They do not show how well MNM works in general.
 
+## Control arm C
+
+Added on 2026-12-24, after the results of A and B were known, with the user's yes. It asks whether B's lead came from MNM, or from being asked to take a second pass.
+
+- C gets what A gets, and B's second pass [without MNM](prompts.md#prompt-second-pass-without-mnm). Three runs a case on the same builder commits, with the same model, settings and limits.
+- C also cannot read the folders of the earlier runs, which hold the key.
+- A new judge sorts the findings of all nine runs of a case together, without knowing the arms. A and B keep their published verdicts. The new judging gives C's findings their verdicts and matches them to the published gaps.
+- A gap counts as found as before, by two of three runs, and useful means as before. A decision the user already answered keeps that answer. A new decision of C that the key does not cover is not judged: it is listed apart, and C's noise share is given as a range.
+- Read, fixed before the first run of C: MNM is shown to add something if B finds at least 3 useful gaps that C does not, and more than C finds that B does not. Otherwise the lead is not shown to come from MNM.
+
 ## Files to produce
 
 | File | Content |
