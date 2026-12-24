@@ -33,12 +33,12 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | [2.4 Recheck decisions](#24-recheck-decisions) | done | 2.3 |
 | [2.5 Check the protecting test](#25-check-the-protecting-test) | done | 2.3 |
 | [2.6 Questions for a branch](#26-questions-for-a-branch) | done | 2.4 |
-| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | waiting | 2.9 |
+| [2.7 Prove the loop end to end](#27-prove-the-loop-end-to-end) | ready | 2.9 |
 | [2.8 Write the study cases](#28-write-the-study-cases) | done | Nothing |
-| [2.9 Run the question study](#29-run-the-question-study) | ready | 2.8 |
+| [2.9 Run the question study](#29-run-the-question-study) | done | 2.8 |
 | [2.10 Count methods in real applications](#210-count-methods-in-real-applications) | done | Nothing |
-| [2.11 One answer for a whole project](#211-one-answer-for-a-whole-project) | waiting | 2.9 |
-| [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | 2.9 |
+| [2.11 One answer for a whole project](#211-one-answer-for-a-whole-project) | ready | 2.9 |
+| [3.x Normal Java code](#step-3-normal-java-code) | paused (Q71) | a passing study |
 | [`mnm estimate-audit`](#estimate-an-audit) | waiting | 2.7 |
 | `byte[]` and `ByteBuffer` parameters | done | [Pull request 15](https://github.com/TrueJacobG/make-no-mistakes/pull/15) |
 
@@ -210,9 +210,9 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The key is stored outside the repository, and its SHA-256 is committed.
 - `prompts.md` holds the prompts for each role, tried on the two rehearsals.
 
-**Built.** The [cases](../benchmarks/questions/cases.json), the [prompts](../benchmarks/questions/prompts.md) and a runner, `benchmarks/questions/run.py`. No scored case has run.
+**Built.** The [cases](../benchmarks/questions/cases.json), the [prompts](../benchmarks/questions/prompts.md) and a runner, `benchmarks/questions/run.py`.
 
-The first ten cases became examples to develop against, because MNM was changed against their builds before any scored run. Ten new cases and a new key replaced them on 2026-12-24, and the user approved both. Their starting projects compile and pass their tests with `javac` and the JUnit jar in a container without a network. They have not been built by a builder or run with MNM.
+The first ten cases became examples to develop against, because MNM was changed against their builds before any scored run. Ten new cases and a new key replaced them on 2026-12-24, and the user approved both. Their starting projects compile and pass their tests with `javac` and the JUnit jar in a container without a network. Task 2.9 then ran them.
 
 ### 2.9 Run the question study
 
@@ -227,6 +227,8 @@ The first ten cases became examples to develop against, because MNM was changed 
 - Results, the key and the summary are published, including misses and cases MNM could not run.
 - The summary names the row of the [decision table](../benchmarks/questions/README.md#what-the-result-decides) that applies.
 - The roadmap and the status of step 3 here follow that row.
+
+**Result.** Run on 2026-12-24. The [result](../benchmarks/questions/summary.md) is that the loop finds things but costs too much: MNM's arm found 12 gaps the plain agent did not, and 29% of its items were noise, over the limit of 20%. So the questions are to be improved and the study repeated with ten new cases. About half of the lead points to methods MNM never ran, so a second pass without MNM may explain part of it.
 
 ### 2.10 Count methods in real applications
 
@@ -257,7 +259,7 @@ The first ten cases became examples to develop against, because MNM was changed 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
-**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. The [second check](setup-calls.md#the-second-check) passed with seven of ten, which is weaker evidence because MNM was changed against those builds. New study cases are next, and the user approves them first.
+**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. The [second check](setup-calls.md#the-second-check) passed with seven of ten, which is weaker evidence because MNM was changed against those builds. The study then got new cases, which the user approved ([task 2.9](#29-run-the-question-study)).
 
 **Done when**
 
@@ -266,7 +268,7 @@ The first ten cases became examples to develop against, because MNM was changed 
 
 ## Step 3: normal Java code
 
-**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs, the returned values and the earlier calls, with the three things of Q80, are the last support added before it runs (Q75, Q78, Q79, Q80).
+**Paused** (Q71). The [result](../benchmarks/questions/summary.md) is that the loop finds things but costs too much, so step 3 does not continue yet. A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs, the returned values and the earlier calls, with the three things of Q80, are the last support added before it runs (Q75, Q78, Q79, Q80).
 
 Two things the reach results show beyond their summary:
 
