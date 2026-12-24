@@ -6,7 +6,7 @@
 
 B found 12 gaps that A did not, and A found none that B did not. But 29% of B's items were noise, and the limit is 20%.
 
-Read the lead with care: about half of it points to methods MNM [never ran](#how-much-of-the-lead-is-mnm).
+A [control run afterwards](#how-much-of-the-lead-is-mnm) says most of the lead is MNM's: the same second pass without MNM found 23 useful gaps, against 31 with it.
 
 ## Totals
 
@@ -47,11 +47,23 @@ It ran the main behavior the ticket added in 7 cases, part of it in 2 (`gift-car
 
 ## How much of the lead is MNM
 
-The study cannot say. B got MNM's report, and also a prompt that asked for a second pass: go through the questions, then add what you find yourself. B reported more and ran longer.
+Most of it, but not all. B got MNM's report, and also a prompt that asked for a second pass. So [arm C](README.md#control-arm-c) was run afterwards: the same second pass without MNM. It was added after the results above were known, with its rule written down before its first run.
 
-Of B's 12, about half are in methods MNM ran. The rest point to `Checkout.pay`, `Shop.cancel`, `Shift.overlaps` and the digest, which it did not run. In `daily-digest` MNM asked nothing about the new code and B still led. So part of the lead comes from the second pass or the extra effort.
+| | A: agent alone | C: second pass, no MNM | B: agent with MNM |
+| --- | --- | --- | --- |
+| Useful gaps found | 19 | 23 | 31 |
+| Items reported | 80 | 104 | 132 |
+| Noise | 23% | 27% | 29% |
+| Mean time of a run | 34 s | 49 s | 49 s |
+| Cost of 30 runs, as the client counts it | 5.92 USD | 8.41 USD | 10.38 USD |
 
-A third arm with the same second pass and no MNM would separate the two. This is a proposal and nobody has agreed to it. Adding it now would change the protocol after the results are known.
+B found 8 useful gaps that C did not, and C found none that B did not. By the rule fixed beforehand, MNM adds something. The second pass alone accounts for 4 of the 12 gaps in B's lead over A. B and C took the same time, so time does not explain the other 8.
+
+The 8 are `cart-merge` 2.3, `document-sharing` 5.3, `gift-cards` 6.5 and `concurrent-use`, `leave-request` 7.2, `order-cancel` 8.1, and `shift-swap` 10.2 and `overlapping-trade`.
+
+Four of them (6.5, `concurrent-use`, 8.1 and 10.2) are in methods MNM never ran. Its report names those methods as not checked, which may be what sent B to them. The study did not test this, so how MNM helps is not settled.
+
+A new judge sorted the findings of all nine runs of a case together. It gave all 212 findings of A and B the same verdict as the first judge. C's findings and verdicts are in [control.json](control.json). Every decision C raised outside the key was one the user had already answered. No run of C read outside its project, except the workflow rules that the user's global instructions ask for, open to A and B too. C did not find 3.5 or 10.4 either.
 
 ## Surprises
 
