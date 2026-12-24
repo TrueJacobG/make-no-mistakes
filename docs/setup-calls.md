@@ -62,7 +62,7 @@ It says how many scenarios ran and how many were dropped. It lists a method that
 
 - Values that do not differ where a rule needs them to. In the dry run every date in the late fee build was the same day, so the fee was always zero. Earlier calls help only when a call creates the object, such as `lend` before `giveBack`.
 - Text the program recognizes, such as a promo code. MNM does not try text from the code. That is a separate small change. Names of enum constants are now tried (Q80), text literals still are not.
-- A method with more than four parameters. Also separate.
+- A method with more than four parameters. Also separate. Up to eight are now run (Q80).
 
 ## The other way
 
@@ -112,6 +112,6 @@ The user chose to add three things and to check the same ten builds once more (Q
 
 - Names of enum constants as text, so that a promo code can be typed. Built.
 - Calls on an object that an earlier call returned, so that a ticket just opened can be resolved. Built.
-- Methods of up to eight values. Not built yet.
+- Methods of up to eight values, so that a claim with five can be filed. Built.
 
 A pass would be weaker evidence, since MNM is now changed against these builds.

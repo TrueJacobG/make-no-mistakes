@@ -134,8 +134,8 @@ public final class Probe {
                 && safeDescriptor(value);
     }
 
-    /** How many values a constructor may take. A method may take four. */
-    private static final int MAX_BUILT = 8;
+    /** How many values a constructor or a method may take. */
+    private static final int MAX_VALUES = 8;
 
     /** How many objects deep an input may be built. */
     private static final int MAX_DEPTH = 3;
@@ -163,7 +163,7 @@ public final class Probe {
                 if (c.getModule().isNamed()) return null;
             }
             return Arrays.stream(type.getConstructors())
-                    .filter(c -> c.getParameterCount() <= MAX_BUILT
+                    .filter(c -> c.getParameterCount() <= MAX_VALUES
                             && Arrays.stream(types(c)).allMatch(t -> part(t, depth)))
                     .min(Comparator.<Constructor<?>>comparingInt(c -> tier(types(c)))
                             .thenComparingInt(Constructor::getParameterCount)
@@ -1408,7 +1408,7 @@ public final class Probe {
         Type[] params = types(c);
         boolean visible = Modifier.isPublic(c.getModifiers()) || !c.isSynthetic()
                 && !Modifier.isPrivate(c.getModifiers()) && publiclyAccessible(c.getDeclaringClass());
-        return visible && params.length <= MAX_BUILT && !needsOuterObject(c)
+        return visible && params.length <= MAX_VALUES && !needsOuterObject(c)
                 && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
     }
 
@@ -1528,7 +1528,7 @@ public final class Probe {
             out.add("no_supported_constructor");
         }
         if (!method && params.length == hidden(member)) out.add("constructor_without_parameters");
-        if (params.length > (method ? 4 : MAX_BUILT)) out.add("too_many_parameters");
+        if (params.length > MAX_VALUES) out.add("too_many_parameters");
         java.util.stream.IntStream.range(0, params.length)
                 .filter(i -> i == 0 && needsOuterObject(member) || !supports(given[i]))
                 .mapToObj(i -> "parameter_type:" + params[i].getTypeName())
@@ -1608,11 +1608,14 @@ public final class Probe {
                     if (method.isSynthetic() || method.isBridge() || writtenByCompiler(method)) continue;
                     Type[] params = types(method);
                     Class<?> result = method.getReturnType();
-                    boolean callable = !Modifier.isPrivate(method.getModifiers()) && params.length <= 4
+                    boolean callable = !Modifier.isPrivate(method.getModifiers())
+                            && params.length <= MAX_VALUES
                             && safeName(name) && safeName(method.getName())
                             && Arrays.stream(params).allMatch(t -> supports(t) && safeDescriptor(t));
                     // Each "+" marks a type added later. Such a target may be left out of a full run.
                     int added = Math.max(tier(params), held(result) ? 2 : BOXES.contains(result) ? 1 : 0);
+                    // As did a method of more than four values.
+                    if (params.length > 4) added = Math.max(added, 1);
                     // A method that is not public came later too.
                     if (!Modifier.isPublic(method.getModifiers())) added = Math.max(added, 1);
                     String mark = "+".repeat(added);
@@ -1719,7 +1722,7 @@ public final class Probe {
                 Type[] ctorTypes = constructor == null || isCtor ? ctorParams : types(constructor);
                 Type[] methodTypes = types(isCtor ? constructor : method);
                 // For a constructor target these are the constructor's own.
-                if (methodTypes.length > (isCtor ? MAX_BUILT : 4)
+                if (methodTypes.length > MAX_VALUES
                         || !Arrays.stream(methodTypes).allMatch(t -> supports(t) && safeDescriptor(t))) {
                     throw new IllegalArgumentException();
                 }

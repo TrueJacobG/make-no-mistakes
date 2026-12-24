@@ -58,7 +58,7 @@ Tasks that edit the same files should run one after another. Most tasks in steps
 | `owner_abstract` | Abstract class or interface, for an instance method |
 | `enum_receiver` | Instance method of an enum or of one of its constants |
 | `no_supported_constructor` | No constructor that is not private takes only supported types |
-| `too_many_parameters` | More than four for a method, or eight for a constructor |
+| `too_many_parameters` | More than eight. Until Q80, more than four for a method |
 | `parameter_type` | A type the helper cannot build. Include the type. |
 | `return_type` | A type the helper cannot compare. Include the type. A static `void` method counts here unless it takes a `byte[]` or `ByteBuffer`. |
 | `static_without_parameters` | Static method with no parameters |
@@ -255,7 +255,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
-**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. No new study cases are written yet. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. The first and the last are built.
+**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. No new study cases are written yet. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. All three are built.
 
 **Done when**
 
