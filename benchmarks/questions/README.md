@@ -100,7 +100,7 @@ Added on 2026-12-24, after the results of A and B were known, with the user's ye
 
 Added on 2026-12-24, after the results. Most of B's noise is in code MNM asked nothing about, so it comes from what the agent decides to ask. B's three runs a case are repeated with one more [section of the prompt](prompts.md#prompt-what-to-ask), on the same builder commits and reports, and judged together with the earlier A and B runs as C was.
 
-Fixed before the first such run: the section is adopted if noise is at most 20%, counting every decision the user has not judged as noise, and at least 28 useful gaps are still found (B found 31). This is tuning on cases already seen. It does not count as a study result: the repeat with ten new cases does.
+Fixed before the first such run: the section is adopted if noise is at most 20%, counting every decision the user has not judged as noise, and at least 28 useful gaps are still found (B found 31). A second wording is tried once, under the same mark, and no third. This is tuning on cases already seen. It does not count as a study result: the repeat with ten new cases does.
 
 ## Files to produce
 
