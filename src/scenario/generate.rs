@@ -13,6 +13,8 @@ const SCENARIOS: usize = 96;
 /// Of those, the ones with no earlier call, to tell what a new object already does.
 const ALONE: usize = 12;
 const CALLS: usize = 4;
+/// Methods whose scenarios run in one container. Starting one compiles the project again.
+const TOGETHER: usize = 4;
 const EXAMPLES: usize = 4;
 /// Methods of every object, which no scenario is about and none calls first.
 const PLAIN: [&str; 3] = ["equals", "hashCode", "toString"];
@@ -515,52 +517,73 @@ struct Left {
     not_reached: usize,
     unstable: usize,
     unstated: usize,
-    /// Scenarios in which an earlier call changed something.
-    mattered: usize,
 }
 
-/// Runs the scenarios of one method and returns what each did.
-fn run(project: &Project, key: &str, scenarios: &[Value]) -> Result<Vec<Option<Observation>>> {
-    if scenarios.is_empty() {
-        return Ok(Vec::new());
-    }
-    let rows = scenarios.iter().map(row).collect();
+/// One method and what its scenarios did.
+struct Tried<'a> {
+    key: &'a str,
+    listed: &'a check::Listed,
+    waiting: Vec<Value>,
+    known: BTreeSet<String>,
+    found: Vec<Ran>,
+    /// Whether an earlier call changed something in any of them.
+    mattered: bool,
+    error: Option<String>,
+}
+
+type Results = Result<Vec<Option<Observation>>>;
+
+/// Runs the scenarios of a few methods at a time.
+fn run(project: &Project, wanted: &[(&str, &[Value])]) -> Vec<Results> {
     let path = project.dir.path().join("snapshot");
-    let mut ran = check::run_rows(&path, &project.listed, &[(key, rows)], &project.image)?;
-    ran.pop().ok_or("the scenarios were not run")?
+    let together = |wanted: &[(&str, &[Value])]| {
+        let groups = wanted
+            .iter()
+            .map(|(key, scenarios)| (*key, scenarios.iter().map(row).collect()))
+            .collect::<Vec<_>>();
+        check::run_rows(&path, &project.listed, &groups, &project.image)
+    };
+    wanted
+        .chunks(TOGETHER)
+        .flat_map(|chunk| {
+            together(chunk).unwrap_or_else(|_| {
+                // One of them took the container down with it, so each gets its own.
+                let alone = |one| {
+                    together(one)
+                        .and_then(|mut ran| ran.pop().ok_or("the scenarios were not run")?)
+                };
+                chunk.chunks(1).map(alone).collect()
+            })
+        })
+        .collect()
 }
 
-/// What the scenarios of one method did, with the calls that changed nothing taken out.
-fn tried(project: &Project, key: &str, scenarios: Vec<Value>, left: &mut Left) -> Result<Vec<Ran>> {
-    let mut known = scenarios
-        .iter()
-        .map(Value::to_string)
-        .collect::<BTreeSet<_>>();
-    let mut found = Vec::new();
-    let mut waiting = scenarios;
-    // The second round runs the shortened ones. What it shows was run exactly as written.
-    for first in [true, false] {
-        let results = run(project, key, &waiting)?;
-        let mut shorter = Vec::new();
-        for (scenario, observation) in waiting.iter().zip(results) {
+impl Tried<'_> {
+    /// Reads one round. In the first, a scenario with calls that changed nothing waits for the
+    /// second without them.
+    fn take(&mut self, results: Vec<Option<Observation>>, first: bool, left: &mut Left) {
+        for (scenario, observation) in std::mem::take(&mut self.waiting).into_iter().zip(results) {
             left.made += 1;
             let Some(observation) = observation else {
                 left.unstable += 1;
                 continue;
             };
             let result = observation.result;
+            // Neither the constructor, a value nor an earlier call threw.
+            let reached = !matches!(
+                result["type"].as_str(),
+                Some("setup_failed" | "ctor_throw" | "input_throw")
+            );
             let idle = result["idle"].as_array().into_iter().flatten();
             let idle = idle.filter_map(Value::as_u64).collect::<Vec<_>>();
             let calls = scenario["before"].as_array().map_or(0, Vec::len);
-            if first && calls > idle.len() {
-                left.mattered += 1;
-            }
+            self.mattered |= reached && calls > idle.len();
             if first
-                && !matches!(result["type"].as_str(), Some("setup_failed"))
-                && let Some(short) = shortened(scenario, &idle)
+                && reached
+                && let Some(short) = shortened(&scenario, &idle)
             {
-                if known.insert(short.to_string()) {
-                    shorter.push(short);
+                if self.known.insert(short.to_string()) {
+                    self.waiting.push(short);
                 }
                 continue;
             }
@@ -572,16 +595,36 @@ fn tried(project: &Project, key: &str, scenarios: Vec<Value>, left: &mut Left) -
                 }
                 continue;
             };
-            found.push(Ran {
-                scenario: scenario.clone(),
+            self.found.push(Ran {
+                scenario,
                 stated,
                 changes: result["changes"].as_array().cloned().unwrap_or_default(),
                 unread: result["unread"].clone(),
             });
         }
-        waiting = shorter;
     }
-    Ok(found)
+}
+
+/// Runs what waits for every method, then what was shortened. What a question shows was run
+/// exactly as written.
+fn try_out(project: &Project, methods: &mut [Tried], left: &mut Left) {
+    for first in [true, false] {
+        let busy = methods
+            .iter_mut()
+            .filter(|m| !m.waiting.is_empty() && m.error.is_none())
+            .collect::<Vec<_>>();
+        let wanted = busy
+            .iter()
+            .map(|m| (m.key, m.waiting.as_slice()))
+            .collect::<Vec<_>>();
+        let results = run(project, &wanted);
+        for (method, results) in busy.into_iter().zip(results) {
+            match results {
+                Ok(results) => method.take(results, first, left),
+                Err(error) => method.error = Some(error.to_string()),
+            }
+        }
+    }
 }
 
 /// One question for each outcome that only earlier calls reach, and for each change a method that
@@ -661,21 +704,12 @@ pub(crate) fn make(
     literals: &[i64],
     decimals: &[f64],
 ) -> Made {
-    let mut left = Left::default();
-    let mut all = Vec::new();
-    let mut failed = Vec::new();
-    let mut alone_only = Vec::new();
-    // Classes where no earlier call changed anything.
-    let mut inert = BTreeSet::new();
+    let mut methods = Vec::new();
     for (key, listed) in &project.listed {
         if !listed.takes_earlier_calls()
             || PLAIN.contains(&listed.method())
             || !records.contains_key(key)
         {
-            continue;
-        }
-        if inert.contains(&listed.class()) {
-            alone_only.push(key.clone());
             continue;
         }
         let callees = callees(&project.listed, listed, records);
@@ -688,8 +722,8 @@ pub(crate) fn make(
             literals,
             decimals,
         };
-        let mut seen = BTreeSet::new();
-        let scenarios = (0..SCENARIOS)
+        let mut known = BTreeSet::new();
+        let waiting = (0..SCENARIOS)
             .filter_map(|i| {
                 let calls = if i < ALONE {
                     0
@@ -698,25 +732,56 @@ pub(crate) fn make(
                 };
                 maker.scenario(&callees, &params, &made_of, calls).ok()
             })
-            .filter(|s| seen.insert(s.to_string()))
-            .collect::<Vec<_>>();
-        let mattered = left.mattered;
-        match tried(project, key, scenarios, &mut left) {
-            Ok(ran) => {
-                if left.mattered == mattered {
-                    inert.insert(listed.class());
-                }
-                if ran.iter().all(|r| r.calls() == 0) {
-                    alone_only.push(key.clone());
-                }
-                all.extend(questions(key, listed, ran));
-            }
-            Err(error) => failed.push(json!({"method":key,"reason":error.to_string()})),
-        }
+            .filter(|s| known.insert(s.to_string()))
+            .collect();
+        methods.push(Tried {
+            key,
+            listed,
+            waiting,
+            known,
+            found: Vec::new(),
+            mattered: false,
+            error: None,
+        });
     }
+
+    // One method of each class first. Where no earlier call changes anything for it, as in a
+    // value class, the others are not tried.
+    let mut left = Left::default();
+    let mut classes = BTreeSet::new();
+    let (mut tried, rest): (Vec<_>, Vec<_>) = methods
+        .into_iter()
+        .partition(|m| classes.insert(m.listed.class()));
+    try_out(project, &mut tried, &mut left);
+    let inert = tried
+        .iter()
+        .filter(|m| m.error.is_none() && !m.mattered)
+        .map(|m| m.listed.class())
+        .collect::<BTreeSet<_>>();
+    let (skipped, mut rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|m| inert.contains(&m.listed.class()));
+    try_out(project, &mut rest, &mut left);
+    tried.append(&mut rest);
+    tried.sort_by_key(|m| m.key);
+
+    let mut all = Vec::new();
+    let mut failed = Vec::new();
+    let mut alone_only = skipped.iter().map(|m| m.key).collect::<Vec<_>>();
+    for method in tried {
+        if let Some(reason) = method.error {
+            failed.push(json!({"method":method.key,"reason":reason}));
+            continue;
+        }
+        if method.found.iter().all(|r| r.calls() == 0) {
+            alone_only.push(method.key);
+        }
+        all.extend(questions(method.key, method.listed, method.found));
+    }
+    alone_only.sort_unstable();
     let summary = json!({
         "ran":left.made,
-        "an_earlier_call_failed":left.not_reached,
+        "never_reached_the_call":left.not_reached,
         "answered_differently_twice":left.unstable,
         "result_cannot_be_stated":left.unstated,
         "only_asked_about_on_a_new_object":alone_only,

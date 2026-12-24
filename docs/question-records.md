@@ -162,7 +162,7 @@ Some behavior needs a few calls first: there is nothing to delete in a new comme
 - `{"from": 0}` is what the first earlier call returned, and `{"from": 0, "field": "id"}` is a field of it. An `Optional` is opened. Only values after the constructor's can use them.
 - An answer that names no question gives a `method` instead, and every example in it has `before`. An answer to a question can add such examples, and still needs one plain input of each question it names.
 - Each scenario is run twice, in two orders. A new one that cannot be run is refused with the reason, so a mistake is not saved. A saved one that cannot be run any more, for example because an earlier call now throws or it answers differently each time, is listed in `decisions_not_checked`.
-- MNM does not generate scenarios yet, so no question asks about them. `--protection` does not judge a decision with earlier calls.
+- [MNM also makes scenarios up](#questions-mnm-makes-up) and asks about them. `--protection` does not judge a decision with earlier calls.
 
 ### What a call changed
 
@@ -177,6 +177,34 @@ A scenario also sees what the call it is about changed, so a method that returns
 - Values are written as [returned values](#returned-values) are, and here also maps, as `{"map":[[key,value]]}`, arrays and atomic numbers. What earlier calls changed is not included.
 - `changes` is the whole list: the decision is violated by one more, one less or another value. `[]` says the call changes nothing. Without `changes`, only the result is decided. With it, `before` may be empty, for a call on a new object.
 - `unread` names the fields and arguments that hold something MNM cannot write, such as a lambda or a JDK object, or that changed too much to show. A change inside them is not seen. Static fields are not shown.
+
+### Questions MNM makes up
+
+`mnm questions` also makes scenarios itself, for instance methods. A question about one has the class `after_calls`:
+
+```json
+{"id": "demo.Comments.delete(demo.Comments$User,java.lang.String)#calls:1f0c9a2b7d3e4c51",
+ "method": "demo.Comments.delete(demo.Comments$User,java.lang.String)",
+ "class": "after_calls",
+ "examples": [{
+   "before": [{"method": "post", "input": [{"object": "demo.Comments$User", "arguments": ["a", "MEMBER"]}, "b"]}],
+   "input": [{"object": "demo.Comments$User", "arguments": ["b", "MODERATOR"]}, {"from": 0, "field": "id"}],
+   "returns": {"type": "enum", "value": "demo.Comments$Answer.DELETED"},
+   "changes": [{"field": "all", "from": {"list": [{"object": "demo.Comments$Comment", "fields": {"id": "c1", "author": "a"}}]}, "to": {"list": []}}]
+ }],
+ "observations": 10, "state": "open"}
+```
+
+An example is what an answer needs: copy it into `expected`, without `unread`.
+
+- Each method gets up to 96 scenarios, some with no earlier call and the rest with one to four. Earlier calls are public methods of the same class, or of a class its constructor takes. `equals`, `hashCode` and `toString` are left out.
+- Values come from a small pool, so that they meet: two texts, a few numbers including those in the code, the enum constants and times close together. Often a value is one an earlier call returned, or a field of it.
+- An earlier call that changed no field is taken out, unless something uses what it returned, and the shorter scenario is run again. Every scenario shown was run exactly as written.
+- One question covers one method and one outcome: what the call returns or throws, and which fields change and how. Numbers count by their sign, a text as empty or not, a list, set or map by whether it grew or shrank, and constants and true or false as they are. It shows up to four examples whose values relate differently, shortest first.
+- An outcome that a call on a new object also reaches is not asked about again, except what a method that returns nothing changes.
+- One method of each class is tried first. When no earlier call changes anything for it, as in a value class, the rest of the class is not tried.
+
+The report's `scenarios` says how many ran, how many never reached the call because the constructor, a value or an earlier call threw, how many answered differently in the other order and how many returned a value that cannot be written. It names the methods only asked about on a new object, and under `failed` the ones whose scenarios could not be run. Random calls miss long paths, so a state that no scenario reached was not looked at. A branch does not compare scenarios yet: `--changes` asks nothing about them, and still runs the saved ones.
 
 ## Saved decision
 

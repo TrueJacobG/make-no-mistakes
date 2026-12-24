@@ -28,6 +28,7 @@ Each side is compiled and run in its own containers. Rust plans, compares and de
 | `src/explore.rs` | `mnm explore`: every method of one version, batch by batch, saved under `.mnm/.local/` |
 | `src/questions.rs` | `mnm questions`: groups the saved observations into questions |
 | `src/scenario.rs` | Runs the earlier calls a decision names, then the call it is about |
+| `src/scenario/generate.rs` | Makes scenarios up, runs them and groups what only they reach into questions |
 | `src/questions/branch.rs` | `--changes`: runs both versions on the same inputs and asks about what differs |
 | `src/decisions.rs` | Checks answers, saves them under `.mnm/decisions/`, says which questions they settle and checks them against what the code did |
 | `src/snapshot.rs` | Reading sources and running Git safely |

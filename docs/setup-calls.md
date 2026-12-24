@@ -1,6 +1,6 @@
 # Calls before the question
 
-**Status.** Accepted on 2026-12-23 (Q79). [Steps 1 and 2](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), and a saved decision runs them again. MNM does not generate scenarios yet.
+**Status.** Accepted on 2026-12-23 (Q79). [Steps 1 to 3](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, and `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up). A branch does not compare them yet.
 
 ## The problem
 
@@ -27,7 +27,7 @@ A **scenario** is an object, a few earlier calls and then the call that is asked
 2. **Values meet.** One scenario draws from a small pool: two ids, every enum constant, a few times close together, and numbers from the code. What an earlier call returned, or a field of it, can be an argument, such as the id of the comment just posted.
 3. **Only calls that matter are kept.** An earlier call that changes no field is dropped. MNM already takes the digests this needs. A scenario whose earlier call throws is dropped and counted.
 4. **What is observed** is the result or exception, and the fields that changed. This needs maps in written values, which [returned values](question-records.md#returned-values) do not have yet.
-5. **One question** covers a method, the names of the earlier calls and the outcome. It shows the shortest scenario that still gives that outcome.
+5. **One question** covers a method and the outcome: the result, and which fields change and how. It shows the shortest scenarios that give it. The design first grouped by the names of the earlier calls too, which would have asked the same thing once for every order of calls.
 6. **A branch** runs the same scenarios on both versions and asks where they differ. This is what the study needs most.
 7. **An answer** names the calls and the expected result and changes. A saved decision runs exactly that scenario again, so it no longer depends on what was sampled.
 
