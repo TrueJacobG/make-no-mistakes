@@ -10,6 +10,7 @@ use crate::{
     check::{self, every_number},
     decisions, explore,
     outline::{Member, Outline},
+    scenario::generate,
     snapshot::{self, Scope, git},
 };
 use serde_json::{Value, json};
@@ -38,6 +39,8 @@ pub(super) struct Change {
     /// Changed instance methods and constructors. Their object state was not looked at.
     state_not_compared: BTreeSet<String>,
     removed: BTreeSet<String>,
+    /// Some scenarios of calls after calls could not be set side by side.
+    calls_lost: bool,
     /// Something else kept the run from seeing everything a change could reach.
     incomplete: bool,
 }
@@ -77,6 +80,10 @@ impl Change {
             ),
             (!self.removed.is_empty(), "methods were removed"),
             (
+                self.calls_lost,
+                "some calls after earlier calls could not be compared",
+            ),
+            (
                 self.incomplete,
                 "some code did not compile or run, or numbers were left out",
             ),
@@ -98,8 +105,9 @@ impl Change {
 
     pub(super) fn describe(self, report: &mut Value, older: Vec<Value>) {
         report["scope"] = json!(
-            "behavior the branch changed: what calls returned or threw on sampled inputs, both \
-             versions run on the same ones; object state and written arguments are not compared"
+            "behavior the branch changed: what calls returned or threw on sampled inputs, and after \
+             sampled earlier calls also what they changed, both versions run on the same ones; \
+             other object state and written arguments are not compared"
         );
         report["unseen"] = json!(self.unseen());
         report["selection"] = json!(self.selection);
@@ -188,6 +196,7 @@ pub(super) fn asking(args: &[String], base: Option<&str>) -> Result<Asking> {
         .as_ref()
         .map(|b| Outline::differing(&b.outline, &after.outline))
         .unwrap_or_default();
+    let mut alike = BTreeSet::new();
     for (key, method) in &full_methods {
         let new = new_methods.get(key);
         let old = old_methods.get(key);
@@ -202,6 +211,9 @@ pub(super) fn asking(args: &[String], base: Option<&str>) -> Result<Asking> {
             }
             _ => false,
         };
+        if comparable {
+            alike.insert(key.clone());
+        }
         let mut moved = Vec::new();
         if comparable && let (Some(old), Some(new)) = (old, new) {
             let found = compare(old, new);
@@ -312,13 +324,45 @@ pub(super) fn asking(args: &[String], base: Option<&str>) -> Result<Asking> {
             .map(|m| snapshot::display(m).to_owned())
             .collect();
     }
+    // The same scenarios on both versions, around the numbers of either.
+    let (literals, decimals) = (&after.hints.literals, &after.hints.decimals);
+    let made = generate::make(&full.project, &full.records, literals, decimals, true);
+    let found = before
+        .as_ref()
+        .map(|b| generate::compare(&b.project, &made.answered, &alike))
+        .unwrap_or_default();
+    for question in found.questions {
+        asked.insert(question.id, question.asked);
+        raised.push(question.value);
+    }
+    let mut older_after = Vec::new();
+    for question in made.questions {
+        let method = &question.asked.method;
+        let differs = found.differing.get(method);
+        if differs.is_some_and(|d| question.asked.inputs.iter().all(|i| d.contains(i))) {
+            continue;
+        }
+        if alike.contains(method) {
+            change.older.insert(question.id.clone());
+            older_after.push(question.value);
+        } else {
+            raised.push(question.value);
+        }
+        asked.insert(question.id, question.asked);
+    }
+    let failed = made.summary["failed"].as_array().map_or(0, Vec::len);
+    change.calls_lost = found.lost > 0 || failed > 0;
+
     change.raised = raised.len();
     // What the branch changed comes first, then new behavior, then the rest.
     raised.sort_by_key(|q| q["class"] != "changed");
     older.sort_by_key(|q| q.rank);
     raised.extend(older.into_iter().map(|q| q.value));
+    raised.extend(older_after);
 
     let mut report = full.report.clone();
+    report["scenarios"] = made.summary;
+    report["scenarios"]["not_compared"] = json!(found.lost);
     let reference_run = before.as_ref().map(|b| &b.report["snapshot"]);
     report["snapshot"] = json!([full.report["snapshot"], reference_run]);
     report["partial"] = json!(

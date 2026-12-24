@@ -30,6 +30,25 @@ pub(crate) struct Made {
     pub questions: Vec<Question>,
     /// What was tried and what was left out.
     pub summary: Value,
+    pub answered: Vec<Answered>,
+}
+
+/// Every scenario of one method that reached its call, with what it did.
+pub(crate) struct Answered {
+    method: String,
+    types: Vec<String>,
+    constructor_parameters: usize,
+    ran: Vec<(Value, Value)>,
+}
+
+/// What the same scenarios did differently on another version.
+#[derive(Default)]
+pub(crate) struct Compared {
+    pub questions: Vec<Question>,
+    /// The scenarios that differ, by method, as an answer looks them up.
+    pub differing: BTreeMap<String, BTreeSet<String>>,
+    /// Scenarios that could not be set side by side.
+    pub lost: usize,
 }
 
 struct Rng(u64);
@@ -498,9 +517,22 @@ struct Ran {
     stated: Value,
     changes: Vec<Value>,
     unread: Value,
+    /// What another version did, when that differs.
+    was: Value,
 }
 
 impl Ran {
+    /// What an answer states, from a result. `None` when it cannot be stated.
+    fn of(scenario: Value, result: &Value) -> Option<Self> {
+        Some(Ran {
+            scenario,
+            stated: stated(result)?,
+            changes: result["changes"].as_array().cloned().unwrap_or_default(),
+            unread: result["unread"].clone(),
+            was: Value::Null,
+        })
+    }
+
     fn calls(&self) -> usize {
         self.scenario["before"].as_array().map_or(0, Vec::len)
     }
@@ -526,6 +558,8 @@ struct Tried<'a> {
     waiting: Vec<Value>,
     known: BTreeSet<String>,
     found: Vec<Ran>,
+    /// Every one that reached its call, also those that were then shortened.
+    answered: Vec<(Value, Value)>,
     /// Whether an earlier call changed something in any of them.
     mattered: bool,
     error: Option<String>,
@@ -578,6 +612,9 @@ impl Tried<'_> {
             let idle = idle.filter_map(Value::as_u64).collect::<Vec<_>>();
             let calls = scenario["before"].as_array().map_or(0, Vec::len);
             self.mattered |= reached && calls > idle.len();
+            if reached {
+                self.answered.push((scenario.clone(), result.clone()));
+            }
             if first
                 && reached
                 && let Some(short) = shortened(&scenario, &idle)
@@ -587,20 +624,11 @@ impl Tried<'_> {
                 }
                 continue;
             }
-            let Some(stated) = stated(&result) else {
-                if result["type"] == "object" {
-                    left.unstated += 1;
-                } else {
-                    left.not_reached += 1;
-                }
-                continue;
-            };
-            self.found.push(Ran {
-                scenario,
-                stated,
-                changes: result["changes"].as_array().cloned().unwrap_or_default(),
-                unread: result["unread"].clone(),
-            });
+            match Ran::of(scenario, &result) {
+                Some(ran) => self.found.push(ran),
+                None if result["type"] == "object" => left.unstated += 1,
+                None => left.not_reached += 1,
+            }
         }
     }
 }
@@ -627,6 +655,153 @@ fn try_out(project: &Project, methods: &mut [Tried], left: &mut Left) {
     }
 }
 
+/// The examples of one question, shortest first and no two alike, and how an answer finds them.
+fn shown(
+    types: &[String],
+    constructor_parameters: usize,
+    mut group: Vec<Ran>,
+) -> (Vec<Value>, BTreeSet<String>) {
+    group.sort_by_cached_key(Ran::length);
+    let mut shapes = BTreeSet::new();
+    let mut examples = Vec::new();
+    let mut inputs = BTreeSet::new();
+    for ran in group {
+        if examples.len() == EXAMPLES || !shapes.insert(shape(&ran.scenario)) {
+            continue;
+        }
+        let before = ran.scenario["before"].as_array().cloned();
+        let input = ran.scenario["input"].as_array().cloned();
+        let (before, input) = (before.unwrap_or_default(), input.unwrap_or_default());
+        let looked_up = decisions::scenario_key(types, constructor_parameters, &before, &input);
+        let Some(looked_up) = looked_up else {
+            continue;
+        };
+        inputs.insert(looked_up);
+        let mut example = ran.scenario;
+        for (name, value) in ran.stated.as_object().into_iter().flatten() {
+            example[name] = value.clone();
+        }
+        example["changes"] = ran.changes.into();
+        if !ran.unread.is_null() {
+            example["unread"] = ran.unread;
+        }
+        if !ran.was.is_null() {
+            example["was"] = ran.was;
+        }
+        examples.push(example);
+    }
+    (examples, inputs)
+}
+
+/// The result of a scenario without what only the making of scenarios reads.
+fn seen(result: &Value) -> Value {
+    let mut result = result.clone();
+    if let Some(map) = result.as_object_mut() {
+        map.remove("idle");
+    }
+    result
+}
+
+/// Runs the same scenarios on another version and asks where it answered differently. So the
+/// current version is what an answer states, and `was` is the other one.
+pub(crate) fn compare(
+    other: &Project,
+    answered: &[Answered],
+    comparable: &BTreeSet<String>,
+) -> Compared {
+    let wanted = answered
+        .iter()
+        .filter(|a| comparable.contains(&a.method) && !a.ran.is_empty())
+        .collect::<Vec<_>>();
+    let scenarios = wanted
+        .iter()
+        .map(|a| a.ran.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    let groups = wanted
+        .iter()
+        .zip(&scenarios)
+        .map(|(a, s)| (a.method.as_str(), s.as_slice()))
+        .collect::<Vec<_>>();
+    let mut out = Compared::default();
+    for (method, results) in wanted.iter().zip(run(other, &groups)) {
+        let Ok(results) = results else {
+            out.lost += method.ran.len();
+            continue;
+        };
+        let mut moved = BTreeMap::<String, Vec<Ran>>::new();
+        let mut moves = BTreeMap::<String, Vec<String>>::new();
+        for ((scenario, now), was) in method.ran.iter().zip(results) {
+            let Some(was) = was.map(|o| seen(&o.result)) else {
+                out.lost += 1;
+                continue;
+            };
+            let now = seen(now);
+            if now == was {
+                continue;
+            }
+            let ran = Ran::of(scenario.clone(), &now);
+            let (Some(mut ran), Some(old)) = (ran, Ran::of(Value::Null, &was)) else {
+                out.lost += 1;
+                continue;
+            };
+            if ran.stated == old.stated && ran.changes == old.changes {
+                continue;
+            }
+            let group = json!([
+                outcome(&ran.stated, &ran.changes),
+                outcome(&old.stated, &old.changes)
+            ])
+            .to_string();
+            if let (Some(before), Some(input)) =
+                (scenario["before"].as_array(), scenario["input"].as_array())
+                && let Some(key) = decisions::scenario_key(
+                    &method.types,
+                    method.constructor_parameters,
+                    before,
+                    input,
+                )
+            {
+                let differing = out.differing.entry(method.method.clone()).or_default();
+                differing.insert(key);
+            }
+            let mut old_side = old.stated;
+            old_side["changes"] = old.changes.into();
+            moves
+                .entry(group.clone())
+                .or_default()
+                .push(json!([scenario, old_side, ran.stated, ran.changes]).to_string());
+            ran.was = old_side;
+            moved.entry(group).or_default().push(ran);
+        }
+        for (group, ran) in moved {
+            let mut moves = moves.remove(&group).unwrap_or_default();
+            moves.sort();
+            let observations = ran.len();
+            let (examples, inputs) = shown(&method.types, method.constructor_parameters, ran);
+            if examples.is_empty() {
+                out.lost += observations;
+                continue;
+            }
+            let key = &method.method;
+            let id = format!("{key}#calls:changed:{:016x}", hash(&moves.join("\n")));
+            let value = json!({"id":id,"method":key,"class":"changed",
+                "ask":"Was this change intended?","examples":examples,
+                "observations":observations,"state":"open"});
+            let asked = decisions::Asked {
+                method: key.clone(),
+                types: method.types.clone(),
+                constructor_parameters: method.constructor_parameters,
+                inputs,
+            };
+            out.questions.push(Question { value, id, asked });
+        }
+    }
+    // A change seen after fewer calls is likelier the cause of the others.
+    let calls = |q: &Question| q.value["examples"][0]["before"].as_array().map(Vec::len);
+    out.questions.sort_by_key(calls);
+    out
+}
+
 /// One question for each outcome that only earlier calls reach, and for each change a method that
 /// returns nothing makes to a new object.
 fn questions(key: &str, listed: &check::Listed, ran: Vec<Ran>) -> Vec<Question> {
@@ -646,38 +821,12 @@ fn questions(key: &str, listed: &check::Listed, ran: Vec<Ran>) -> Vec<Question> 
         groups.entry(outcome).or_default().push(ran);
     }
     let mut questions = Vec::new();
-    for (outcome, mut group) in groups {
+    for (outcome, group) in groups {
         if group.iter().all(|r| r.calls() > 0) && alone.contains(&outcome) {
             continue;
         }
-        group.sort_by_cached_key(Ran::length);
         let observations = group.len();
-        let mut shapes = BTreeSet::new();
-        let mut examples = Vec::new();
-        let mut inputs = BTreeSet::new();
-        for ran in group {
-            if examples.len() == EXAMPLES || !shapes.insert(shape(&ran.scenario)) {
-                continue;
-            }
-            let before = ran.scenario["before"].as_array().cloned();
-            let input = ran.scenario["input"].as_array().cloned();
-            let (before, input) = (before.unwrap_or_default(), input.unwrap_or_default());
-            let looked_up =
-                decisions::scenario_key(&types, constructor_parameters, &before, &input);
-            let Some(looked_up) = looked_up else {
-                continue;
-            };
-            inputs.insert(looked_up);
-            let mut example = ran.scenario;
-            for (name, value) in ran.stated.as_object().into_iter().flatten() {
-                example[name] = value.clone();
-            }
-            example["changes"] = ran.changes.into();
-            if !ran.unread.is_null() {
-                example["unread"] = ran.unread;
-            }
-            examples.push(example);
-        }
+        let (examples, inputs) = shown(&types, constructor_parameters, group);
         if examples.is_empty() {
             continue;
         }
@@ -697,12 +846,15 @@ fn questions(key: &str, listed: &check::Listed, ran: Vec<Ran>) -> Vec<Question> 
     questions
 }
 
-/// Makes, runs and groups scenarios for every method that other calls can come before.
+/// Makes, runs and groups scenarios for every method that other calls can come before. With
+/// `every`, also for the classes where no earlier call changed anything, to compare them: another
+/// version may change something there.
 pub(crate) fn make(
     project: &Project,
     records: &BTreeMap<String, Value>,
     literals: &[i64],
     decimals: &[f64],
+    every: bool,
 ) -> Made {
     let mut methods = Vec::new();
     for (key, listed) in &project.listed {
@@ -740,6 +892,7 @@ pub(crate) fn make(
             waiting,
             known,
             found: Vec::new(),
+            answered: Vec::new(),
             mattered: false,
             error: None,
         });
@@ -755,7 +908,7 @@ pub(crate) fn make(
     try_out(project, &mut tried, &mut left);
     let inert = tried
         .iter()
-        .filter(|m| m.error.is_none() && !m.mattered)
+        .filter(|m| !every && m.error.is_none() && !m.mattered)
         .map(|m| m.listed.class())
         .collect::<BTreeSet<_>>();
     let (skipped, mut rest): (Vec<_>, Vec<_>) = rest
@@ -768,6 +921,7 @@ pub(crate) fn make(
     let mut all = Vec::new();
     let mut failed = Vec::new();
     let mut alone_only = skipped.iter().map(|m| m.key).collect::<Vec<_>>();
+    let mut answered = Vec::new();
     for method in tried {
         if let Some(reason) = method.error {
             failed.push(json!({"method":method.key,"reason":reason}));
@@ -777,6 +931,13 @@ pub(crate) fn make(
             alone_only.push(method.key);
         }
         all.extend(questions(method.key, method.listed, method.found));
+        let (types, constructor_parameters) = method.listed.input_types();
+        answered.push(Answered {
+            method: method.key.to_owned(),
+            types,
+            constructor_parameters,
+            ran: method.answered,
+        });
     }
     alone_only.sort_unstable();
     let summary = json!({
@@ -790,6 +951,7 @@ pub(crate) fn make(
     Made {
         questions: all,
         summary,
+        answered,
     }
 }
 

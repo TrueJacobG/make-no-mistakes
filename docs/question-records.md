@@ -204,7 +204,7 @@ An example is what an answer needs: copy it into `expected`, without `unread`.
 - An outcome that a call on a new object also reaches is not asked about again, except what a method that returns nothing changes.
 - One method of each class is tried first. When no earlier call changes anything for it, as in a value class, the rest of the class is not tried.
 
-The report's `scenarios` says how many ran, how many never reached the call because the constructor, a value or an earlier call threw, how many answered differently in the other order and how many returned a value that cannot be written. It names the methods only asked about on a new object, and under `failed` the ones whose scenarios could not be run. Random calls miss long paths, so a state that no scenario reached was not looked at. A branch does not compare scenarios yet: `--changes` asks nothing about them, and still runs the saved ones.
+The report's `scenarios` says how many ran, how many never reached the call because the constructor, a value or an earlier call threw, how many answered differently in the other order and how many returned a value that cannot be written. It names the methods only asked about on a new object, and under `failed` the ones whose scenarios could not be run. Random calls miss long paths, so a state that no scenario reached was not looked at. A branch [compares scenarios](#scenarios-on-a-branch) too.
 
 ## Saved decision
 
@@ -265,13 +265,30 @@ An overruled or disputed decision is left out. MNM does not check why the test f
 - A new method gets the same questions as in a full run.
 - Questions the branch did not raise are listed in `older_questions` and counted in `counts.older_open`. They do not change the status.
 
+### Scenarios on a branch
+
+The [scenarios MNM makes up](#questions-mnm-makes-up) run on both versions too, as `--changes` comes to them: every one that reached its call on the current version, also the longer ones that would be shortened for a question. One that answers or changes something else on the reference gets a `changed` question. Its examples state what the current version does, with `was` for what the reference did:
+
+```json
+{"before": [{"method": "post", "input": [{"object": "demo.Comments$User", "arguments": ["b", "MEMBER"]}, "b"]}],
+ "input": [{"object": "demo.Comments$User", "arguments": ["a", "MEMBER"]}, {"from": 0, "field": "id"}],
+ "returns": {"type": "enum", "value": "demo.Comments$Answer.DELETED"},
+ "changes": [],
+ "was": {"returns": {"type": "enum", "value": "demo.Comments$Answer.FORBIDDEN"}, "changes": []}}
+```
+
+An answer leaves `was` out. A change to one method also shows through the calls after it, so a `post` after a `delete` can be asked about as well. Questions seen after fewer calls come first. When the branch adds or removes a number, both versions' numbers are used, so an example can differ from a full run's. Classes where no earlier call changes anything are tried here too.
+
+`scenarios.not_compared` counts the ones that could not be set side by side, for example because an earlier call is new or throws on the reference. Any of those makes the status at best `inconclusive`.
+
 The status is `no_change_observed` or `decisions_hold` only when nothing went unseen. Otherwise it is `inconclusive`, and `unseen` says why:
 
 - no target branch is known, because there is no `--base` and no `origin/HEAD`
 - there is no reference, or no method could be compared
 - changed code was not observed (`unverified_changes`, `unverified_files`, `unverified_modules`)
 - a method could not be compared (`not_compared`), or was removed (`removed`)
-- a changed instance method or constructor has object state, which is not looked at here (`state_not_compared`); use `mnm check` for that
+- a changed instance method or constructor has object state that is not all looked at here (`state_not_compared`), only what scenarios changed; use `mnm check` for that
+- some calls after earlier calls could not be compared
 - some code did not compile or run, or numbers were left out (`uncompiled_on_reference`, `not_checked`)
 
 A branch runs the code up to three times, and keeps each run's progress apart. A change question has its own id, so after the merge a full run lists that decision as `orphaned`, and still checks it. An example whose input a full run does not make is reported there as not checked.
