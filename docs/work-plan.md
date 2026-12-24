@@ -228,7 +228,7 @@ The first ten cases became examples to develop against, because MNM was changed 
 - The summary names the row of the [decision table](../benchmarks/questions/README.md#what-the-result-decides) that applies.
 - The roadmap and the status of step 3 here follow that row.
 
-**Result.** Run on 2026-12-24. The [result](../benchmarks/questions/summary.md) is that the loop finds things but costs too much: MNM's arm found 12 gaps the plain agent did not, and 29% of its items were noise, over the limit of 20%. So the questions are to be improved and the study repeated with ten new cases. A control run afterwards, the same second pass without MNM, found 23 useful gaps against 31 with MNM, so most of the lead is MNM's.
+**Result.** Run on 2026-12-24. The [result](../benchmarks/questions/summary.md) is that the loop finds things but costs too much: MNM's arm found 12 gaps the plain agent did not, and 29% of its items were noise, over the limit of 20%. So the questions are to be improved and the study repeated with ten new cases. A control run afterwards, the same second pass without MNM, found 23 useful gaps against 31 with MNM, so most of the lead is MNM's. Two rules for what the agent should ask were then tried on the same cases, and [neither met the mark](../benchmarks/questions/summary.md#trying-to-lower-the-noise).
 
 ### 2.10 Count methods in real applications
 

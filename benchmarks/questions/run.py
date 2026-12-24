@@ -213,6 +213,8 @@ def review(options):
     elif options.arm == "C":
         # The control: B's second pass without MNM.
         text += "\n\n" + prompt("second pass without MNM", {})
+    for name in options.extra:
+        text += "\n\n" + prompt(name, {})
     agent(project.parent, text, options, schema=ITEMS, commands=commands)
     print(project.parent / "result.json")
 
@@ -262,6 +264,7 @@ def main():
         if step is review:
             one.add_argument("arm", choices=["A", "B", "C"])
             one.add_argument("run", type=int, choices=[1, 2, 3])
+            one.add_argument("--extra", action="append", default=[], help="a further section of prompts.md to add")
         one.add_argument("--work", type=pathlib.Path, required=True)
         if step in (build, review):
             one.add_argument("--junit", type=pathlib.Path, required=True)

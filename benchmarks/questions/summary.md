@@ -65,6 +65,26 @@ Four of them (6.5, `concurrent-use`, 8.1 and 10.2) are in methods MNM never ran.
 
 A new judge sorted the findings of all nine runs of a case together. It gave all 212 findings of A and B the same verdict as the first judge. C's findings and verdicts are in [control.json](control.json). Every decision C raised outside the key was one the user had already answered. No run of C read outside its project, except the workflow rules that the user's global instructions ask for, open to A and B too. C did not find 3.5 or 10.4 either.
 
+## Trying to lower the noise
+
+Most of B's noise is in code MNM asked nothing about: of its 38 noise items, 24 are in methods MNM had no question on. So it comes from what the agent decides to ask, and changing MNM's code cannot bring it under the limit. Two rules for [what to ask](prompts.md#prompt-what-to-ask) were tried instead, each repeating B's 30 runs on the same cases, [as fixed beforehand](README.md#narrowing-what-is-asked). **Neither passed, so neither is adopted.**
+
+| | B as scored | [First rule](narrowing-1.json) | [Second rule](narrowing-2.json) |
+| --- | --- | --- | --- |
+| Useful gaps found | 31 | 20 | 32 |
+| Items reported | 132 | 68 | 164 |
+| Noise, new decisions counted as noise | 29% | 10% | 40% |
+| Noise, new decisions counted as wanted | 29% | 9% | 15% |
+| Mean time of a run | 49 s | 38 s | 49 s |
+| Cost of 30 runs, as the client counts it | 10.38 USD | 9.18 USD | 11.13 USD |
+
+The mark was noise at most 20% with new decisions counted as noise, and at least 28 useful gaps.
+
+- **The first rule** said to ask only where something is lost, doubled or wrongly allowed, and to leave out what is in doubt. It dropped the unusual inputs with the noise, and found about as much as A did (19).
+- **The second rule** said to always keep unusual inputs and failures halfway. It found more than before, including 6.2 and 10.4, which were missed, but the agent asked more too: 18 decisions the user has never judged.
+
+This is tuning on cases already seen, and there was no control without MNM under either rule. No run read outside its project, except the workflow rules. The new judges agreed with the first ones on 207 and 201 of the 212 earlier findings, so judging varies a little. A judge sometimes wrote a key label with its title, and the scoring script reads only the number.
+
 ## Surprises
 
 - The user wanted to be asked about 3 of the 18 findings that the key did not cover.
