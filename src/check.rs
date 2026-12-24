@@ -639,12 +639,13 @@ pub(crate) fn run_targets(
         } else {
             format!("{},{}", found.ctor_spec, found.spec)
         };
-        let planned = Cases::plan(
+        let planned = Cases::plan_naming(
             &combined_spec,
             &hints.ints,
             &hints.longs,
             &hints.literals,
             &hints.decimals,
+            &hints.names,
         );
         let cases = match planned {
             Ok(cases) => cases,
@@ -1167,24 +1168,38 @@ pub(crate) struct Hints {
     pub longs: Vec<i64>,
     pub literals: Vec<i64>,
     pub decimals: Vec<f64>,
+    /// The names of enum constants, which a text input can also be.
+    pub names: Vec<String>,
     /// Some numbers in the sources were left out.
     pub limited: bool,
 }
 
 pub(crate) fn hints(a: Option<&Snapshot>, b: &Snapshot) -> Hints {
     match a {
-        Some(old) => hints_from(
-            snapshot::changed(old, b),
-            snapshot::changed_decimals(old, b),
-        ),
+        Some(old) => Hints {
+            names: constant_names(&[old, b]),
+            ..hints_from(
+                snapshot::changed(old, b),
+                snapshot::changed_decimals(old, b),
+            )
+        },
         None => every_number(&[b]),
     }
+}
+
+/// The first names by the alphabet, since every one of them is tried with every other input.
+fn constant_names(versions: &[&Snapshot]) -> Vec<String> {
+    let found = versions.iter().flat_map(|s| s.main.values());
+    let found = found
+        .flat_map(|src| inputs::constants(src))
+        .collect::<BTreeSet<_>>();
+    found.into_iter().take(16).collect()
 }
 
 /// Every number in these versions, so both can be run on the same inputs.
 pub(crate) fn every_number(versions: &[&Snapshot]) -> Hints {
     let sources = || versions.iter().flat_map(|s| s.main.values());
-    hints_from(
+    let found = hints_from(
         sources().flat_map(|src| inputs::numbers(src)).collect(),
         sources()
             .flat_map(|src| {
@@ -1193,7 +1208,11 @@ pub(crate) fn every_number(versions: &[&Snapshot]) -> Hints {
                     .chain(inputs::amounts(src))
             })
             .collect(),
-    )
+    );
+    Hints {
+        names: constant_names(versions),
+        ..found
+    }
 }
 
 fn hints_from(mut literals: Vec<i64>, mut decimals: Vec<f64>) -> Hints {
@@ -1209,6 +1228,7 @@ fn hints_from(mut literals: Vec<i64>, mut decimals: Vec<f64>) -> Hints {
         longs: inputs::generate("combined", &literals, false),
         literals,
         decimals,
+        names: Vec::new(),
         limited,
     }
 }

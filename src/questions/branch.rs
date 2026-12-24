@@ -150,7 +150,7 @@ pub(super) fn asking(args: &[String], base: Option<&str>) -> Result<Asking> {
         let same = |a: &check::Hints, b: &check::Hints| {
             let bits =
                 |h: &check::Hints| h.decimals.iter().map(|n| n.to_bits()).collect::<Vec<_>>();
-            a.literals == b.literals && bits(a) == bits(b)
+            a.literals == b.literals && a.names == b.names && bits(a) == bits(b)
         };
         // Numbers only the old code has can be where the behavior differs.
         if !same(&union(), &full.hints) {
@@ -324,9 +324,8 @@ pub(super) fn asking(args: &[String], base: Option<&str>) -> Result<Asking> {
             .map(|m| snapshot::display(m).to_owned())
             .collect();
     }
-    // The same scenarios on both versions, around the numbers of either.
-    let (literals, decimals) = (&after.hints.literals, &after.hints.decimals);
-    let made = generate::make(&full.project, &full.records, literals, decimals, true);
+    // The same scenarios on both versions, around the numbers and names of either.
+    let made = generate::make(&full.project, &full.records, &after.hints, true);
     let found = before
         .as_ref()
         .map(|b| generate::compare(&b.project, &made.answered, &alike))

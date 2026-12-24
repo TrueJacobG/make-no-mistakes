@@ -4838,3 +4838,40 @@ fn a_branch_that_changes_a_rule_behind_earlier_calls_is_asked_about() {
         "{answered}"
     );
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_code_that_is_an_enum_name_is_tried() {
+    // A customer types these, and no text in the code says them.
+    let dir = committed_project(&[(
+        "src/main/java/demo/Cart.java",
+        "package demo; public class Cart { \
+         enum Code { SPRING10, SAVE5 } \
+         private int off; \
+         public void apply(String code) { \
+           for (Code c : Code.values()) if (c.name().equals(code)) off = c == Code.SPRING10 ? 10 : 5; } \
+         public int total() { return 100 - off; } \
+         public static boolean known(String code) { \
+           for (Code c : Code.values()) if (c.name().equals(code)) return true; return false; } }",
+    )]);
+    let (_, report) = run_in("questions", dir.path());
+    let examples = |method: &str| {
+        report["questions"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{report}"))
+            .iter()
+            .filter(|q| q["method"].as_str().unwrap().starts_with(method))
+            .flat_map(|q| q["examples"].as_array().unwrap().clone())
+            .collect::<Vec<_>>()
+    };
+    let known = examples("demo.Cart.known");
+    assert!(
+        known.iter().any(|e| e["observed"]["value"] == "true"),
+        "{report}"
+    );
+    let applied = examples("demo.Cart.apply");
+    assert!(
+        applied.iter().any(|e| e["changes"][0]["to"] == 10),
+        "{report}"
+    );
+}

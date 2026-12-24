@@ -214,7 +214,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ### 2.9 Run the question study
 
-**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). MNM then gets [earlier calls](#212-calls-before-the-question) (Q79). Add nothing else, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
+**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). MNM then gets [earlier calls](#212-calls-before-the-question) (Q79) and, after the first stop rule check, three more things (Q80). Add nothing else, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
 
 **Dry run.** After Q78, `questions` asked about the ticket's method in 9 of the 10 built cases, but in most of them the questions cannot show the rule at work. MNM calls one method on a new object, so a thread, a workspace or a scoreboard is empty. Some inputs that would have to differ, such as two dates, never do. Decide what to do about this before the first scored case. The user chose to build [earlier calls](#212-calls-before-the-question) and to write new study cases afterwards (Q79).
 
@@ -255,7 +255,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
-**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. No new study cases are written. What happens next is the user's decision.
+**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. No new study cases are written yet. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. The first is built.
 
 **Done when**
 
@@ -264,7 +264,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 ## Step 3: normal Java code
 
-**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs, the returned values and the earlier calls are the last support added before it runs (Q75, Q78, Q79).
+**Paused** until task 2.9 has a result (Q71). A measurement that is already running may finish and be published. Do not add input types or Gradle versions to raise the reach count. Bug fixes are fine. The object, list and set inputs, the returned values and the earlier calls, with the three things of Q80, are the last support added before it runs (Q75, Q78, Q79, Q80).
 
 Two things the reach results show beyond their summary:
 

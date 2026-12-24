@@ -11,7 +11,7 @@ An AI writes the code and the tests, everything passes, and nobody knows whether
 1. Read the [question loop](docs/question-loop.md) and the [roadmap](docs/roadmap.md).
 2. Pick a task in the [work plan](docs/work-plan.md). It lists what is ready, what is taken and what done means.
 3. Find your way in the source with the [code map](docs/code-map.md).
-4. Look up a rule in the [decisions](docs/decisions/index.md) when a task touches it. Q1–Q79 are settled unless the user changes them.
+4. Look up a rule in the [decisions](docs/decisions/index.md) when a task touches it. Q1–Q80 are settled unless the user changes them.
 
 The [docs index](docs/README.md) lists every page. `docs/later/` holds designs that are mostly not built, and `docs/history/` holds plans that were replaced. Read one when a task links to it, and never as a description of what exists. The user's current request comes before this list.
 

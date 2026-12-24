@@ -142,6 +142,14 @@ The user chose this before any scored run, after a [dry run](../work-plan.md#29-
 |---|---|---|
 | Q79 | Before the question study, MNM makes earlier calls before the one it asks about, shows what that call changed, and compares the same calls across a branch. Calls are generated, and a user or agent can also write them. The study then gets new cases, which the user approves. It does not write them if, on the ten old builds, the questions show the ticket's rule at work in fewer than six. Makes another exception to Q75. | [Calls before the question](../setup-calls.md) |
 
+## Revision on 2026-12-24 · Q80
+
+The user chose this after the [stop rule](../setup-calls.md#the-stop-rule-checked) failed: the questions showed the ticket's rule in five of the ten builds.
+
+| Question | Outcome and rationale | Detail |
+|---|---|---|
+| Q80 | Before checking the stop rule once more on the same ten builds, MNM gets three things: methods that take up to eight values, the names of the project's enum constants as text, and calls on objects that an earlier call returned. Text literals are not read, because they can hold secrets. A pass is weaker evidence, since MNM was changed against these builds. With fewer than six again, no new cases are written. Another exception to Q75. | [The stop rule](../setup-calls.md#the-stop-rule-checked) |
+
 ## Cross-cutting clarifications
 
 Full and incremental checks always include test auditing. An audit subcommand cannot be the only way to activate it. Production A always brings its associated ATest into consideration, even when untouched. A test edit independently triggers production investigation. Persist portable evidence under a configurable repository location such as `.mnm`. Reassessment from scratch must be possible without destroying prior decisions.

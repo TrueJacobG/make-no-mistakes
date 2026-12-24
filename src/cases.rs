@@ -321,9 +321,10 @@ fn domain(
     longs: &[i64],
     lengths: &[i64],
     decimals: &[f64],
+    names: &[String],
 ) -> Result<Vec<Value>> {
     if let Some(primitive) = unboxed(spec) {
-        let mut values = domain(primitive, ints, longs, lengths, decimals)?;
+        let mut values = domain(primitive, ints, longs, lengths, decimals, names)?;
         values.insert(1, Value::Null);
         return Ok(values);
     }
@@ -378,6 +379,11 @@ fn domain(
                             strings.push(s)
                         }
                     }
+                }
+            }
+            for name in names.iter().map(|n| json!(n)) {
+                if !strings.contains(&name) {
+                    strings.push(name)
                 }
             }
             Ok(strings)
@@ -464,7 +470,7 @@ pub(crate) fn pool(spec: &str, literals: &[i64], decimals: &[f64]) -> Result<Vec
         }
         "java.time.YearMonth" => vec![json!("2026-01"), json!("2026-02"), json!("2027-01")],
         other => {
-            let all = domain(other, &[], &[], literals, decimals)?;
+            let all = domain(other, &[], &[], literals, decimals, &[])?;
             all.into_iter().filter(|v| !v.is_null()).take(4).collect()
         }
     };
@@ -485,13 +491,14 @@ fn objects(
     longs: &[i64],
     lengths: &[i64],
     decimals: &[f64],
+    names: &[String],
 ) -> Result<(Vec<Value>, bool)> {
     let invalid = "unsupported parameter";
     let parts = spec.strip_suffix(')').and_then(|s| s.split_once('('));
     let (class, inner) = parts.ok_or(invalid)?;
     let types = constructor_types(inner).filter(|_| !class.is_empty() && !inner.contains(','));
     let types = types.ok_or(invalid)?.join(",");
-    let built = Cases::plan(&types, ints, longs, lengths, decimals)?;
+    let built = Cases::plan_naming(&types, ints, longs, lengths, decimals, names)?;
     let mut values = built
         .rows
         .into_iter()
@@ -571,6 +578,7 @@ fn lists(
     longs: &[i64],
     lengths: &[i64],
     decimals: &[f64],
+    names: &[String],
 ) -> Result<Vec<Value>> {
     let invalid = "unsupported parameter";
     let element = spec.strip_suffix('>').and_then(|s| s.split_once('<'));
@@ -579,9 +587,9 @@ fn lists(
         return Err(invalid.into());
     }
     let values = if element.contains('(') {
-        objects(element, ints, longs, lengths, decimals)?.0
+        objects(element, ints, longs, lengths, decimals, names)?.0
     } else {
-        domain(element, ints, longs, lengths, decimals)?
+        domain(element, ints, longs, lengths, decimals, names)?
     };
     let values: Vec<Value> = values.into_iter().filter(|v| !v.is_null()).collect();
     // Up to 24 of the values, spread over the whole range.
@@ -714,12 +722,26 @@ fn encode(data: &mut String, value: &Value, inside: bool) {
 }
 
 impl Cases {
+    /// A plan without names from any code.
+    #[cfg(test)]
     pub fn plan(
         spec: &str,
         ints: &[i64],
         longs: &[i64],
         lengths: &[i64],
         decimals: &[f64],
+    ) -> Result<Self> {
+        Self::plan_naming(spec, ints, longs, lengths, decimals, &[])
+    }
+
+    /// Like `plan`, with names from the code that a text input can also be.
+    pub fn plan_naming(
+        spec: &str,
+        ints: &[i64],
+        longs: &[i64],
+        lengths: &[i64],
+        decimals: &[f64],
+        names: &[String],
     ) -> Result<Self> {
         if spec.len() > 8192
             || spec
@@ -749,12 +771,12 @@ impl Cases {
                     .is_some_and(|at| p.find('(').is_none_or(|object| at < object))
                 {
                     cut = true;
-                    return lists(p, ints, longs, lengths, decimals);
+                    return lists(p, ints, longs, lengths, decimals, names);
                 }
                 if !p.contains('(') {
-                    return domain(p, ints, longs, lengths, decimals);
+                    return domain(p, ints, longs, lengths, decimals, names);
                 }
-                let (values, left_out) = objects(p, ints, longs, lengths, decimals)?;
+                let (values, left_out) = objects(p, ints, longs, lengths, decimals, names)?;
                 cut |= left_out;
                 Ok(values)
             })
