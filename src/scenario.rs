@@ -24,9 +24,12 @@ fn row(example: &Value) -> String {
     };
     let mut row = String::new();
     for call in example["before"].as_array().into_iter().flatten() {
-        let on = call["on"]
-            .as_u64()
-            .map_or("-".to_owned(), |n| n.to_string());
+        // A place among the constructor's arguments, or what an earlier call returned.
+        let on = match &call["on"] {
+            Value::Null => "-".to_owned(),
+            Value::Object(_) => cases::wire_row(std::slice::from_ref(&call["on"])),
+            place => place.to_string(),
+        };
         let method = call["method"].as_str().unwrap_or_default();
         let (name, types) = match method.split_once('(') {
             Some((name, types)) => (name, types.trim_end_matches(')')),
