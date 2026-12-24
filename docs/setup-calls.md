@@ -1,6 +1,6 @@
 # Calls before the question
 
-**Status.** Accepted on 2026-12-23 (Q79). All four [steps](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up), and a branch [compares them](question-records.md#scenarios-on-a-branch). The [stop rule](#what-it-means-for-the-study) is not checked yet.
+**Status.** Accepted on 2026-12-23 (Q79). All four [steps](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up), and a branch [compares them](question-records.md#scenarios-on-a-branch). The [stop rule was checked](#the-stop-rule-checked) and **failed**: five of ten, not six. No new study cases are written.
 
 ## The problem
 
@@ -86,3 +86,22 @@ Together this is more work than the object, list and returned value changes comb
 - It is another exception to Q75, which stops new support before the study. It would be recorded as a new decision.
 - MNM would be shaped by what the ten built cases showed, so they become examples to develop against. The study gets new cases, which the user approves and fresh sessions build.
 - A stop rule, checked without the answer key: on the ten old builds, the questions show the ticket's rule at work in at least six. If they do not, report that and do not write new cases.
+
+## The stop rule, checked
+
+Checked on 2026-12-24 at commit `ffcbc8a`, with a release build of `mnm questions --changes` on a copy of each build. It took 45 seconds to 5.5 minutes a build. What counts for each ticket was written down before any report was read. The answer key was not opened. One agent did the judging.
+
+| Build | Rule shown | What a question shows, or why none does |
+| --- | --- | --- |
+| `bill-split` | Yes | A dinner split into shares, and one refused because nobody is on it. |
+| `class-waitlist` | Yes, barely | A waitlist joined, only in a class with no spots at all. No cancellation moves anyone up. |
+| `comment-removal` | Yes | A comment deleted by a moderator, and refused deletes. |
+| `late-fees` | Yes | A fee above 0, also capped at the book's price. |
+| `plan-change` | Yes, once | One downgrade that waits for renewal. No upgrade is charged. |
+| `expense-limits` | No | `ClaimBook.file` takes five values, more than MNM runs. |
+| `promo-codes` | No | No discount. The codes are enum constant names, and MNM takes no text from the source. |
+| `ticket-reopen` | No | No reply to a resolved ticket. Resolving needs a call on a returned ticket, and MNM calls only the object and what its constructor takes. |
+| `leaderboard` | No | Never two players or a sum. Random calls did not line up. |
+| `offboarding` | No | No document moves. The accounts, roles and owner did not line up. |
+
+The reports hold 56 to 276 questions each, so a rule that shows is also easy to miss. The reports are not committed.
