@@ -255,7 +255,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
-**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. No new study cases are written yet. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. All three are built.
+**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. The user chose to add three things and check once more (Q80): names of enum constants as text, methods of up to eight values, and calls on returned objects. The [second check](setup-calls.md#the-second-check) passed with seven of ten, which is weaker evidence because MNM was changed against those builds. New study cases are next, and the user approves them first.
 
 **Done when**
 
