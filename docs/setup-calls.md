@@ -1,6 +1,6 @@
 # Calls before the question
 
-**Status.** Accepted on 2026-12-23 (Q79). All four [steps](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up), and a branch [compares them](question-records.md#scenarios-on-a-branch). The [stop rule was checked](#the-stop-rule-checked) and **failed**: five of ten, not six. No new study cases are written.
+**Status.** Accepted on 2026-12-23 (Q79). All four [steps](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up), and a branch [compares them](question-records.md#scenarios-on-a-branch). The [stop rule was checked](#the-stop-rule-checked) and **failed**: five of ten, not six. After [three additions](#after-the-stop-rule) (Q80) the [second check](#the-second-check) **passed**: seven of ten. MNM was changed against these builds in between, so this is weaker evidence than a first pass.
 
 ## The problem
 
@@ -115,3 +115,28 @@ The user chose to add three things and to check the same ten builds once more (Q
 - Methods of up to eight values, so that a claim with five can be filed. Built.
 
 A pass would be weaker evidence, since MNM is now changed against these builds.
+
+## The second check
+
+Checked on 2026-12-24 at commit `376d3e0`, with the same command, the same builds and the same rules for what counts. It took 1 to 4 minutes a build. The answer key was not opened. The same agent did the judging.
+
+| Build | First | Second | What a question shows, or why none does |
+| --- | --- | --- | --- |
+| `bill-split` | Yes | Yes | A dinner split into shares. |
+| `class-waitlist` | Yes, barely | Yes, barely | As before, a waitlist joined only in a class with no spots. |
+| `comment-removal` | Yes | Yes | A comment deleted by a moderator, and refused deletes. |
+| `late-fees` | Yes | Yes | A fee above 0, capped at the book's price. |
+| `plan-change` | Yes, once | Yes, once | One downgrade that waits for renewal. No upgrade is charged. |
+| `expense-limits` | No | Yes | A claim of 1,000,000 that now waits instead of being approved. |
+| `ticket-reopen` | No | Yes | A customer's reply to a resolved ticket opens it again. |
+| `promo-codes` | No | No | The codes are typed, but no question shows a discount. |
+| `leaderboard` | No | No | Never two players or a sum. |
+| `offboarding` | No | No | No document moves. |
+
+Seven of ten, so the rule is met. It would still be met, with six, without the barest of them. It would not be met without both `class-waitlist` and `plan-change`.
+
+The reports hold 56 to 353 questions each, more than before at the top. A rule that shows is still easy to miss, and the stop rule does not measure that.
+
+In `promo-codes` a likely reason is that a discount reached with no earlier call is left to the single calls, and those never paired a code with a cart that costs something. This has not been verified.
+
+New study cases are the next step, and the user approves them first (Q79).
