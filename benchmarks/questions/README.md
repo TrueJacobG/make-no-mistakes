@@ -96,6 +96,12 @@ Added on 2026-12-24, after the results of A and B were known, with the user's ye
 - A gap counts as found as before, by two of three runs, and useful means as before. A decision the user already answered keeps that answer. A new decision of C that the key does not cover is not judged: it is listed apart, and C's noise share is given as a range.
 - Read, fixed before the first run of C: MNM is shown to add something if B finds at least 3 useful gaps that C does not, and more than C finds that B does not. Otherwise the lead is not shown to come from MNM.
 
+## Narrowing what is asked
+
+Added on 2026-12-24, after the results. Most of B's noise is in code MNM asked nothing about, so it comes from what the agent decides to ask. B's three runs a case are repeated with one more [section of the prompt](prompts.md#prompt-what-to-ask), on the same builder commits and reports, and judged together with the earlier A and B runs as C was.
+
+Fixed before the first such run: the section is adopted if noise is at most 20%, counting every decision the user has not judged as noise, and at least 28 useful gaps are still found (B found 31). This is tuning on cases already seen. It does not count as a study result: the repeat with ten new cases does.
+
 ## Files to produce
 
 | File | Content |

@@ -116,6 +116,14 @@ Work in two passes. First write down in `scratch/candidates.md` every question t
 Go through those questions. Drop what the ticket or a document answers, join those that ask for the same decision, and keep what the person who wrote the ticket would want to be asked. Then add what you find yourself that they did not raise. In your list, do not say where an item came from.
 ```
 
+## Prompt: what to ask
+
+Written after the results, to lower the noise. No scored run got it.
+
+```text
+What to ask. The person who wrote the ticket has little time. Ask about what the code does when the feature is used: where someone loses money, data or access, gets something twice, not at all or when they should not, or can do something the author would likely forbid. Do not ask about wording, formats, schedules, settings, extra notices or further features that the ticket does not mention, unless one of those harms follows. When in doubt whether the author would care, leave it out.
+```
+
 ## Prompt: judge
 
 ```text
