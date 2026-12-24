@@ -874,8 +874,7 @@ fn asking(explored: explore::Explored, scenarios: bool) -> Asking {
     questions.sort_by_key(|q| q.rank);
     let mut questions = questions.into_iter().map(|q| q.value).collect::<Vec<_>>();
     if scenarios {
-        let (literals, decimals) = (&hints.literals, &hints.decimals);
-        let made = scenario::generate::make(&project, &records, literals, decimals, false);
+        let made = scenario::generate::make(&project, &records, &hints, false);
         for question in made.questions {
             asked.insert(question.id, question.asked);
             questions.push(question.value);
@@ -990,6 +989,7 @@ mod tests {
             longs: Vec::new(),
             literals: literals.to_vec(),
             decimals: Vec::new(),
+            names: Vec::new(),
             limited: false,
         }
     }

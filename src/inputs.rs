@@ -149,6 +149,36 @@ pub fn decimals(s: &str) -> Vec<f64> {
     out
 }
 
+/// The names of the enum constants a file declares. A code a user types, such as `SPRING10`, is
+/// often one of them. Text literals are not read: they can hold secrets.
+pub fn constants(src: &str) -> Vec<String> {
+    let mut parser = tree_sitter::Parser::new();
+    let tree = parser
+        .set_language(&tree_sitter_java::LANGUAGE.into())
+        .ok()
+        .and_then(|()| parser.parse(src, None));
+    let mut found = Vec::new();
+    let mut nodes = tree.iter().map(|tree| tree.root_node()).collect::<Vec<_>>();
+    while let Some(node) = nodes.pop() {
+        if node.kind() == "enum_constant"
+            && let Some(name) = node.child_by_field_name("name")
+            && let Some(name) = src.get(name.byte_range())
+        {
+            found.push(name.to_owned());
+        }
+        nodes.extend((0..node.child_count()).filter_map(|i| node.child(i as _)));
+    }
+    found
+}
+
+#[test]
+fn reads_the_names_of_enum_constants_and_no_text() {
+    let source = r#"class A { String key = "sk_live"; enum Code { SPRING10 { int f() { return 1; } }, SAVE5 } }"#;
+    let mut found = constants(source);
+    found.sort();
+    assert_eq!(found, ["SAVE5", "SPRING10"]);
+}
+
 /// The amounts in `new BigDecimal("…")`. They are written as text, which `code_only` removes.
 pub fn amounts(s: &str) -> impl Iterator<Item = f64> {
     s.split("BigDecimal(\"")

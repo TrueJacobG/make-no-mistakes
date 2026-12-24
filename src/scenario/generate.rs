@@ -149,6 +149,7 @@ struct Maker<'a> {
     rng: Rng,
     literals: &'a [i64],
     decimals: &'a [f64],
+    names: &'a [String],
 }
 
 impl Maker<'_> {
@@ -198,6 +199,12 @@ impl Maker<'_> {
                 .map(|_| self.value(element.1, earlier))
                 .collect::<Result<Vec<_>>>()?;
             return Ok(json!({"list":values}));
+        }
+        // Now and then a text is a name from the code. Mostly it stays one of two, so that two
+        // calls can mean the same thing.
+        if spec == "java.lang.String" && !self.names.is_empty() && self.rng.below(4) == 0 {
+            let at = self.rng.below(self.names.len());
+            return Ok(self.names[at].as_str().into());
         }
         let values = match spec.split_once('=') {
             // Every constant of an enum.
@@ -852,8 +859,7 @@ fn questions(key: &str, listed: &check::Listed, ran: Vec<Ran>) -> Vec<Question> 
 pub(crate) fn make(
     project: &Project,
     records: &BTreeMap<String, Value>,
-    literals: &[i64],
-    decimals: &[f64],
+    hints: &check::Hints,
     every: bool,
 ) -> Made {
     let mut methods = Vec::new();
@@ -871,8 +877,9 @@ pub(crate) fn make(
         let (params, made_of) = listed.specs();
         let mut maker = Maker {
             rng: Rng(hash(key)),
-            literals,
-            decimals,
+            literals: &hints.literals,
+            decimals: &hints.decimals,
+            names: &hints.names,
         };
         let mut known = BTreeSet::new();
         let waiting = (0..SCENARIOS)
@@ -1011,6 +1018,7 @@ mod tests {
             rng: Rng(1),
             literals: &[],
             decimals: &[],
+            names: &[],
         };
         let values = (0..40)
             .map(|_| {

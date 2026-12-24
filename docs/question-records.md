@@ -198,7 +198,7 @@ A scenario also sees what the call it is about changed, so a method that returns
 An example is what an answer needs: copy it into `expected`, without `unread`.
 
 - Each method gets up to 96 scenarios, some with no earlier call and the rest with one to four. Earlier calls are public methods of the same class, or of a class its constructor takes. `equals`, `hashCode` and `toString` are left out.
-- Values come from a small pool, so that they meet: two texts, a few numbers including those in the code, the enum constants and times close together. Often a value is one an earlier call returned, or a field of it.
+- Values come from a small pool, so that they meet: two texts, now and then the name of an enum constant of the project, a few numbers including those in the code, the enum constants and times close together. Often a value is one an earlier call returned, or a field of it.
 - An earlier call that changed no field is taken out, unless something uses what it returned, and the shorter scenario is run again. Every scenario shown was run exactly as written.
 - One question covers one method and one outcome: what the call returns or throws, and which fields change and how. Numbers count by their sign, a text as empty or not, a list, set or map by whether it grew or shrank, and constants and true or false as they are. It shows up to four examples whose values relate differently, shortest first.
 - An outcome that a call on a new object also reaches is not asked about again, except what a method that returns nothing changes.
