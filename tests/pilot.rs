@@ -4752,3 +4752,89 @@ fn a_rule_behind_earlier_calls_is_asked_about() {
     let (_, broken) = run_in("questions", dir.path());
     assert_eq!(broken["status"], "violated", "{broken}");
 }
+
+#[test]
+#[ignore = "requires the local Docker image"]
+fn a_branch_that_changes_a_rule_behind_earlier_calls_is_asked_about() {
+    let dir = committed_project(&[(
+        "src/main/java/demo/Thread.java",
+        "package demo; public class Thread { \
+         public enum Role { MEMBER, MODERATOR } \
+         public enum Answer { DELETED, NOT_FOUND, FORBIDDEN } \
+         public record User(String id, Role role) {} \
+         public record Comment(String id, String author) {} \
+         private final java.util.List<Comment> all = new java.util.ArrayList<>(); \
+         public Comment post(User user, String text) { \
+           Comment made = new Comment(\"c\" + (all.size() + 1), user.id()); all.add(made); return made; } \
+         public Answer delete(User actor, String id) { \
+           for (Comment c : all) { \
+             if (!c.id().equals(id)) continue; \
+             if (!c.author().equals(actor.id()) && actor.role() == Role.MEMBER) return Answer.FORBIDDEN; \
+             all.remove(c); return Answer.DELETED; } \
+           return Answer.NOT_FOUND; } }",
+    )]);
+    let changed = |report: &serde_json::Value| {
+        report["questions"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{report}"))
+            .iter()
+            .filter(|q| q["class"] == "changed")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    // Nothing differs from the commit, so nothing is asked about the change.
+    let (_, same) = run_in_with("questions", &["--base", "HEAD"], dir.path());
+    assert!(changed(&same).is_empty(), "{same}");
+    assert_eq!(same["scenarios"]["not_compared"], 0, "{same}");
+
+    // Now any member can delete any comment. A new thread is empty, so only earlier calls show it.
+    let thread = dir.path().join("src/main/java/demo/Thread.java");
+    replace_in(
+        thread,
+        "&& actor.role() == Role.MEMBER",
+        "&& actor.role() == null",
+    );
+    let (_, report) = run_in_with("questions", &["--base", "HEAD"], dir.path());
+    let questions = changed(&report);
+    // The one that needs the fewest calls comes first. What a post after a delete does also differs.
+    let example = &questions[0]["examples"][0];
+    assert!(
+        questions[0]["method"]
+            .as_str()
+            .unwrap()
+            .starts_with("demo.Thread.delete"),
+        "{report}"
+    );
+    assert_eq!(example["before"].as_array().unwrap().len(), 1, "{report}");
+    assert_eq!(example["before"][0]["method"], "post", "{report}");
+    assert_eq!(
+        example["returns"]["value"], "demo.Thread$Answer.DELETED",
+        "{report}"
+    );
+    assert_eq!(
+        example["was"]["returns"]["value"], "demo.Thread$Answer.FORBIDDEN",
+        "{report}"
+    );
+
+    // The answer states what the branch does now, without what it did before.
+    let mut expected = example.clone();
+    let fields = expected.as_object_mut().unwrap();
+    fields.remove("was");
+    fields.remove("unread");
+    let answers = serde_json::json!({"snapshot":report["snapshot"],"answers":[
+        {"questions":[questions[0]["id"]],"rule":"Any member can delete any comment.",
+         "expected":[expected],"origin":{"kind":"user"}},
+    ]});
+    let answered = questions_in(dir.path(), &["--base", "HEAD"], Some(&answers));
+    assert_eq!(
+        answered["saved"],
+        serde_json::json!(["D-0001"]),
+        "{answered}"
+    );
+    assert!(
+        changed(&answered)
+            .iter()
+            .all(|q| q["id"] != questions[0]["id"]),
+        "{answered}"
+    );
+}

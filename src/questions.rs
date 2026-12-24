@@ -875,7 +875,7 @@ fn asking(explored: explore::Explored, scenarios: bool) -> Asking {
     let mut questions = questions.into_iter().map(|q| q.value).collect::<Vec<_>>();
     if scenarios {
         let (literals, decimals) = (&hints.literals, &hints.decimals);
-        let made = scenario::generate::make(&project, &records, literals, decimals);
+        let made = scenario::generate::make(&project, &records, literals, decimals, false);
         for question in made.questions {
             asked.insert(question.id, question.asked);
             questions.push(question.value);

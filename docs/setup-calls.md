@@ -1,6 +1,6 @@
 # Calls before the question
 
-**Status.** Accepted on 2026-12-23 (Q79). [Steps 1 to 3](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, and `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up). A branch does not compare them yet.
+**Status.** Accepted on 2026-12-23 (Q79). All four [steps](#steps) are built: an answer can [state earlier calls](question-records.md#earlier-calls) and [what the last one changes](question-records.md#what-a-call-changed), a saved decision runs them again, `mnm questions` [makes scenarios up](question-records.md#questions-mnm-makes-up), and a branch [compares them](question-records.md#scenarios-on-a-branch). The [stop rule](#what-it-means-for-the-study) is not checked yet.
 
 ## The problem
 
