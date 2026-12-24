@@ -210,11 +210,13 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 - The key is stored outside the repository, and its SHA-256 is committed.
 - `prompts.md` holds the prompts for each role, tried on the two rehearsals.
 
-**Built.** The [cases](../benchmarks/questions/cases.json), the [prompts](../benchmarks/questions/prompts.md) and a runner, `benchmarks/questions/run.py`. The user approved the tickets and the key. No scored case has run.
+**Built.** The [cases](../benchmarks/questions/cases.json), the [prompts](../benchmarks/questions/prompts.md) and a runner, `benchmarks/questions/run.py`. No scored case has run.
+
+The first ten cases became examples to develop against, because MNM was changed against their builds before any scored run. Ten new cases and a new key replaced them on 2026-12-24, and the user approved both. Their starting projects compile and pass their tests with `javac` and the JUnit jar in a container without a network. They have not been built by a builder or run with MNM.
 
 ### 2.9 Run the question study
 
-**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). MNM then gets [earlier calls](#212-calls-before-the-question) (Q79) and, after the first stop rule check, three more things (Q80). Add nothing else, and record MNM's revision. The summary says that MNM's developer ran MNM on the built cases before any scored run.
+**Before the first scored case.** MNM now passes objects, objects made of other objects, lists and sets (Q75), and `questions` asks about returned objects, lists, sets and optionals (Q78). MNM then gets [earlier calls](#212-calls-before-the-question) (Q79) and, after the first stop rule check, three more things (Q80). Add nothing else, and record MNM's revision. The summary says that MNM's developer ran MNM on the first ten built cases and extended it against them, and that the scored cases are ten newer ones.
 
 **Dry run.** After Q78, `questions` asked about the ticket's method in 9 of the 10 built cases, but in most of them the questions cannot show the rule at work. MNM calls one method on a new object, so a thread, a workspace or a scoreboard is empty. Some inputs that would have to differ, such as two dates, never do. Decide what to do about this before the first scored case. The user chose to build [earlier calls](#212-calls-before-the-question) and to write new study cases afterwards (Q79).
 
