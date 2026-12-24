@@ -255,7 +255,7 @@ The behavior is described in [the question loop](question-loop.md). The [record 
 
 **Build.** The [design](setup-calls.md), one pull request per step: run and replay a list of calls, show what a call changed, generate scenarios, compare them across a branch (Q79).
 
-**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. Left: the stop rule on the ten old builds.
+**Built.** All four steps: an answer can state earlier calls and what the call changes, a saved decision runs them again, `mnm questions` makes scenarios up and asks about what only they reach, and `--changes` runs them on both versions. Maps are written in changes only; a returned map is still not asked about. The [stop rule](setup-calls.md#the-stop-rule-checked) was checked on 2026-12-24 and failed: five of ten, not six. No new study cases are written. What happens next is the user's decision.
 
 **Done when**
 
