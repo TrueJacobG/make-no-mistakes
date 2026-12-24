@@ -2,6 +2,8 @@
 
 These instructions are for agents and people who change MNM itself. If you use MNM in another project, read [agent integration](docs/agent-integration.md).
 
+**MNM is on pause since 2026-12-24.** Do not start a task from the work plan, even one marked ready, unless the user asks to resume. The [roadmap](docs/roadmap.md) says why.
+
 ## What we are building
 
 An AI writes the code and the tests, everything passes, and nobody knows whether it does what the user wanted. MNM should find behavior nobody decided on, get an answer, remember it and check that a test protects it. That is the [question loop](docs/question-loop.md). A first version works on plain Java methods. Nobody has shown yet that its questions are worth answering, so [measuring that](benchmarks/questions/README.md) comes before supporting more Java (Q71).

@@ -4,6 +4,8 @@
   <a href="#try-it">Try it</a> &nbsp; · &nbsp; <a href="docs/commands.md">Commands</a> &nbsp; · &nbsp; <a href="docs/roadmap.md">Roadmap</a> &nbsp; · &nbsp; <a href="docs/README.md">All docs</a> &nbsp; · &nbsp; <a href="AGENTS.md">For agents</a>
 </p>
 
+> **on pause since 2026-12-24.** it works as described below, but nobody is building it further right now. [why](docs/roadmap.md)
+
 **MNM finds the decisions in your code that nobody made, and asks you about them.**
 
 ai writes the code. ai writes the tests. everything is green. does it do what you wanted? nobody knows.
@@ -53,7 +55,7 @@ it's an early pilot, written in rust.
 
 ## more
 
-- [where this is going](docs/roadmap.md) and [what's being built now](docs/work-plan.md)
+- [why it's paused and what was planned](docs/roadmap.md), and [the tasks](docs/work-plan.md)
 - [use it from your agent](docs/agent-integration.md)
 - [work on mnm itself](AGENTS.md)
 - [everything else](docs/README.md)
