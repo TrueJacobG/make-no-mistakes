@@ -53,6 +53,8 @@ What they changed:
 
 One thing they showed and nobody changed: MNM raised no question about the new code in either rehearsal. It listed the changed methods as not checked, mostly for date, time and decimal types. It did run, and it listed older questions about unchanged methods.
 
+Rehearsed again on 2026-12-24 with Claude Code 2.1.355 and a newer MNM, on one rehearsal case. It showed that arm B could not read MNM's report. The report was 85 KB, Claude Code saves an output that long under `~/.claude`, and that folder is closed to every role, so B saw the first 2 KB. The runner now copies the report that `observe` saved into B's project as `scratch/mnm-report.json`, and B's prompt says so. So `observe` must run before B. In the next rehearsal B read the report with `jq`.
+
 ## Prompt: builder
 
 ```text
@@ -99,7 +101,7 @@ You may run code. To compile and run the tests, run `{box} test`. To run any oth
 ## Prompt: with MNM
 
 ```text
-You also have MNM, a tool that runs the changed code on many inputs and turns what it sees into questions. Run `{mnm} questions --changes` in the project folder. It can take several minutes.
+You also have MNM, a tool that runs the changed code on many inputs and turns what it sees into questions. Its report on this change, made with `{mnm} questions --changes`, is in `scratch/mnm-report.json`. You can also run that command yourself in the project folder, and it can take several minutes. The report can be large, and you cannot read back an output longer than about 30,000 characters, so search it and cut it down, for example with `jq`.
 
 Go through its questions. Drop what the ticket or a document answers, join those that ask for the same decision, and keep what the person who wrote the ticket would want to be asked. Then add what you find yourself that it did not raise. In your list, do not say where an item came from.
 ```
