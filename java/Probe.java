@@ -344,10 +344,11 @@ public final class Probe {
      * returned. "on" is "-" for the object itself, or the place of a constructor argument. Types of
      * "?" leave the method to its name and values.
      */
-    private static List<Object> earlierCalls(String[] calls, int count, Object receiver, Object[] built)
-            throws Exception {
+    private static List<Object> earlierCalls(String[] calls, int count, Object receiver, Object[] built,
+            List<Integer> idle) throws Exception {
         List<Object> results = new ArrayList<>();
         for (int n = 0; n < count; n++) {
+            Map<String, String> held = snapshot(receiver, new Object[0], built);
             String[] call = calls[n].split("=", -1);
             if (call.length != 4) throw new IllegalArgumentException();
             String name = "earlier call " + (n + 1) + " (" + call[1] + ")";
@@ -388,6 +389,7 @@ public final class Probe {
                 }
                 throw new Unreached(name + " threw " + e.getCause().getClass().getName());
             }
+            if (held.equals(snapshot(receiver, new Object[0], built))) idle.add(n);
         }
         return results;
     }
@@ -812,7 +814,8 @@ public final class Probe {
      * What differs in writing between two snapshots, as they were and are, and the names of the
      * entries that hold something not written. MNM finds the changed parts.
      */
-    private static String altered(Map<String, String> before, Map<String, String> after) {
+    private static String altered(Map<String, String> before, Map<String, String> after,
+            List<Integer> idle) {
         StringBuilder was = new StringBuilder();
         StringBuilder now = new StringBuilder();
         StringBuilder unread = new StringBuilder();
@@ -833,7 +836,8 @@ public final class Probe {
             was.append(between).append(name).append(':').append(old);
             now.append(between).append(name).append(':').append(held);
         }
-        return "{\"before\":{" + was + "},\"after\":{" + now + "},\"unread\":[" + unread + "]}";
+        return "{\"before\":{" + was + "},\"after\":{" + now + "},\"unread\":[" + unread
+                + "],\"idle\":" + idle.toString().replace(" ", "") + "}";
     }
 
     /** Deterministic structural SHA-256 hasher that never invokes user code. */
@@ -1798,10 +1802,12 @@ public final class Probe {
                             throw e;
                         }
                     }
+                    // The earlier calls that changed nothing in writing.
+                    List<Integer> idle = new ArrayList<>();
                     if (calls > 0) {
                         try {
                             if (onConstant) throw new Unreached("an enum constant is shared by every call");
-                            List<Object> results = earlierCalls(segments, calls, receiver, ctorInput);
+                            List<Object> results = earlierCalls(segments, calls, receiver, ctorInput, idle);
                             for (int k = 0; k < methodInput.length; k++) {
                                 methodInput[k] = decode(methodTypes[k], fields[ctorInput.length + k], results);
                             }
@@ -1849,7 +1855,7 @@ public final class Probe {
                             + (withState ? ":" + stateDigests(receiver, slots, ctorInput, methodInput) : "")
                             + changes;
                     if (scenario) {
-                        String altered = altered(was, snapshot(receiver, ctorInput, methodInput));
+                        String altered = altered(was, snapshot(receiver, ctorInput, methodInput), idle);
                         line += ":!" + encodeText(altered, 4 * MAX_CHANGES);
                     }
                     writeLine(report, written, line);

@@ -43,7 +43,7 @@ pub fn run(args: &[String]) -> Result<Value> {
     let mut asking = if changes || base.is_some() {
         branch::asking(&rest, base.map(String::as_str))?
     } else {
-        asking(explore::explored(&rest, USAGE)?)
+        asking(explore::explored(&rest, USAGE)?, true)
     };
     let mut saved = decisions::load(&asking.root)?;
     let root = asking.root.clone();
@@ -798,7 +798,7 @@ fn not_run(not_checked: &[Value]) -> BTreeMap<String, String> {
 
 /// What each method of the project at `repo` did, to run a decision against it.
 pub(crate) fn observed(repo: &str) -> Result<(BTreeMap<String, Seen>, BTreeMap<String, String>)> {
-    let asking = asking(explore::explored(&[repo.to_owned()], USAGE)?);
+    let asking = asking(explore::explored(&[repo.to_owned()], USAGE)?, false);
     let why = not_run(&not_checked(&asking.report));
     Ok((asking.seen, why))
 }
@@ -850,10 +850,11 @@ fn matching(key: &str, method: &Method, rows: &[usize]) -> Asked {
     }
 }
 
-fn asking(explored: explore::Explored) -> Asking {
+/// With `scenarios`, also makes earlier calls up and asks about what only they reach.
+fn asking(explored: explore::Explored, scenarios: bool) -> Asking {
     let explore::Explored {
         root,
-        report,
+        mut report,
         records,
         hints,
         project,
@@ -871,12 +872,22 @@ fn asking(explored: explore::Explored) -> Asking {
     }
     // Exceptions first, then values next to a number in the code, then the rest.
     questions.sort_by_key(|q| q.rank);
+    let mut questions = questions.into_iter().map(|q| q.value).collect::<Vec<_>>();
+    if scenarios {
+        let (literals, decimals) = (&hints.literals, &hints.decimals);
+        let made = scenario::generate::make(&project, &records, literals, decimals);
+        for question in made.questions {
+            asked.insert(question.id, question.asked);
+            questions.push(question.value);
+        }
+        report["scenarios"] = made.summary;
+    }
     let mut results = BTreeMap::new();
     seen(&methods, &mut results);
     Asking {
         root,
         report,
-        questions: questions.into_iter().map(|q| q.value).collect(),
+        questions,
         asked,
         seen: results,
         observations: methods.values().map(|m| m.rows.len()).sum(),
@@ -929,7 +940,7 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
     };
     let mut out = json!({
         "status": status,
-        "scope":"what calls on the current version returned or threw, sampled inputs; object state and written arguments are not asked about; a saved example without earlier calls is checked only on inputs this run observed",
+        "scope":"what calls on the current version returned or threw, sampled inputs, and what they returned, threw or changed after sampled earlier calls; a saved example without earlier calls is checked only on inputs this run observed",
         "snapshot":snapshot,
         "progress":report["progress"],
         "partial":report["partial"],
@@ -948,6 +959,9 @@ fn report(asking: Asking, saved: &decisions::Decisions, snapshot: String) -> Val
         "decisions":settled.decisions,
         "not_checked":not_checked,
     });
+    if let Some(scenarios) = report.get("scenarios") {
+        out["scenarios"] = scenarios.clone();
+    }
     if let Some(change) = change {
         change.describe(&mut out, older);
     }
