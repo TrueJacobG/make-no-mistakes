@@ -1,5 +1,7 @@
 # Work plan
 
+**On pause since 2026-12-24.** Start nothing here unless the user asks to resume, including tasks marked ready. The statuses below are the ones from that day. The [roadmap](roadmap.md) says why.
+
 The [roadmap](roadmap.md) says what to build and in which order. This page splits it into tasks an agent can pick up. Read the [agent instructions](../AGENTS.md) and the [code map](code-map.md) first.
 
 ## How to take a task
