@@ -2,7 +2,7 @@
 
 **Status.** Written on 2026-12-22. No scored case has run. Tasks 2.8 and 2.9 in the [work plan](../../docs/work-plan.md#28-write-the-study-cases) carry it out. Three points were settled with the user before any run: each case has a starting project, when the judge gets the key, and what counts as a repeat.
 
-The ten cases first written were never scored. MNM's developer ran MNM on their builds without opening the key, and MNM was then extended against them (Q78, Q79, Q80). They are now examples to develop against, listed under `development` in [`cases.json`](cases.json) with the hash of their key.
+The ten cases first written were never scored. On 2026-12-22 a study session built them, ran `observe` and started their 60 review runs, hit a usage limit and judged nothing. Its arm B could not read MNM's report, which was fixed on 2026-12-24 ([rehearsals](prompts.md#rehearsals)). MNM's developer ran MNM on their builds without opening the key, and MNM was then extended against them (Q78, Q79, Q80). They are now examples to develop against, listed under `development` in [`cases.json`](cases.json) with the hash of their key.
 
 On 2026-12-24 ten new cases replaced them, listed under `cases`, with a new key. Their writer did not read MNM's source, its reports or the old cases. It did read this page and task 2.8 and part of 2.9 in the work plan, which say some of what MNM can do. The user approved the new tickets and key.
 

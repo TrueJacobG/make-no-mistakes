@@ -202,6 +202,12 @@ def review(options):
     if options.arm == "B":
         if not options.mnm:
             sys.exit("B needs --mnm")
+        # A long output is saved under ~/.claude, which is closed to every role. So B gets the report as a file.
+        report = case / "observe" / "report.json"
+        if not report.exists():
+            sys.exit(f"run observe first: {report} is missing")
+        (project / "scratch").mkdir(exist_ok=True)
+        shutil.copyfile(report, project / "scratch" / "mnm-report.json")
         text += "\n\n" + prompt("with MNM", {"mnm": str(options.mnm)})
         commands.append(f"{options.mnm} questions")
     agent(project.parent, text, options, schema=ITEMS, commands=commands)
