@@ -756,8 +756,8 @@ impl Cases {
         } else {
             spec.split(',').collect::<Vec<_>>()
         };
-        // A constructor takes up to eight values, and the method called on it four.
-        if params.len() > 12 {
+        // A constructor takes up to eight values, and so does the method called on it.
+        if params.len() > 16 {
             return Err("unsupported arity".into());
         }
         let signature = signature(spec);

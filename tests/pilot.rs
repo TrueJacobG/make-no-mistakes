@@ -2649,7 +2649,8 @@ public class Box {
   private static int total;
   public Box() { int v = 1; }
   private int hidden(int n) { int v = 1; return n; }
-  public static int many(int a, int b, int c, int d, int e) { int v = 1; return a; }
+  public static int five(int a, int b, int c, int d, int e) { int v = 1; return a; }
+  public static int many(int a, int b, int c, int d, int e, int f, int g, int h, int i) { int v = 1; return a; }
   public static int list(java.util.List<String> a) { int v = 1; return 0; }
   public static <T> int generic(T a) { int v = 1; return 0; }
   public static int spread(String... a) { int v = 1; return 0; }
@@ -2728,7 +2729,8 @@ public class Box {
         "demo.Box.kept(int) compared",
         "demo.Box.list(List) compared",
         "demo.Box.log(int) skipped return_type:void",
-        "demo.Box.many(int,int,int,int,int) skipped too_many_parameters",
+        "demo.Box.five(int,int,int,int,int) compared",
+        "demo.Box.many(int,int,int,int,int,int,int,int,int) skipped too_many_parameters",
         "demo.Box.none() skipped static_without_parameters",
         "demo.Box.object(int) skipped return_type:java.lang.Object",
         "demo.Box.spread(String[]) skipped parameter_type:java.lang.String[]",
