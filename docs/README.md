@@ -29,7 +29,7 @@ New here? Read the [question loop](question-loop.md), then the [roadmap](roadmap
 
 | Page | State |
 |---|---|
-| [Question study](../benchmarks/questions/README.md) | Next. Are the questions worth answering? |
+| [Question study](../benchmarks/questions/summary.md) | Run. The loop finds things but costs too much. |
 | [Reach count](../benchmarks/reach/summary.md) | Done. How many changed methods can MNM run? |
 | [Application count](../benchmarks/application/summary.md) | Done. How much of a real application is plain code? |
 | [Question loop on brigadier](../benchmarks/loop/brigadier/README.md) | Done. The first run on a real library |

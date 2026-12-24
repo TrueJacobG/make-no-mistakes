@@ -2,7 +2,7 @@
 
 **Status.** The comparison and test audit [pilot](../benchmarks/0a/README.md) works on small Gradle libraries. The [reach count](../benchmarks/reach/summary.md) has run, so step 1 is done. The [question loop](question-loop.md) is partly built: `mnm explore` and `mnm questions` work and answers are saved and rechecked, a linked test can be checked, and a branch can be asked about alone. It has [run on one library](../benchmarks/loop/brigadier/README.md), where 33 of 200 questions are still open, so step 2 is not done. The [application count](../benchmarks/application/summary.md) has run too: plain code is 17.6% of the changed units in real Spring applications.
 
-**Next.** The [question study](../benchmarks/questions/README.md) finds out whether the questions are worth answering. It runs once the object, list and set inputs, the returned values and [calls before the question](setup-calls.md) are merged, with the three additions of Q80, and no other support is added before it (Q75, Q78, Q79, Q80). Step 3 is paused until it has a result (Q71).
+**Next.** The [result](../benchmarks/questions/summary.md) is that the loop finds things but costs too much (2026-12-24). Improve the questions, then repeat the study with ten new cases. Step 3 stays paused (Q71).
 
 The [work plan](work-plan.md) splits the steps into tasks and shows what is ready to start.
 
@@ -14,7 +14,7 @@ Java comes first and gets finished before another language starts (Q66). Until t
 |---|---|---|
 | 1. Measure | The [reach count](experiments.md#reach-count) on small open source projects | We know how many changed methods MNM can compare and what blocks the rest |
 | 2. Question loop | Find undecided behavior, look up or ask for an answer, save it and check the test that protects it. Whole repository and branch, plain methods only. | The [question study](../benchmarks/questions/README.md) shows the questions are useful, a small project whose intent the user owns reaches zero open questions, and a later change that breaks a decision is reported |
-| 3. Normal Java code. Paused until the study in step 2 has a result. | In the order the study and the [application count](../benchmarks/application/README.md) give. Until then, the order the reach count gave: building real projects, objects, files and paths, collections, then `BigDecimal`, dates and tests that use outside libraries or several modules | The main blockers from step 1 are gone |
+| 3. Normal Java code. Paused until the study in step 2 shows the questions are useful. | In the order the study and the [application count](../benchmarks/application/README.md) give. Until then, the order the reach count gave: building real projects, objects, files and paths, collections, then `BigDecimal`, dates and tests that use outside libraries or several modules | The main blockers from step 1 are gone |
 | 4. Spring, Postgres, Liquibase | Start the application against a disposable database. Send requests and check responses and stored rows. | A small Spring application reaches zero open questions for its HTTP and database behavior |
 | 5. RabbitMQ | Send messages, including duplicates and redelivery. Check consumers and published messages. | The same, for its messaging behavior |
 | 6. Failures | Timeouts, partial success, rollback after an external effect, and two requests at once | Each supported failure is either decided and tested or listed as open |

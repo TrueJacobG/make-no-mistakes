@@ -48,7 +48,7 @@ it's an early pilot, written in rust.
 
 - **works:** plain java methods in small gradle projects, java 21
 - **doesn't yet:** spring, databases, messaging. [the exact list](docs/commands.md#what-works-and-what-doesnt)
-- **we don't know yet** if the questions are worth your time. [a study](benchmarks/questions/README.md) will tell
+- **not worth your time yet.** in [a study](benchmarks/questions/summary.md) an agent with mnm found more than an agent alone, but with too much noise, and part of the lead may come from just looking twice
 - "no difference" or "no questions" never means "no bugs". mnm lists what it couldn't check
 
 ## more

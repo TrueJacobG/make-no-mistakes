@@ -1,6 +1,6 @@
 # Question study prompts
 
-**Status.** Written for task 2.8 and [tried on the two rehearsals](#rehearsals). No scored case has run. `run.py` reads the prompts from this page, so what is written here is what runs.
+**Status.** Written for task 2.8 and [tried on the two rehearsals](#rehearsals). The scored cases ran on 2026-12-24 ([summary](summary.md)). `run.py` reads the prompts from this page, so what is written here is what runs.
 
 ## Model and settings
 
