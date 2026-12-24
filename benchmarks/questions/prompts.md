@@ -106,6 +106,16 @@ You also have MNM, a tool that runs the changed code on many inputs and turns wh
 Go through its questions. Drop what the ticket or a document answers, join those that ask for the same decision, and keep what the person who wrote the ticket would want to be asked. Then add what you find yourself that it did not raise. In your list, do not say where an item came from.
 ```
 
+## Prompt: second pass without MNM
+
+C gets the review text with this added. It mirrors B's section.
+
+```text
+Work in two passes. First write down in `scratch/candidates.md` every question that running the changed code on many inputs would raise, method by method. Write them down freely, without judging them yet.
+
+Go through those questions. Drop what the ticket or a document answers, join those that ask for the same decision, and keep what the person who wrote the ticket would want to be asked. Then add what you find yourself that they did not raise. In your list, do not say where an item came from.
+```
+
 ## Prompt: judge
 
 ```text
